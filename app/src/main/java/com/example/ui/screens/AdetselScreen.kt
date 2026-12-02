@@ -123,7 +123,8 @@ fun AdetselScreen(
     adetselViewModel: AdetselViewModel? = null,
     exportAdetselTrigger: Int = 0,
     onAddToAdetsel: ((Product, ((Boolean) -> Unit)?) -> Unit)? = null,
-    onSaveSayim: (kayit: AdetselKayit, sonuc: String, fark: Int, notlar: String) -> Unit,
+    onSaveSayim: (kayit: AdetselKayit, sonuc: String, fark: Int, sayilanAdet: Int, notlar: String) -> Unit,
+    onUpdateSayilanAdet: ((kayit: AdetselKayit, newSayilanAdet: Int, notlar: String) -> Unit)? = null,
     onUndoSayim: (AdetselKayit) -> Unit,
     onDeleteKayit: (Int) -> Unit,
     onClearCompleted: () -> Unit,
@@ -156,6 +157,7 @@ fun AdetselScreen(
 
     var candidateProductToAdd by remember { mutableStateOf<Product?>(null) }
     var countingKayit by remember { mutableStateOf<AdetselKayit?>(null) }
+    var countingEditCountOnly by remember { mutableStateOf(false) }
     var initialModeForDialog by remember { mutableStateOf("TAM") } // "TAM", "EKSIK", "FAZLA"
     var itemToDelete by remember { mutableStateOf<AdetselKayit?>(null) }
     var showClearCompletedConfirm by remember { mutableStateOf(false) }
@@ -273,7 +275,7 @@ fun AdetselScreen(
                     val existing = distinctYapilacakList.find { it.productId == product.id || (it.barkod.isNotBlank() && it.barkod == product.barkod) }
                         ?: yapildiList.find { it.productId == product.id || (it.barkod.isNotBlank() && it.barkod == product.barkod) }
                     if (existing != null) {
-                        onSaveSayim(existing.copy(sayilanAdet = countedQty, yapildiMi = false), "", 0, "")
+                        onSaveSayim(existing, "", 0, countedQty, "")
                     } else {
                         onAddToAdetsel?.invoke(product) { _ -> }
                     }
@@ -466,16 +468,32 @@ fun AdetselScreen(
         )
     }
 
-    // SAYIM DIALOGU
+    // SAYIM DIALOGU (Adet Düzenleme & Tamamlama)
     countingKayit?.let { kayit ->
         AdetselSayimDialog(
             kayit = kayit,
             allProducts = allProducts,
             initialMode = initialModeForDialog,
-            onDismiss = { countingKayit = null },
-            onSave = { sonuc, fark, notlar ->
-                onSaveSayim(kayit, sonuc, fark, notlar)
+            isEditCountOnly = countingEditCountOnly,
+            onDismiss = {
                 countingKayit = null
+                countingEditCountOnly = false
+            },
+            onSaveQuantityOnly = { newQty, notlar ->
+                if (onUpdateSayilanAdet != null) {
+                    onUpdateSayilanAdet(kayit, newQty, notlar)
+                } else if (adetselViewModel != null) {
+                    adetselViewModel.updateAdetselSayilanAdet(kayit, newQty, notlar) {
+                        Toast.makeText(context, "Raf adedi güncellendi: $newQty", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                countingKayit = null
+                countingEditCountOnly = false
+            },
+            onSave = { sonuc, fark, newSayilanAdet, notlar ->
+                onSaveSayim(kayit, sonuc, fark, newSayilanAdet, notlar)
+                countingKayit = null
+                countingEditCountOnly = false
             }
         )
     }
@@ -967,8 +985,14 @@ fun AdetselScreen(
                             CompactYapilacakCard(
                                 kayit = kayit,
                                 allProducts = allProducts,
-                                onClick = {
+                                onEditCount = {
                                     initialModeForDialog = "TAM"
+                                    countingEditCountOnly = true
+                                    countingKayit = kayit
+                                },
+                                onCompleteClick = {
+                                    initialModeForDialog = "TAM"
+                                    countingEditCountOnly = false
                                     countingKayit = kayit
                                 },
                                 onDelete = { itemToDelete = kayit }
@@ -1035,7 +1059,12 @@ fun AdetselScreen(
                                 allProducts = allProducts,
                                 onUndo = { onUndoSayim(kayit) },
                                 onDelete = { itemToDelete = kayit },
-                                onClick = { selectedSayimDetail = kayit }
+                                onEditCount = {
+                                    initialModeForDialog = kayit.sayimSonucu.ifBlank { "TAM" }
+                                    countingEditCountOnly = false
+                                    countingKayit = kayit
+                                },
+                                onViewDetail = { selectedSayimDetail = kayit }
                             )
                         }
                     }
@@ -1163,6 +1192,11 @@ fun AdetselScreen(
         AdetselSayimDetailModal(
             kayit = detailKayit,
             allProducts = allProducts,
+            onEditCount = {
+                initialModeForDialog = detailKayit.sayimSonucu.ifBlank { "TAM" }
+                countingEditCountOnly = false
+                countingKayit = detailKayit
+            },
             onDismiss = { selectedSayimDetail = null }
         )
     }

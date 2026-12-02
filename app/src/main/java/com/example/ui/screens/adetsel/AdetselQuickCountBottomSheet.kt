@@ -74,6 +74,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.Product
 import com.example.data.findMatchingProducts
+import com.example.data.parseShelfQrPayload
 import com.example.ui.screens.scanner.CameraXBarcodeView
 import com.example.ui.screens.scanner.ScannerFilterMode
 import com.example.ui.theme.ExpiredRedDark
@@ -248,15 +249,23 @@ fun AdetselQuickCountBottomSheet(
                             val clean = barcode.trim()
                             if (clean.isNotBlank() && clean != lastScannedBarcode) {
                                 lastScannedBarcode = clean
-                                val matched = allProducts.findMatchingProducts(clean).firstOrNull()
+                                val matched = findMatchingRealNamedProduct(
+                                    productId = 0,
+                                    barkod = clean,
+                                    urunKodu = clean,
+                                    urunAdi = "",
+                                    allProducts = allProducts
+                                ) ?: allProducts.findMatchingProducts(clean).firstOrNull()
                                 if (matched != null) {
                                     selectProduct(matched)
                                 } else {
-                                    // Sistemde kayıtlı olmasa dahi doğrudan raftaki adet girilip sayıma eklenebilir
+                                    val qrParsed = parseShelfQrPayload(clean)
+                                    val resolvedBarcode = qrParsed.barcode.trim().ifBlank { clean }
+                                    val resolvedCode = qrParsed.productCode?.trim()?.ifBlank { null } ?: resolvedBarcode
                                     val fallbackProduct = Product(
-                                        barkod = clean,
-                                        urunKodu = clean,
-                                        urunAdi = "Ürün $clean",
+                                        barkod = resolvedBarcode,
+                                        urunKodu = resolvedCode,
+                                        urunAdi = "",
                                         kategori = "Genel",
                                         sktTarihi = 0L,
                                         stokAdedi = 0
@@ -385,10 +394,14 @@ fun AdetselQuickCountBottomSheet(
                             selectProduct(firstMatch)
                         } else if (manualSearchQuery.isNotBlank()) {
                             val clean = manualSearchQuery.trim()
+                            val qrParsed = parseShelfQrPayload(clean)
+                            val looksLikeCode = clean.all { it.isDigit() || it == '-' || it == '_' } || qrParsed.isShelfQr
+                            val resolvedBarcode = if (qrParsed.barcode.isNotBlank()) qrParsed.barcode.trim() else if (looksLikeCode) clean else ""
+                            val resolvedCode = qrParsed.productCode?.trim()?.ifBlank { null } ?: if (looksLikeCode) clean else ""
                             val fallbackProduct = Product(
-                                barkod = if (clean.all { it.isDigit() }) clean else "",
-                                urunKodu = clean,
-                                urunAdi = clean,
+                                barkod = resolvedBarcode,
+                                urunKodu = resolvedCode,
+                                urunAdi = if (looksLikeCode) "" else clean,
                                 kategori = "Genel",
                                 sktTarihi = 0L,
                                 stokAdedi = 0
@@ -510,8 +523,11 @@ fun AdetselQuickCountBottomSheet(
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
                         // 1. Ürün İsmi (Kalın ve okunaklı)
+                        val resolvedDisplayTitle = remember(prod, allProducts) {
+                            resolveProductDisplayName(prod, allProducts)
+                        }
                         Text(
-                            text = prod.urunAdi,
+                            text = resolvedDisplayTitle,
                             fontWeight = FontWeight.ExtraBold,
                             fontSize = 16.sp,
                             color = MaterialTheme.colorScheme.onSurface,

@@ -35,10 +35,17 @@ class AdetselViewModel(
         kayit: AdetselKayit,
         sonuc: String,
         fark: Int,
-        sayilanAdet: Int = kayit.beklenenAdet + fark,
+        sayilanAdet: Int = kayit.sayilanAdet,
         notlar: String = "",
         onComplete: (() -> Unit)? = null
     ) = adetselSayimManager.saveAdetselSayim(kayit, sonuc, fark, sayilanAdet, notlar, onComplete)
+
+    fun updateAdetselSayilanAdet(
+        kayit: AdetselKayit,
+        newSayilanAdet: Int,
+        notlar: String = kayit.notlar,
+        onComplete: (() -> Unit)? = null
+    ) = adetselSayimManager.updateAdetselSayilanAdet(kayit, newSayilanAdet, notlar, onComplete)
 
     fun undoAdetselKayit(kayit: AdetselKayit) = adetselSayimManager.undoAdetselKayit(kayit)
 

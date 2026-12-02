@@ -3,6 +3,9 @@ package com.example.ui.viewmodel
 import com.example.data.AdetselKayit
 import com.example.data.Product
 import com.example.data.ProductRepository
+import com.example.ui.screens.adetsel.barcodeEqualsNormalized
+import com.example.ui.screens.adetsel.isPlaceholderOrCodeName
+import com.example.ui.screens.adetsel.resolveProductForAdetselSave
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
@@ -62,32 +65,59 @@ class AdetselSayimManager(
         }
     }
 
+    private fun matchesExistingRecord(existing: AdetselKayit, product: Product): Boolean {
+        if (product.id > 0 && existing.productId == product.id) return true
+        if (product.barkod.isNotBlank() && !product.barkod.startsWith("NO_BARCODE_") &&
+            barcodeEqualsNormalized(existing.barkod, product.barkod)
+        ) {
+            return true
+        }
+        if (product.urunKodu.isNotBlank() && barcodeEqualsNormalized(existing.urunKodu, product.urunKodu)) {
+            return true
+        }
+        if (product.urunAdi.isNotBlank() &&
+            !isPlaceholderOrCodeName(product.urunAdi, product.barkod, product.urunKodu) &&
+            existing.urunAdi.trim().equals(product.urunAdi.trim(), ignoreCase = true)
+        ) {
+            return true
+        }
+        return false
+    }
+
     fun addToAdetsel(product: Product, onComplete: ((Boolean) -> Unit)? = null) {
         addToAdetsel(product, 0, onComplete)
     }
 
     fun addToAdetsel(product: Product, sayilanAdet: Int, onComplete: ((Boolean) -> Unit)? = null) {
         scope.launch(Dispatchers.IO) {
+            val allProducts = repository.getProductListDirect()
+            val resolvedProduct = resolveProductForAdetselSave(product, allProducts)
             val pendingList = repository.getPendingAdetselKayitlarList()
 
             // Check if already in pending adetsel list to prevent duplicates
             val existingPending = pendingList.find { existing ->
-                (product.id > 0 && existing.productId == product.id) ||
-                (product.barkod.isNotBlank() && existing.barkod.equals(product.barkod, ignoreCase = true)) ||
-                (product.urunKodu.isNotBlank() && existing.urunKodu.equals(product.urunKodu, ignoreCase = true)) ||
-                (product.urunAdi.isNotBlank() && existing.urunAdi.trim().equals(product.urunAdi.trim(), ignoreCase = true))
+                matchesExistingRecord(existing, resolvedProduct)
             }
 
             if (existingPending != null) {
-                if (sayilanAdet > 0) {
+                val healedName = if (resolvedProduct.urunAdi.isNotBlank() &&
+                    isPlaceholderOrCodeName(existingPending.urunAdi, existingPending.barkod, existingPending.urunKodu)
+                ) {
+                    resolvedProduct.urunAdi
+                } else {
+                    existingPending.urunAdi
+                }
+
+                if (sayilanAdet > 0 || healedName != existingPending.urunAdi) {
                     repository.updateAdetselKayit(
                         existingPending.copy(
-                            sayilanAdet = sayilanAdet,
-                            islemTarihi = System.currentTimeMillis()
+                            urunAdi = healedName,
+                            sayilanAdet = if (sayilanAdet > 0) sayilanAdet else existingPending.sayilanAdet,
+                            islemTarihi = if (sayilanAdet > 0) System.currentTimeMillis() else existingPending.islemTarihi
                         )
                     )
                     withContext(Dispatchers.Main) {
-                        onComplete?.invoke(true)
+                        onComplete?.invoke(sayilanAdet > 0)
                     }
                 } else {
                     withContext(Dispatchers.Main) {
@@ -97,13 +127,13 @@ class AdetselSayimManager(
                 return@launch
             }
 
-            val code = if (product.urunKodu.isNotBlank()) product.urunKodu else product.barkod
+            val code = if (resolvedProduct.urunKodu.isNotBlank()) resolvedProduct.urunKodu else resolvedProduct.barkod
             val kayit = AdetselKayit(
-                productId = product.id,
-                urunAdi = product.urunAdi,
+                productId = resolvedProduct.id,
+                urunAdi = resolvedProduct.urunAdi,
                 urunKodu = code,
-                barkod = product.barkod,
-                kategori = product.kategori,
+                barkod = resolvedProduct.barkod,
+                kategori = resolvedProduct.kategori,
                 eklenmeTarihi = System.currentTimeMillis(),
                 yapildiMi = false,
                 sayimSonucu = "",
@@ -122,19 +152,79 @@ class AdetselSayimManager(
         kayit: AdetselKayit,
         sonuc: String,
         fark: Int,
-        sayilanAdet: Int = if (kayit.sayilanAdet > 0) kayit.sayilanAdet else maxOf(0, fark),
+        sayilanAdet: Int = kayit.sayilanAdet,
         notlar: String = "",
         onComplete: (() -> Unit)? = null
     ) {
         scope.launch(Dispatchers.IO) {
-            val finalSayilan = if (kayit.sayilanAdet > 0) kayit.sayilanAdet else if (sayilanAdet > 0) sayilanAdet else 0
+            val finalSayilan = maxOf(0, sayilanAdet)
+            val healedName = if (isPlaceholderOrCodeName(kayit.urunAdi, kayit.barkod, kayit.urunKodu)) {
+                val allProducts = repository.getProductListDirect()
+                val resolved = resolveProductForAdetselSave(
+                    Product(
+                        id = kayit.productId,
+                        barkod = kayit.barkod,
+                        urunKodu = kayit.urunKodu,
+                        urunAdi = kayit.urunAdi,
+                        kategori = kayit.kategori,
+                        sktTarihi = 0L,
+                        stokAdedi = 0
+                    ),
+                    allProducts
+                )
+                resolved.urunAdi
+            } else {
+                kayit.urunAdi
+            }
+
             val updated = kayit.copy(
+                urunAdi = healedName,
                 yapildiMi = true,
                 sayimSonucu = sonuc,
                 sayilanAdet = finalSayilan,
                 farkAdet = fark,
                 notlar = notlar,
                 islemTarihi = System.currentTimeMillis()
+            )
+            repository.updateAdetselKayit(updated)
+            withContext(Dispatchers.Main) {
+                onComplete?.invoke()
+            }
+        }
+    }
+
+    fun updateAdetselSayilanAdet(
+        kayit: AdetselKayit,
+        newSayilanAdet: Int,
+        notlar: String = kayit.notlar,
+        onComplete: (() -> Unit)? = null
+    ) {
+        scope.launch(Dispatchers.IO) {
+            val safeQty = maxOf(0, newSayilanAdet)
+            val healedName = if (isPlaceholderOrCodeName(kayit.urunAdi, kayit.barkod, kayit.urunKodu)) {
+                val allProducts = repository.getProductListDirect()
+                val resolved = resolveProductForAdetselSave(
+                    Product(
+                        id = kayit.productId,
+                        barkod = kayit.barkod,
+                        urunKodu = kayit.urunKodu,
+                        urunAdi = kayit.urunAdi,
+                        kategori = kayit.kategori,
+                        sktTarihi = 0L,
+                        stokAdedi = 0
+                    ),
+                    allProducts
+                )
+                resolved.urunAdi
+            } else {
+                kayit.urunAdi
+            }
+
+            val updated = kayit.copy(
+                urunAdi = healedName,
+                sayilanAdet = safeQty,
+                notlar = notlar,
+                islemTarihi = if (kayit.yapildiMi) System.currentTimeMillis() else kayit.islemTarihi
             )
             repository.updateAdetselKayit(updated)
             withContext(Dispatchers.Main) {
@@ -179,19 +269,28 @@ class AdetselSayimManager(
         onComplete: (() -> Unit)? = null
     ) {
         scope.launch(Dispatchers.IO) {
+            val allProducts = repository.getProductListDirect()
+            val resolvedProduct = resolveProductForAdetselSave(product, allProducts)
+            val safeQty = maxOf(0, countedQty)
+
             val allKayitlar = repository.getAllAdetselKayitlarList()
             val existingKayit = allKayitlar.find { existing ->
-                (product.id > 0 && existing.productId == product.id) ||
-                (product.barkod.isNotBlank() && existing.barkod.equals(product.barkod, ignoreCase = true)) ||
-                (product.urunKodu.isNotBlank() && existing.urunKodu.equals(product.urunKodu, ignoreCase = true)) ||
-                (product.urunAdi.isNotBlank() && existing.urunAdi.trim().equals(product.urunAdi.trim(), ignoreCase = true))
+                matchesExistingRecord(existing, resolvedProduct)
             }
 
             if (existingKayit != null) {
+                val healedName = if (resolvedProduct.urunAdi.isNotBlank() &&
+                    isPlaceholderOrCodeName(existingKayit.urunAdi, existingKayit.barkod, existingKayit.urunKodu)
+                ) {
+                    resolvedProduct.urunAdi
+                } else {
+                    existingKayit.urunAdi
+                }
                 val updated = existingKayit.copy(
+                    urunAdi = healedName,
                     yapildiMi = false,
                     sayimSonucu = "",
-                    sayilanAdet = countedQty,
+                    sayilanAdet = safeQty,
                     farkAdet = 0,
                     beklenenAdet = 0,
                     notlar = if (notlar.isNotBlank()) notlar else existingKayit.notlar,
@@ -199,17 +298,17 @@ class AdetselSayimManager(
                 )
                 repository.updateAdetselKayit(updated)
             } else {
-                val code = if (product.urunKodu.isNotBlank()) product.urunKodu else product.barkod
+                val code = if (resolvedProduct.urunKodu.isNotBlank()) resolvedProduct.urunKodu else resolvedProduct.barkod
                 val newKayit = AdetselKayit(
-                    productId = product.id,
-                    urunAdi = product.urunAdi,
+                    productId = resolvedProduct.id,
+                    urunAdi = resolvedProduct.urunAdi,
                     urunKodu = code,
-                    barkod = product.barkod,
-                    kategori = product.kategori,
+                    barkod = resolvedProduct.barkod,
+                    kategori = resolvedProduct.kategori,
                     eklenmeTarihi = System.currentTimeMillis(),
                     yapildiMi = false,
                     sayimSonucu = "",
-                    sayilanAdet = countedQty,
+                    sayilanAdet = safeQty,
                     farkAdet = 0,
                     beklenenAdet = 0,
                     notlar = notlar,

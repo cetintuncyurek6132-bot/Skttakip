@@ -4,6 +4,7 @@ import com.example.data.AdetselKayit
 import com.example.data.Product
 import com.example.ui.screens.adetsel.UNKNOWN_ADETSEL_PRODUCT_NAME
 import com.example.ui.screens.adetsel.resolveAdetselDisplayName
+import com.example.ui.screens.adetsel.resolveProductForAdetselSave
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -31,7 +32,32 @@ class AdetselDisplayHelperTest {
             sayilanAdet = 16
         )
 
-        assertEquals("ÜLKER ÇİKOLATALI GOFRET", resolveAdetselDisplayName(kayit, products))
+        assertEquals("Ülker Çikolatalı Gofret", resolveAdetselDisplayName(kayit, products))
+    }
+
+    @Test
+    fun resolvesRealNameWhenLeadingZeroOrWhitespaceDiffers() {
+        val products = listOf(
+            Product(
+                id = 15,
+                barkod = "08690504000999",
+                urunKodu = "1099",
+                urunAdi = "Torku Banada 400g",
+                kategori = "Gıda",
+                sktTarihi = 0L,
+                stokAdedi = 4
+            )
+        )
+        val kayit = AdetselKayit(
+            id = 5,
+            productId = 0,
+            barkod = " 8690504000999 ",
+            urunKodu = "",
+            urunAdi = UNKNOWN_ADETSEL_PRODUCT_NAME,
+            sayilanAdet = 7
+        )
+
+        assertEquals("Torku Banada 400g", resolveAdetselDisplayName(kayit, products))
     }
 
     @Test
@@ -56,7 +82,32 @@ class AdetselDisplayHelperTest {
             sayilanAdet = 8
         )
 
-        assertEquals("ETİ BURÇAK BİSKÜVİ", resolveAdetselDisplayName(kayit, products))
+        assertEquals("Eti Burçak Bisküvi", resolveAdetselDisplayName(kayit, products))
+    }
+
+    @Test
+    fun doesNotFalselyMatchDifferentAlphanumericCodesWithSameDigits() {
+        val products = listOf(
+            Product(
+                id = 30,
+                barkod = "",
+                urunKodu = "A12",
+                urunAdi = "Yanlış Eşleşmemeli",
+                kategori = "Genel",
+                sktTarihi = 0L,
+                stokAdedi = 1
+            )
+        )
+        val kayit = AdetselKayit(
+            id = 6,
+            productId = 0,
+            barkod = "",
+            urunKodu = "B12",
+            urunAdi = "",
+            sayilanAdet = 1
+        )
+
+        assertEquals(UNKNOWN_ADETSEL_PRODUCT_NAME, resolveAdetselDisplayName(kayit, products))
     }
 
     @Test
@@ -95,6 +146,46 @@ class AdetselDisplayHelperTest {
             sayilanAdet = 12
         )
 
-        assertEquals("SÜTAŞ TAM YAĞLI SÜT 1L", resolveAdetselDisplayName(kayit, emptyList()))
+        assertEquals("Sütaş Tam Yağlı Süt 1L", resolveAdetselDisplayName(kayit, emptyList()))
+    }
+
+    @Test
+    fun resolveProductForAdetselSaveResolvesNameAndPreservesCodesWhenUnknown() {
+        val products = listOf(
+            Product(
+                id = 50,
+                barkod = "8690777888999",
+                urunKodu = "5050",
+                urunAdi = "Pınar Labne 180g",
+                kategori = "Dolap",
+                sktTarihi = 0L,
+                stokAdedi = 6
+            )
+        )
+
+        val matchedInput = Product(
+            barkod = "08690777888999",
+            urunKodu = "",
+            urunAdi = "Ürün 8690777888999",
+            kategori = "",
+            sktTarihi = 0L,
+            stokAdedi = 0
+        )
+        val resolvedKnown = resolveProductForAdetselSave(matchedInput, products)
+        assertEquals("Pınar Labne 180g", resolvedKnown.urunAdi)
+        assertEquals("08690777888999", resolvedKnown.barkod)
+
+        val unknownInput = Product(
+            barkod = "8690000111222",
+            urunKodu = "8690000111222",
+            urunAdi = "ÜRÜN 8690000111222",
+            kategori = "Genel",
+            sktTarihi = 0L,
+            stokAdedi = 0
+        )
+        val resolvedUnknown = resolveProductForAdetselSave(unknownInput, products)
+        assertEquals("", resolvedUnknown.urunAdi)
+        assertEquals("8690000111222", resolvedUnknown.barkod)
+        assertEquals("8690000111222", resolvedUnknown.urunKodu)
     }
 }

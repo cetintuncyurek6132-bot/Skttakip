@@ -218,19 +218,31 @@ fun AppNavHost(
                                 onAddToAdetsel = { prod, onComplete ->
                                     adetselViewModel.addToAdetsel(prod, onComplete)
                                 },
-                                onSaveSayim = { kayit, sonuc, fark, notlar ->
+                                onSaveSayim = { kayit, sonuc, fark, sayilanAdet, notlar ->
                                     adetselViewModel.saveAdetselSayim(
                                         kayit = kayit,
                                         sonuc = sonuc,
                                         fark = fark,
+                                        sayilanAdet = sayilanAdet,
                                         notlar = notlar
                                     ) {
+                                        val displayName = com.example.ui.screens.adetsel.resolveAdetselDisplayName(kayit, allProducts)
                                         val msg = when (sonuc) {
-                                            "EKSIK" -> "${kayit.urunAdi} ($fark Adet Eksik) kaydedildi"
-                                            "FAZLA" -> "${kayit.urunAdi} (+$fark Fazla) kaydedildi"
-                                            else -> "${kayit.urunAdi} sayıldı olarak kaydedildi"
+                                            "EKSIK" -> "$displayName ($fark Adet Eksik) kaydedildi"
+                                            "FAZLA" -> "$displayName (+$fark Fazla) kaydedildi"
+                                            else -> if (kayit.yapildiMi) "$displayName ($sayilanAdet Adet) güncellendi" else "$displayName sayıldı olarak kaydedildi"
                                         }
                                         Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                                onUpdateSayilanAdet = { kayit, newSayilanAdet, notlar ->
+                                    adetselViewModel.updateAdetselSayilanAdet(
+                                        kayit = kayit,
+                                        newSayilanAdet = newSayilanAdet,
+                                        notlar = notlar
+                                    ) {
+                                        val displayName = com.example.ui.screens.adetsel.resolveAdetselDisplayName(kayit, allProducts)
+                                        Toast.makeText(context, "$displayName raf adedi güncellendi: $newSayilanAdet", Toast.LENGTH_SHORT).show()
                                     }
                                 },
                                 onUndoSayim = { kayit ->

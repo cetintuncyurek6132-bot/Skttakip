@@ -21,6 +21,7 @@ import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.SwapVert
@@ -68,6 +69,7 @@ import kotlin.math.abs
 fun AdetselSayimDetailModal(
     kayit: AdetselKayit,
     allProducts: List<Product> = emptyList(),
+    onEditCount: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val absFark = abs(kayit.farkAdet)
@@ -372,22 +374,59 @@ fun AdetselSayimDetailModal(
 
             Spacer(modifier = Modifier.height(4.dp))
 
-            // 9. ALT KAPAT BUTONU
-            Button(
-                onClick = { dismissSheet() },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp)
-                    .testTag("close_sayim_detail_button"),
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = TurquoiseDark)
+            // 9. ALT BUTONLAR
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text(
-                    text = "Kapat",
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = Color.White
-                )
+                if (onEditCount != null) {
+                    Button(
+                        onClick = {
+                            dismissSheet()
+                            onEditCount()
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(50.dp)
+                            .testTag("edit_sayim_detail_quantity_button"),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = TurquoisePrimary.copy(alpha = 0.14f),
+                            contentColor = TurquoiseDark
+                        )
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Adedi Düzenle",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+
+                Button(
+                    onClick = { dismissSheet() },
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(50.dp)
+                        .testTag("close_sayim_detail_button"),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = TurquoiseDark)
+                ) {
+                    Text(
+                        text = "Kapat",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.White
+                    )
+                }
             }
         }
     }
