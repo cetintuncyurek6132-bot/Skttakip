@@ -3,6 +3,8 @@ package com.example.ui.screens.adetsel
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -36,6 +39,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.AdetselKayit
+import com.example.data.Product
 import com.example.ui.theme.ExpiredRed
 import com.example.ui.theme.ExpiredRedBorder
 import com.example.ui.theme.ExpiredRedContainer
@@ -60,9 +64,11 @@ import com.example.ui.theme.WarningBlueDark
  * COMPACT YAPILDI CARD
  * Belirgin kutu (card container) tasarımında, durum rozeti ve aksiyonları olan kutu.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CompactYapildiCard(
     kayit: AdetselKayit,
+    allProducts: List<Product> = emptyList(),
     onUndo: () -> Unit,
     onDelete: () -> Unit,
     onClick: () -> Unit = {}
@@ -140,9 +146,13 @@ fun CompactYapildiCard(
 
             Spacer(modifier = Modifier.height(6.dp))
 
+            val resolvedProductName = remember(kayit, allProducts) {
+                resolveAdetselDisplayName(kayit, allProducts)
+            }
+
             // Ürün Adı
             Text(
-                text = kayit.urunAdi.uppercase(java.util.Locale.forLanguageTag("tr-TR")),
+                text = resolvedProductName,
                 fontWeight = FontWeight.Bold,
                 fontSize = 13.5.sp,
                 color = Slate900,
@@ -150,22 +160,26 @@ fun CompactYapildiCard(
                 overflow = TextOverflow.Ellipsis
             )
 
-            Spacer(modifier = Modifier.height(4.dp))
-            Row(
+            Spacer(modifier = Modifier.height(5.dp))
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Surface(
                     shape = RoundedCornerShape(6.dp),
                     color = Slate100,
-                    border = BorderStroke(0.6.dp, Slate300)
+                    border = BorderStroke(0.6.dp, Slate300),
+                    modifier = Modifier.wrapContentWidth()
                 ) {
                     Text(
                         text = "KOD: ${kayit.getDisplayCode()}",
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = Slate700,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                     )
                 }
@@ -173,19 +187,22 @@ fun CompactYapildiCard(
                 Surface(
                     shape = RoundedCornerShape(6.dp),
                     color = TurquoiseLight.copy(alpha = 0.18f),
-                    border = BorderStroke(0.6.dp, TurquoisePrimary.copy(alpha = 0.4f))
+                    border = BorderStroke(0.6.dp, TurquoisePrimary.copy(alpha = 0.4f)),
+                    modifier = Modifier.wrapContentWidth()
                 ) {
                     Text(
-                        text = "Raf Adedi: ${kayit.sayilanAdet}",
+                        text = "Raf: ${kayit.sayilanAdet}",
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = TurquoiseDark,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                     )
                 }
 
                 if (kayit.notlar.isNotBlank()) {
-                    Spacer(modifier = Modifier.weight(1f))
                     Text(
                         text = "Not: ${kayit.notlar}",
                         fontSize = 11.sp,

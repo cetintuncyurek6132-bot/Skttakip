@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.data.AdetselKayit
+import com.example.data.Product
 import com.example.ui.theme.ExpiredRedBorder
 import com.example.ui.theme.ExpiredRedContainer
 import com.example.ui.theme.ExpiredRedDark
@@ -87,6 +88,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 @Composable
 fun AdetselSayimDialog(
     kayit: AdetselKayit,
+    allProducts: List<Product> = emptyList(),
     initialMode: String = "TAM",
     onDismiss: () -> Unit,
     onSave: (sonuc: String, fark: Int, notlar: String) -> Unit
@@ -179,9 +181,12 @@ fun AdetselSayimDialog(
                         color = Color(0xFFF8FAFC),
                         modifier = Modifier.fillMaxWidth()
                     ) {
+                    val resolvedName = remember(kayit, allProducts) {
+                        resolveAdetselDisplayName(kayit, allProducts)
+                    }
                     Column(modifier = Modifier.padding(10.dp)) {
                         Text(
-                            text = kayit.urunAdi.uppercase(java.util.Locale.forLanguageTag("tr-TR")),
+                            text = resolvedName,
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.onSurface,
@@ -198,13 +203,20 @@ fun AdetselSayimDialog(
                                 text = "Kod: ${kayit.getDisplayCode()}",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = Slate500
+                                color = Slate500,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
                             )
+                            Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Raf Adedi: ${kayit.sayilanAdet}",
+                                text = "Raf: ${kayit.sayilanAdet}",
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = TurquoiseDark
+                                color = TurquoiseDark,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }

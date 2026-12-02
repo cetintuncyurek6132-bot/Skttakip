@@ -94,6 +94,7 @@ import com.example.ui.screens.adetsel.AdetselSayimDetailModal
 import com.example.ui.screens.adetsel.AdetselSharePreviewModal
 import com.example.ui.screens.adetsel.CompactYapilacakCard
 import com.example.ui.screens.adetsel.CompactYapildiCard
+import com.example.ui.screens.adetsel.resolveAdetselDisplayName
 import com.example.ui.theme.ExpiredRed
 import com.example.ui.theme.ExpiredRedDark
 import com.example.ui.theme.NormalGreen
@@ -223,24 +224,28 @@ fun AdetselScreen(
         sharePreviewTextMessage = message
     }
 
-    val filteredYapilacak = remember(distinctYapilacakList, searchQuery) {
+    val filteredYapilacak = remember(distinctYapilacakList, allProducts, searchQuery) {
         val trLocale = java.util.Locale.forLanguageTag("tr-TR")
         val q = searchQuery.trim().lowercase(trLocale)
         if (q.isEmpty()) distinctYapilacakList else {
-            distinctYapilacakList.filter {
-                it.urunAdi.lowercase(trLocale).contains(q) ||
-                it.urunKodu.lowercase(trLocale).contains(q) ||
-                it.barkod.lowercase(trLocale).contains(q)
+            distinctYapilacakList.filter { item ->
+                val resolvedName = resolveAdetselDisplayName(item, allProducts).lowercase(trLocale)
+                item.urunAdi.lowercase(trLocale).contains(q) ||
+                resolvedName.contains(q) ||
+                item.urunKodu.lowercase(trLocale).contains(q) ||
+                item.barkod.lowercase(trLocale).contains(q)
             }
         }
     }
 
-    val filteredYapildi = remember(yapildiList, searchQuery, selectedResultFilter) {
+    val filteredYapildi = remember(yapildiList, allProducts, searchQuery, selectedResultFilter) {
         val trLocale = java.util.Locale.forLanguageTag("tr-TR")
         val q = searchQuery.trim().lowercase(trLocale)
         yapildiList.filter { item ->
+            val resolvedName = if (q.isEmpty()) "" else resolveAdetselDisplayName(item, allProducts).lowercase(trLocale)
             val matchQuery = q.isEmpty() ||
                 item.urunAdi.lowercase(trLocale).contains(q) ||
+                resolvedName.contains(q) ||
                 item.urunKodu.lowercase(trLocale).contains(q) ||
                 item.barkod.lowercase(trLocale).contains(q)
 
@@ -465,6 +470,7 @@ fun AdetselScreen(
     countingKayit?.let { kayit ->
         AdetselSayimDialog(
             kayit = kayit,
+            allProducts = allProducts,
             initialMode = initialModeForDialog,
             onDismiss = { countingKayit = null },
             onSave = { sonuc, fark, notlar ->
@@ -476,6 +482,9 @@ fun AdetselScreen(
 
     // SİLME ONAY DIALOGU
     itemToDelete?.let { kayit ->
+        val deleteDisplayName = remember(kayit, allProducts) {
+            resolveAdetselDisplayName(kayit, allProducts)
+        }
         AlertDialog(
             onDismissRequest = { itemToDelete = null },
             icon = {
@@ -486,7 +495,7 @@ fun AdetselScreen(
             },
             text = {
                 Text(
-                    text = "\"${kayit.urunAdi}\" kaydını listeden silmek istediğinize emin misiniz?",
+                    text = "\"$deleteDisplayName\" kaydını listeden silmek istediğinize emin misiniz?",
                     fontSize = 13.sp,
                     color = Slate700
                 )
@@ -957,6 +966,7 @@ fun AdetselScreen(
                         items(filteredYapilacak, key = { it.id }) { kayit ->
                             CompactYapilacakCard(
                                 kayit = kayit,
+                                allProducts = allProducts,
                                 onClick = {
                                     initialModeForDialog = "TAM"
                                     countingKayit = kayit
@@ -1022,6 +1032,7 @@ fun AdetselScreen(
                         items(filteredYapildi, key = { it.id }) { kayit ->
                             CompactYapildiCard(
                                 kayit = kayit,
+                                allProducts = allProducts,
                                 onUndo = { onUndoSayim(kayit) },
                                 onDelete = { itemToDelete = kayit },
                                 onClick = { selectedSayimDetail = kayit }
@@ -1151,6 +1162,7 @@ fun AdetselScreen(
     selectedSayimDetail?.let { detailKayit ->
         AdetselSayimDetailModal(
             kayit = detailKayit,
+            allProducts = allProducts,
             onDismiss = { selectedSayimDetail = null }
         )
     }

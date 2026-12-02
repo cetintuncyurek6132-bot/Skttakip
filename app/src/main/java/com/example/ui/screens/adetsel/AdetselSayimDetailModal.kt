@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.AdetselKayit
+import com.example.data.Product
 import com.example.ui.components.AppBottomSheetWrapper
 import com.example.ui.theme.ExpiredRedBorder
 import com.example.ui.theme.ExpiredRedContainer
@@ -66,6 +67,7 @@ import kotlin.math.abs
 @Composable
 fun AdetselSayimDetailModal(
     kayit: AdetselKayit,
+    allProducts: List<Product> = emptyList(),
     onDismiss: () -> Unit
 ) {
     val absFark = abs(kayit.farkAdet)
@@ -192,8 +194,11 @@ fun AdetselSayimDetailModal(
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    val resolvedName = remember(kayit, allProducts) {
+                        resolveAdetselDisplayName(kayit, allProducts)
+                    }
                     Text(
-                        text = kayit.urunAdi.uppercase(java.util.Locale.forLanguageTag("tr-TR")),
+                        text = resolvedName,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = Slate900,
