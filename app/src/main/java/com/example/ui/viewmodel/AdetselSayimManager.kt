@@ -84,14 +84,54 @@ class AdetselSayimManager(
         return false
     }
 
+    private suspend fun resolveProductWithoutFullScan(product: Product): Product {
+        if (product.id > 0 &&
+            !isPlaceholderOrCodeName(product.urunAdi, product.barkod, product.urunKodu) &&
+            product.barkod.isNotBlank() &&
+            product.urunKodu.isNotBlank()
+        ) {
+            return product.copy(
+                urunAdi = product.urunAdi.trim(),
+                barkod = product.barkod.trim(),
+                urunKodu = product.urunKodu.trim(),
+                kategori = product.kategori.trim()
+            )
+        }
+
+        val targetedCandidates = buildList {
+            if (product.id > 0) {
+                repository.getProductById(product.id)?.let { add(it) }
+            }
+            val cleanBarcode = product.barkod.trim()
+            if (cleanBarcode.isNotBlank() && !cleanBarcode.startsWith("NO_BARCODE_")) {
+                addAll(repository.getProductsByBarcode(cleanBarcode))
+            }
+        }.distinctBy { it.id }
+
+        if (targetedCandidates.isNotEmpty()) {
+            val resolvedTargeted = resolveProductForAdetselSave(product, targetedCandidates)
+            if (resolvedTargeted.urunAdi.isNotBlank() &&
+                !isPlaceholderOrCodeName(
+                    resolvedTargeted.urunAdi,
+                    resolvedTargeted.barkod,
+                    resolvedTargeted.urunKodu
+                )
+            ) {
+                return resolvedTargeted
+            }
+        }
+
+        val allProducts = repository.getProductListDirect()
+        return resolveProductForAdetselSave(product, allProducts)
+    }
+
     fun addToAdetsel(product: Product, onComplete: ((Boolean) -> Unit)? = null) {
         addToAdetsel(product, 0, onComplete)
     }
 
     fun addToAdetsel(product: Product, sayilanAdet: Int, onComplete: ((Boolean) -> Unit)? = null) {
         scope.launch(Dispatchers.IO) {
-            val allProducts = repository.getProductListDirect()
-            val resolvedProduct = resolveProductForAdetselSave(product, allProducts)
+            val resolvedProduct = resolveProductWithoutFullScan(product)
             val pendingList = repository.getPendingAdetselKayitlarList()
 
             // Check if already in pending adetsel list to prevent duplicates
@@ -161,8 +201,7 @@ class AdetselSayimManager(
         scope.launch(Dispatchers.IO) {
             val finalSayilan = maxOf(0, sayilanAdet)
             val healedName = if (isPlaceholderOrCodeName(kayit.urunAdi, kayit.barkod, kayit.urunKodu)) {
-                val allProducts = repository.getProductListDirect()
-                val resolved = resolveProductForAdetselSave(
+                resolveProductWithoutFullScan(
                     Product(
                         id = kayit.productId,
                         barkod = kayit.barkod,
@@ -171,10 +210,8 @@ class AdetselSayimManager(
                         kategori = kayit.kategori,
                         sktTarihi = 0L,
                         stokAdedi = 0
-                    ),
-                    allProducts
-                )
-                resolved.urunAdi
+                    )
+                ).urunAdi
             } else {
                 kayit.urunAdi
             }
@@ -204,8 +241,7 @@ class AdetselSayimManager(
         scope.launch(Dispatchers.IO) {
             val safeQty = maxOf(0, newSayilanAdet)
             val healedName = if (isPlaceholderOrCodeName(kayit.urunAdi, kayit.barkod, kayit.urunKodu)) {
-                val allProducts = repository.getProductListDirect()
-                val resolved = resolveProductForAdetselSave(
+                resolveProductWithoutFullScan(
                     Product(
                         id = kayit.productId,
                         barkod = kayit.barkod,
@@ -214,10 +250,8 @@ class AdetselSayimManager(
                         kategori = kayit.kategori,
                         sktTarihi = 0L,
                         stokAdedi = 0
-                    ),
-                    allProducts
-                )
-                resolved.urunAdi
+                    )
+                ).urunAdi
             } else {
                 kayit.urunAdi
             }
@@ -271,8 +305,7 @@ class AdetselSayimManager(
         onComplete: (() -> Unit)? = null
     ) {
         scope.launch(Dispatchers.IO) {
-            val allProducts = repository.getProductListDirect()
-            val resolvedProduct = resolveProductForAdetselSave(product, allProducts)
+            val resolvedProduct = resolveProductWithoutFullScan(product)
             val safeQty = maxOf(0, countedQty)
 
             val allKayitlar = repository.getAllAdetselKayitlarList()

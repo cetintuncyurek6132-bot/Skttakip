@@ -2,15 +2,21 @@ package com.example.ui.screens.adetsel
 
 import com.example.data.AdetselKayit
 import com.example.data.Product
-import com.example.data.findMatchingProducts
+import com.example.data.ShelfQrData
 import com.example.data.getDisplayBarcode
 import com.example.data.getDisplayCode
+import com.example.data.normalizeForSearch
 import com.example.data.parseShelfQrPayload
 import com.example.util.SafeDateFormatter
 import java.util.Locale
 
 private val TR_LOCALE: Locale = Locale.forLanguageTag("tr-TR")
 const val UNKNOWN_ADETSEL_PRODUCT_NAME = "Bilinmeyen Ürün"
+
+private val SCIENTIFIC_NUMBER_REGEX = Regex("^[+-]?\\d+(?:[.,]\\d+)?[eE][+-]?\\d+$")
+private val TRAILING_DECIMAL_ZEROS_REGEX = Regex("^(\\d+)[.,]0+$")
+private val WHITESPACE_REGEX = Regex("\\s+")
+private val COMPOUND_DELIMITERS = charArrayOf('/', ',', ';', '|', '\n', '\r')
 
 internal fun isPlaceholderOrCodeName(
     rawName: String,
@@ -20,6 +26,8 @@ internal fun isPlaceholderOrCodeName(
     val trimmed = rawName.trim()
     if (trimmed.isEmpty()) return true
 
+    // Fast length-14 check avoids full Locale uppercase on normal product names most of the time,
+    // while still checking uppercase for short/prefix placeholder candidates cleanly.
     val upper = trimmed.uppercase(TR_LOCALE)
     if (upper.startsWith("ÜRÜN ") ||
         upper.startsWith("URUN ") ||
@@ -57,11 +65,23 @@ internal fun isPlaceholderOrCodeName(
     return !trimmed.any { it.isLetter() }
 }
 
-private val SCIENTIFIC_NUMBER_REGEX = Regex("^[+-]?\\d+(?:[.,]\\d+)?[eE][+-]?\\d+$")
-private val TRAILING_DECIMAL_ZEROS_REGEX = Regex("^(\\d+)[.,]0+$")
-private val COMPOUND_DELIMITERS = charArrayOf('/', ',', ';', '|', '\n', '\r')
-
 internal fun normalizeBarcodeToken(raw: String): String {
+    if (raw.isEmpty()) return ""
+
+    var needsHeavyCleaning = false
+    for (i in raw.indices) {
+        val c = raw[i]
+        if (c == '\uFEFF' || c == '\u0000' || c == '\u001D' || c.code < 32 ||
+            c == '"' || c == '\'' || c == '.' || c == ','
+        ) {
+            needsHeavyCleaning = true
+            break
+        }
+    }
+    if (!needsHeavyCleaning) {
+        return raw.trim()
+    }
+
     var cleaned = raw.trim()
         .removePrefix("\uFEFF")
         .replace("\u0000", "")
@@ -93,6 +113,30 @@ internal fun normalizeBarcodeToken(raw: String): String {
     return cleaned.trim()
 }
 
+private fun extractDigitsFast(value: String): String {
+    if (value.isEmpty()) return ""
+    var allDigits = true
+    for (i in value.indices) {
+        if (!value[i].isDigit()) {
+            allDigits = false
+            break
+        }
+    }
+    if (allDigits) return value
+    return value.filter { it.isDigit() }
+}
+
+private fun compactBarcodeUpper(clean: String): String {
+    val sb = StringBuilder(clean.length)
+    for (i in clean.indices) {
+        val c = clean[i]
+        if (c != ' ' && c != '-') {
+            sb.append(c)
+        }
+    }
+    return sb.toString().uppercase(TR_LOCALE)
+}
+
 internal fun barcodeEqualsNormalized(a: String, b: String): Boolean {
     val cleanA = normalizeBarcodeToken(a)
     val cleanB = normalizeBarcodeToken(b)
@@ -107,8 +151,8 @@ internal fun barcodeEqualsNormalized(a: String, b: String): Boolean {
     val hasLettersB = compactB.any { it.isLetter() }
     if (hasLettersA || hasLettersB) return false
 
-    val digitsA = compactA.filter { it.isDigit() }
-    val digitsB = compactB.filter { it.isDigit() }
+    val digitsA = extractDigitsFast(compactA)
+    val digitsB = extractDigitsFast(compactB)
     if (digitsA.isEmpty() || digitsB.isEmpty()) return false
     if (digitsA == digitsB) return true
 
@@ -138,67 +182,462 @@ private fun extractCandidateCodes(rawValue: String): List<String> {
     val trimmed = normalizeBarcodeToken(rawValue)
     if (trimmed.isEmpty() || trimmed.startsWith("NO_BARCODE_")) return emptyList()
     val parsed = parseShelfQrPayload(trimmed)
-    return buildList {
+    return buildList(3) {
         val parsedBarcode = normalizeBarcodeToken(parsed.barcode)
         if (parsedBarcode.isNotEmpty() && !parsedBarcode.startsWith("NO_BARCODE_")) {
             add(parsedBarcode)
         }
         val parsedProductCode = parsed.productCode?.let { normalizeBarcodeToken(it) }.orEmpty()
-        if (parsedProductCode.isNotEmpty()) {
+        if (parsedProductCode.isNotEmpty() && parsedProductCode != parsedBarcode) {
             add(parsedProductCode)
         }
-        // Always retain the normalized raw value too so hyphenated/delimited DB codes (e.g. PRD-1024) are never lost.
-        add(trimmed)
-    }.distinct()
+        if (trimmed !in this) {
+            add(trimmed)
+        }
+    }
 }
 
 private fun expandProductFieldTokens(fieldValue: String): List<String> {
     val normalized = normalizeBarcodeToken(fieldValue)
     if (normalized.isEmpty() || normalized.startsWith("NO_BARCODE_")) return emptyList()
-    val splitParts = normalized.split(*COMPOUND_DELIMITERS)
-        .map { normalizeBarcodeToken(it) }
-        .filter { it.isNotEmpty() && !it.startsWith("NO_BARCODE_") }
-    return (listOf(normalized) + splitParts).distinct()
-}
-
-private fun productMatchesCode(product: Product, code: String): Boolean {
-    val productCandidates = listOf(
-        product.barkod,
-        product.getDisplayBarcode(),
-        product.urunKodu,
-        product.getDisplayCode()
-    ).flatMap { expandProductFieldTokens(it) }
-        .distinct()
-
-    return productCandidates.any { candidate -> barcodeEqualsNormalized(candidate, code) }
-}
-
-private fun findScaleBarcodeMatch(pool: List<Product>, scaleDigits: String): Product? {
-    if (scaleDigits.length != 13 || !scaleDigits.all { it.isDigit() }) return null
-    val base7 = scaleDigits.substring(0, 7)
-    val base7NoZero = base7.trimStart('0')
-    val base5 = scaleDigits.substring(2, 7)
-    val base5NoZero = base5.trimStart('0')
-    return pool.firstOrNull { p ->
-        val tokens = (expandProductFieldTokens(p.barkod) +
-            expandProductFieldTokens(p.getDisplayBarcode()) +
-            expandProductFieldTokens(p.urunKodu) +
-            expandProductFieldTokens(p.getDisplayCode()))
-            .distinct()
-
-        tokens.any { tok ->
-            val digits = tok.filter { it.isDigit() }
-            if (digits.isEmpty()) return@any false
-            val noZero = digits.trimStart('0')
-            digits == scaleDigits ||
-                digits == base7 ||
-                (base7NoZero.isNotEmpty() && noZero == base7NoZero) ||
-                digits == base5 ||
-                (base5NoZero.isNotEmpty() && noZero == base5NoZero) ||
-                digits == "${base7}000000" ||
-                digits.startsWith(base7)
+    var hasDelimiter = false
+    for (i in normalized.indices) {
+        val c = normalized[i]
+        if (c == '/' || c == ',' || c == ';' || c == '|' || c == '\n' || c == '\r') {
+            hasDelimiter = true
+            break
         }
     }
+    if (!hasDelimiter) {
+        return listOf(normalized)
+    }
+    val splitParts = normalized.split(*COMPOUND_DELIMITERS)
+    return buildList(splitParts.size + 1) {
+        add(normalized)
+        for (part in splitParts) {
+            val cleanPart = normalizeBarcodeToken(part)
+            if (cleanPart.isNotEmpty() && !cleanPart.startsWith("NO_BARCODE_") && cleanPart !in this) {
+                add(cleanPart)
+            }
+        }
+    }
+}
+
+private class IndexedProd(
+    val product: Product,
+    val priority: Int,
+    val order: Int
+)
+
+private class SearchCatalogEntry(
+    val product: Product,
+    val searchBlob: String
+)
+
+private class ProductLookupBucket {
+    val byId = HashMap<Int, IndexedProd>()
+    val byCompactUpper = HashMap<String, IndexedProd>()
+    val byNumericDigits = HashMap<String, IndexedProd>()
+    val byNumericNoZero = HashMap<String, IndexedProd>()
+    val byScalePrefix7 = HashMap<String, IndexedProd>()
+
+    private fun putIfBetter(map: MutableMap<String, IndexedProd>, key: String, candidate: IndexedProd) {
+        if (key.isEmpty()) return
+        val existing = map[key]
+        if (existing == null ||
+            candidate.priority < existing.priority ||
+            (candidate.priority == existing.priority && candidate.order < existing.order)
+        ) {
+            map[key] = candidate
+        }
+    }
+
+    private fun putIdIfBetter(id: Int, candidate: IndexedProd) {
+        if (id <= 0) return
+        val existing = byId[id]
+        if (existing == null ||
+            candidate.priority < existing.priority ||
+            (candidate.priority == existing.priority && candidate.order < existing.order)
+        ) {
+            byId[id] = candidate
+        }
+    }
+
+    fun add(entry: IndexedProd, tokens: List<String>) {
+        putIdIfBetter(entry.product.id, entry)
+        for (tok in tokens) {
+            val compactUpper = compactBarcodeUpper(tok)
+            if (compactUpper.isNotEmpty()) {
+                putIfBetter(byCompactUpper, compactUpper, entry)
+                val hasLetters = compactUpper.any { it.isLetter() }
+                if (!hasLetters) {
+                    val digits = extractDigitsFast(compactUpper)
+                    if (digits.isNotEmpty()) {
+                        putIfBetter(byNumericDigits, digits, entry)
+                        val noZero = digits.trimStart('0')
+                        if (noZero.isNotEmpty()) {
+                            putIfBetter(byNumericNoZero, noZero, entry)
+                        }
+                        if (digits.length >= 7) {
+                            putIfBetter(byScalePrefix7, digits.substring(0, 7), entry)
+                        }
+                    }
+                } else {
+                    val digits = extractDigitsFast(compactUpper)
+                    if (digits.length >= 7) {
+                        putIfBetter(byScalePrefix7, digits.substring(0, 7), entry)
+                    }
+                }
+            }
+        }
+    }
+
+    fun findByCodeToken(code: String): IndexedProd? {
+        val clean = normalizeBarcodeToken(code)
+        if (clean.isEmpty()) return null
+        val compactUpper = compactBarcodeUpper(clean)
+        if (compactUpper.isEmpty()) return null
+
+        var best: IndexedProd? = byCompactUpper[compactUpper]
+        if (!compactUpper.any { it.isLetter() }) {
+            val digits = extractDigitsFast(compactUpper)
+            if (digits.isNotEmpty()) {
+                best = pickBetter(best, byNumericDigits[digits])
+                val noZero = digits.trimStart('0')
+                if (noZero.isNotEmpty()) {
+                    best = pickBetter(best, byNumericNoZero[noZero])
+                }
+                if (digits.length == 12) {
+                    best = pickBetter(best, byNumericDigits["0$digits"])
+                } else if (digits.length == 13 && digits.startsWith("0")) {
+                    best = pickBetter(best, byNumericDigits[digits.substring(1)])
+                }
+            }
+        }
+        return best
+    }
+
+    fun findByScaleDigits(scaleDigits: String): IndexedProd? {
+        if (scaleDigits.length != 13 || !scaleDigits.all { it.isDigit() }) return null
+        val base7 = scaleDigits.substring(0, 7)
+        val base7NoZero = base7.trimStart('0')
+        val base5 = scaleDigits.substring(2, 7)
+        val base5NoZero = base5.trimStart('0')
+
+        var best: IndexedProd? = null
+        best = pickBetter(best, byNumericDigits[scaleDigits])
+        best = pickBetter(best, byNumericDigits[base7])
+        if (base7NoZero.isNotEmpty()) {
+            best = pickBetter(best, byNumericNoZero[base7NoZero])
+        }
+        best = pickBetter(best, byNumericDigits[base5])
+        if (base5NoZero.isNotEmpty()) {
+            best = pickBetter(best, byNumericNoZero[base5NoZero])
+        }
+        best = pickBetter(best, byNumericDigits["${base7}000000"])
+        best = pickBetter(best, byScalePrefix7[base7])
+        return best
+    }
+
+    companion object {
+        fun pickBetter(a: IndexedProd?, b: IndexedProd?): IndexedProd? {
+            if (a == null) return b
+            if (b == null) return a
+            return when {
+                b.priority < a.priority -> b
+                b.priority > a.priority -> a
+                b.order < a.order -> b
+                else -> a
+            }
+        }
+    }
+}
+
+private class AdetselProductIndex(allProducts: List<Product>) {
+    val isEmpty: Boolean = allProducts.isEmpty()
+    val allBucket = ProductLookupBucket()
+    val realNamedBucket = ProductLookupBucket()
+    val dedupedSearchEntries: List<SearchCatalogEntry>
+
+    init {
+        if (allProducts.isNotEmpty()) {
+            val catalogCandidates = ArrayList<Triple<Product, Boolean, Int>>(allProducts.size)
+            for (i in allProducts.indices) {
+                val p = allProducts[i]
+                val isPlaceholder = isPlaceholderOrCodeName(p.urunAdi, p.barkod, p.urunKodu)
+                val priority = (if (p.isDeleted) 2 else 0) + (if (isPlaceholder) 1 else 0)
+                val entry = IndexedProd(p, priority, i)
+
+                val tokens = buildProductTokens(p)
+                allBucket.add(entry, tokens)
+                if (!isPlaceholder) {
+                    realNamedBucket.add(entry, tokens)
+                }
+                catalogCandidates.add(Triple(p, isPlaceholder, i))
+            }
+
+            catalogCandidates.sortWith(
+                compareBy<Triple<Product, Boolean, Int>>(
+                    { it.first.isDeleted },
+                    { it.second },
+                    { it.first.sktTarihi },
+                    { it.third }
+                )
+            )
+
+            val seenKeys = HashSet<String>(catalogCandidates.size)
+            val entries = ArrayList<SearchCatalogEntry>(catalogCandidates.size)
+            for ((prod, _, _) in catalogCandidates) {
+                val dispBar = normalizeBarcodeToken(prod.getDisplayBarcode())
+                    .takeIf { it.isNotEmpty() && !it.startsWith("NO_BARCODE_") }
+                val dispCode = normalizeBarcodeToken(prod.getDisplayCode())
+                val key = when {
+                    dispBar != null -> "B:${extractDigitsFast(dispBar).trimStart('0').ifEmpty { dispBar.lowercase(TR_LOCALE) }}"
+                    dispCode.isNotEmpty() -> "C:${dispCode.lowercase(TR_LOCALE)}"
+                    prod.urunAdi.isNotBlank() -> "N:${prod.urunAdi.trim().lowercase(TR_LOCALE)}"
+                    else -> "I:${prod.id}"
+                }
+                if (seenKeys.add(key)) {
+                    val barcodePart = if (!prod.barkod.startsWith("NO_BARCODE_")) prod.barkod else ""
+                    val blob = "${prod.urunAdi} $barcodePart ${prod.urunKodu} ${prod.kategori}".normalizeForSearch()
+                    entries.add(SearchCatalogEntry(prod, blob))
+                }
+            }
+            dedupedSearchEntries = entries
+        } else {
+            dedupedSearchEntries = emptyList()
+        }
+    }
+
+    private fun buildProductTokens(p: Product): List<String> {
+        val list = ArrayList<String>(6)
+        fun appendField(rawField: String) {
+            for (tok in expandProductFieldTokens(rawField)) {
+                if (tok !in list) list.add(tok)
+            }
+        }
+        appendField(p.barkod)
+        val dispBar = p.getDisplayBarcode()
+        if (dispBar != p.barkod) appendField(dispBar)
+        appendField(p.urunKodu)
+        val dispCode = p.getDisplayCode()
+        if (dispCode != p.urunKodu) appendField(dispCode)
+        return list
+    }
+
+    fun findStrictMatch(clean: String, qrData: ShelfQrData): Product? {
+        if (isEmpty) return null
+
+        val candidates = extractCandidateCodes(clean)
+        val queryDigits = extractDigitsFast(normalizeBarcodeToken(qrData.barcode))
+            .ifEmpty { extractDigitsFast(clean) }
+
+        var bestPriority = Int.MAX_VALUE
+        var bestStep = Int.MAX_VALUE
+        var bestOrder = Int.MAX_VALUE
+        var bestProduct: Product? = null
+
+        fun consider(step: Int, found: IndexedProd?) {
+            if (found == null) return
+            if (found.priority < bestPriority ||
+                (found.priority == bestPriority && (step < bestStep || (step == bestStep && found.order < bestOrder)))
+            ) {
+                bestPriority = found.priority
+                bestStep = step
+                bestOrder = found.order
+                bestProduct = found.product
+            }
+        }
+
+        if (qrData.isScaleBarcode) {
+            consider(0, allBucket.findByScaleDigits(queryDigits))
+        }
+
+        val qrProductCode = qrData.productCode?.let { normalizeBarcodeToken(it) }.orEmpty()
+        if (qrProductCode.isNotEmpty()) {
+            consider(1, allBucket.findByCodeToken(qrProductCode))
+        }
+
+        val qrBarcode = normalizeBarcodeToken(qrData.barcode)
+        if (qrBarcode.isNotEmpty() && !qrBarcode.startsWith("NO_BARCODE_")) {
+            consider(2, allBucket.findByCodeToken(qrBarcode))
+        }
+
+        for (code in candidates) {
+            consider(3, allBucket.findByCodeToken(code))
+        }
+
+        return bestProduct
+    }
+
+    fun findMatchingRealNamed(
+        productId: Int,
+        barkod: String,
+        urunKodu: String,
+        urunAdi: String
+    ): Product? {
+        if (isEmpty || realNamedBucket.byId.isEmpty() && realNamedBucket.byCompactUpper.isEmpty()) {
+            return null
+        }
+
+        var bestPriority = Int.MAX_VALUE
+        var bestStep = Int.MAX_VALUE
+        var bestOrder = Int.MAX_VALUE
+        var bestProduct: Product? = null
+
+        fun consider(step: Int, found: IndexedProd?) {
+            if (found == null) return
+            if (found.priority < bestPriority ||
+                (found.priority == bestPriority && (step < bestStep || (step == bestStep && found.order < bestOrder)))
+            ) {
+                bestPriority = found.priority
+                bestStep = step
+                bestOrder = found.order
+                bestProduct = found.product
+            }
+        }
+
+        if (productId > 0) {
+            consider(0, realNamedBucket.byId[productId])
+        }
+
+        val barcodeCandidates = extractCandidateCodes(barkod)
+        for (code in barcodeCandidates) {
+            consider(1, realNamedBucket.findByCodeToken(code))
+        }
+
+        val codeCandidates = extractCandidateCodes(urunKodu)
+        for (code in codeCandidates) {
+            consider(2, realNamedBucket.findByCodeToken(code))
+        }
+
+        val embeddedCandidates = extractCandidateCodes(extractEmbeddedCodeFromName(urunAdi))
+        for (code in embeddedCandidates) {
+            consider(3, realNamedBucket.findByCodeToken(code))
+        }
+
+        if (bestProduct != null && bestPriority == 0) {
+            return bestProduct
+        }
+
+        val allRaw = (barcodeCandidates + codeCandidates + embeddedCandidates).distinct()
+        for (rawQuery in allRaw) {
+            val qr = parseShelfQrPayload(rawQuery)
+            if (qr.isScaleBarcode) {
+                val digits = extractDigitsFast(qr.barcode)
+                consider(4, realNamedBucket.findByScaleDigits(digits))
+            }
+        }
+
+        return bestProduct
+    }
+
+    fun searchDatabaseProducts(clean: String): List<Product> {
+        if (isEmpty || clean.isEmpty()) return emptyList()
+
+        val qrData = parseShelfQrPayload(clean)
+        val strictMatch = findStrictMatch(clean, qrData)
+
+        // Check scale/QR/exact code match via O(1) index first (preserves priority over substring search)
+        val queryBarcode = qrData.barcode.trim()
+        val queryDigits = extractDigitsFast(queryBarcode)
+        val rawDigits = extractDigitsFast(clean)
+        val looksLikeScale = qrData.isScaleBarcode ||
+            (queryDigits.length == 13 && (queryDigits.startsWith("20") || queryDigits.startsWith("21") ||
+                queryDigits.startsWith("22") || queryDigits.startsWith("23") || queryDigits.startsWith("24") ||
+                queryDigits.startsWith("27") || queryDigits.startsWith("28") || queryDigits.startsWith("29")))
+
+        if (looksLikeScale) {
+            val scaleDigits = if (queryDigits.length == 13) queryDigits else rawDigits
+            val scaleHit = allBucket.findByScaleDigits(scaleDigits)?.product
+            if (scaleHit != null) {
+                return if (strictMatch != null && strictMatch.id != scaleHit.id) {
+                    listOf(strictMatch, scaleHit)
+                } else {
+                    listOf(strictMatch ?: scaleHit)
+                }
+            }
+        }
+
+        if (strictMatch != null) {
+            if (qrData.isShelfQr || (!clean.any { it.isLetter() } && clean.length >= 8)) {
+                return listOf(strictMatch)
+            }
+        }
+
+        if (qrData.isShelfQr && strictMatch == null) {
+            return emptyList()
+        }
+
+        val qNorm = clean.normalizeForSearch()
+        val qBarcodeNorm = queryBarcode.takeIf { it.isNotBlank() && it != clean }?.normalizeForSearch().orEmpty()
+        val qCodeNorm = qrData.productCode?.trim()?.takeIf { it.isNotBlank() && it != clean }?.normalizeForSearch().orEmpty()
+        val qTokens = if (qNorm.indexOf(' ') >= 0) {
+            qNorm.split(WHITESPACE_REGEX).filter { it.isNotBlank() }
+        } else {
+            emptyList()
+        }
+
+        val results = ArrayList<Product>(32)
+        val addedKeys = HashSet<Int>(32)
+        if (strictMatch != null) {
+            results.add(strictMatch)
+            addedKeys.add(System.identityHashCode(strictMatch))
+        }
+
+        for (entry in dedupedSearchEntries) {
+            val blob = entry.searchBlob
+            val matched = (qNorm.isNotEmpty() && (blob.contains(qNorm) ||
+                (qTokens.isNotEmpty() && qTokens.all { blob.contains(it) }))) ||
+                (qBarcodeNorm.isNotEmpty() && blob.contains(qBarcodeNorm)) ||
+                (qCodeNorm.isNotEmpty() && blob.contains(qCodeNorm))
+
+            if (matched && addedKeys.add(System.identityHashCode(entry.product))) {
+                results.add(entry.product)
+            }
+        }
+
+        return results
+    }
+}
+
+private class CachedProductIndexEntry(
+    val source: List<Product>,
+    val size: Int,
+    val sig: Int,
+    val index: AdetselProductIndex
+)
+
+private val EMPTY_PRODUCT_INDEX = AdetselProductIndex(emptyList())
+
+@Volatile
+private var cachedIndexEntry: CachedProductIndexEntry? = null
+
+private fun computeQuickListSig(list: List<Product>): Int {
+    if (list.isEmpty()) return 0
+    return System.identityHashCode(list.first()) * 31 + System.identityHashCode(list.last())
+}
+
+private fun getProductIndex(allProducts: List<Product>): AdetselProductIndex {
+    if (allProducts.isEmpty()) return EMPTY_PRODUCT_INDEX
+    val size = allProducts.size
+    val sig = computeQuickListSig(allProducts)
+    val current = cachedIndexEntry
+    if (current != null &&
+        current.source === allProducts &&
+        current.size == size &&
+        current.sig == sig
+    ) {
+        return current.index
+    }
+    val built = AdetselProductIndex(allProducts)
+    cachedIndexEntry = CachedProductIndexEntry(
+        source = allProducts,
+        size = size,
+        sig = sig,
+        index = built
+    )
+    return built
 }
 
 /**
@@ -214,46 +653,14 @@ fun findStrictProductMatchByBarcodeOrCode(
     if (allProducts.isEmpty()) return null
     val clean = normalizeBarcodeToken(rawInput)
     if (clean.isEmpty()) return null
-
     val qrData = parseShelfQrPayload(clean)
-    val candidates = extractCandidateCodes(clean)
-    val queryDigits = normalizeBarcodeToken(qrData.barcode).filter { it.isDigit() }
-        .ifEmpty { clean.filter { it.isDigit() } }
-
-    val activeRealNamed = allProducts.filter { !it.isDeleted && !isPlaceholderOrCodeName(it.urunAdi, it.barkod, it.urunKodu) }
-    val activeAll = allProducts.filter { !it.isDeleted }
-    val allRealNamed = allProducts.filter { !isPlaceholderOrCodeName(it.urunAdi, it.barkod, it.urunKodu) }
-    val searchPools = listOf(activeRealNamed, activeAll, allRealNamed, allProducts)
-        .filter { it.isNotEmpty() }
-        .distinct()
-
-    for (pool in searchPools) {
-        if (qrData.isScaleBarcode) {
-            findScaleBarcodeMatch(pool, queryDigits)?.let { return it }
-        }
-
-        val qrProductCode = qrData.productCode?.let { normalizeBarcodeToken(it) }.orEmpty()
-        if (qrProductCode.isNotEmpty()) {
-            pool.firstOrNull { p -> productMatchesCode(p, qrProductCode) }?.let { return it }
-        }
-
-        val qrBarcode = normalizeBarcodeToken(qrData.barcode)
-        if (qrBarcode.isNotEmpty() && !qrBarcode.startsWith("NO_BARCODE_")) {
-            pool.firstOrNull { p -> productMatchesCode(p, qrBarcode) }?.let { return it }
-        }
-
-        for (code in candidates) {
-            pool.firstOrNull { p -> productMatchesCode(p, code) }?.let { return it }
-        }
-    }
-
-    return null
+    return getProductIndex(allProducts).findStrictMatch(clean, qrData)
 }
 
 /**
  * Searches [allProducts] for Sayım screen & Quick Count search bars:
  * 1. Exact/normalized barcode or code match via [findStrictProductMatchByBarcodeOrCode]
- * 2. Turkish-normalized text & token matching via [com.example.data.findMatchingProducts]
+ * 2. Turkish-normalized text & token matching across pre-normalized catalog entries
  * Deduplicates multiple SKT batches of the same product while preferring active, real-named items.
  */
 fun findDatabaseProductsForAdetselSearch(
@@ -262,41 +669,7 @@ fun findDatabaseProductsForAdetselSearch(
 ): List<Product> {
     val clean = normalizeBarcodeToken(rawQuery)
     if (clean.isEmpty() || allProducts.isEmpty()) return emptyList()
-
-    val strictMatch = findStrictProductMatchByBarcodeOrCode(clean, allProducts)
-    val textMatches = allProducts.findMatchingProducts(clean)
-
-    val combined = buildList {
-        if (strictMatch != null) add(strictMatch)
-        addAll(textMatches)
-    }
-    if (combined.isEmpty()) return emptyList()
-
-    val prioritized = combined.sortedWith(
-        compareBy<Product>(
-            { it.isDeleted },
-            { isPlaceholderOrCodeName(it.urunAdi, it.barkod, it.urunKodu) },
-            { it.sktTarihi }
-        )
-    )
-
-    val seenKeys = mutableSetOf<String>()
-    return buildList {
-        for (prod in prioritized) {
-            val dispBar = normalizeBarcodeToken(prod.getDisplayBarcode())
-                .takeIf { it.isNotEmpty() && !it.startsWith("NO_BARCODE_") }
-            val dispCode = normalizeBarcodeToken(prod.getDisplayCode())
-            val key = when {
-                dispBar != null -> "B:${dispBar.filter { it.isDigit() }.trimStart('0').ifEmpty { dispBar.lowercase(TR_LOCALE) }}"
-                dispCode.isNotEmpty() -> "C:${dispCode.lowercase(TR_LOCALE)}"
-                prod.urunAdi.isNotBlank() -> "N:${prod.urunAdi.trim().lowercase(TR_LOCALE)}"
-                else -> "I:${prod.id}"
-            }
-            if (seenKeys.add(key)) {
-                add(prod)
-            }
-        }
-    }
+    return getProductIndex(allProducts).searchDatabaseProducts(clean)
 }
 
 fun findMatchingRealNamedProduct(
@@ -307,50 +680,12 @@ fun findMatchingRealNamedProduct(
     allProducts: List<Product>
 ): Product? {
     if (allProducts.isEmpty()) return null
-
-    val allRealNamed = allProducts.filter { p ->
-        !isPlaceholderOrCodeName(p.urunAdi, p.barkod, p.urunKodu)
-    }
-    if (allRealNamed.isEmpty()) return null
-
-    val activeRealNamed = allRealNamed.filter { !it.isDeleted }
-    val searchPools = if (activeRealNamed.isNotEmpty() && activeRealNamed.size < allRealNamed.size) {
-        listOf(activeRealNamed, allRealNamed)
-    } else {
-        listOf(allRealNamed)
-    }
-
-    val barcodeCandidates = extractCandidateCodes(barkod)
-    val codeCandidates = extractCandidateCodes(urunKodu)
-    val embeddedCandidates = extractCandidateCodes(extractEmbeddedCodeFromName(urunAdi))
-
-    for (pool in searchPools) {
-        if (productId > 0) {
-            pool.firstOrNull { it.id == productId }?.let { return it }
-        }
-
-        for (code in barcodeCandidates) {
-            pool.firstOrNull { p -> productMatchesCode(p, code) }?.let { return it }
-        }
-
-        for (code in codeCandidates) {
-            pool.firstOrNull { p -> productMatchesCode(p, code) }?.let { return it }
-        }
-
-        for (code in embeddedCandidates) {
-            pool.firstOrNull { p -> productMatchesCode(p, code) }?.let { return it }
-        }
-
-        for (rawQuery in (barcodeCandidates + codeCandidates + embeddedCandidates).distinct()) {
-            val qr = parseShelfQrPayload(rawQuery)
-            if (qr.isScaleBarcode) {
-                val digits = qr.barcode.filter { it.isDigit() }
-                findScaleBarcodeMatch(pool, digits)?.let { return it }
-            }
-        }
-    }
-
-    return null
+    return getProductIndex(allProducts).findMatchingRealNamed(
+        productId = productId,
+        barkod = barkod,
+        urunKodu = urunKodu,
+        urunAdi = urunAdi
+    )
 }
 
 fun resolveAdetselDisplayName(

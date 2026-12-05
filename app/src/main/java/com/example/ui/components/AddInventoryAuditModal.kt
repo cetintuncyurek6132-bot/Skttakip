@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.BakeryDining
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Eco
 import androidx.compose.material.icons.filled.Edit
@@ -42,6 +43,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -81,6 +83,7 @@ import com.example.ui.theme.Slate900
 import com.example.ui.theme.TurquoiseDark
 import com.example.ui.theme.TurquoisePrimary
 import com.example.ui.viewmodel.BulkContinuousAuditInput
+import com.example.ui.viewmodel.normalizeInventoryCategoryKey
 import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
 import java.text.SimpleDateFormat
@@ -126,6 +129,8 @@ fun AddInventoryAuditModal(
     isContinuousInventory: Boolean = false,
     isBulkContinuous: Boolean = false,
     initialCategoryTargetRatios: Map<String, Double> = emptyMap(),
+    initialCategoryLockedDateMillis: Map<String, Long> = emptyMap(),
+    initialCategoryPeriods: Map<String, String> = emptyMap(),
     initialAuditPeriod: String = "",
     lockedAuditDateMillis: Long? = null,
     initialTargetRatio: Double? = null,
@@ -148,30 +153,36 @@ fun AddInventoryAuditModal(
     val effectiveWeeklyUpdate = isWeeklyUpdate || isWeeklyEntryMode
     val editAudit = editingAudit.takeIf { !effectiveWeeklyUpdate }
     val isEditMode = editAudit != null
-    val effectiveBulkMode = isBulkContinuous || (isContinuousInventory && selectedCategory == null)
-    val isSingleLockedContinuousCategory = isContinuousInventory && !effectiveBulkMode && selectedCategory != null
+    val effectiveBulkMode = isBulkContinuous || (isContinuousInventory && selectedCategory == null && !isEditMode && initialCategory.isBlank())
 
-    var chosenCategory by remember(initialCategory, selectedCategory, editingAudit?.id, effectiveWeeklyUpdate) {
-        mutableStateOf(
+    val normalizedInitialCategory = remember(initialCategory, selectedCategory, editingAudit?.id, isContinuousInventory) {
+        normalizeInventoryCategoryKey(
             editingAudit?.category?.ifBlank { selectedCategory ?: initialCategory }
                 ?: selectedCategory?.ifBlank { initialCategory }
-                ?: initialCategory.ifBlank { "GIDA" }
+                ?: initialCategory.ifBlank { if (isContinuousInventory) "ET_TAVUK" else "GIDA" }
         )
     }
-    var selectedDateMillis by remember(editingAudit?.id, editingAudit?.auditDateMillis, lockedAuditDateMillis, effectiveWeeklyUpdate) {
+
+    var chosenCategory by remember(normalizedInitialCategory, editingAudit?.id, effectiveWeeklyUpdate) {
+        mutableStateOf(normalizedInitialCategory)
+    }
+    var selectedDateMillis by remember(editingAudit?.id, editingAudit?.auditDateMillis, lockedAuditDateMillis, effectiveWeeklyUpdate, normalizedInitialCategory) {
         mutableLongStateOf(
             when {
+                effectiveWeeklyUpdate && initialCategoryLockedDateMillis[normalizedInitialCategory] != null ->
+                    initialCategoryLockedDateMillis[normalizedInitialCategory]!!
                 effectiveWeeklyUpdate && lockedAuditDateMillis != null -> lockedAuditDateMillis
                 editingAudit != null -> editingAudit.auditDateMillis
                 else -> System.currentTimeMillis()
             }
         )
     }
-    var periodText by remember(editingAudit?.id, editingAudit?.auditPeriod, initialAuditPeriod, effectiveWeeklyUpdate, isContinuousInventory) {
+    var periodText by remember(editingAudit?.id, editingAudit?.auditPeriod, initialAuditPeriod, effectiveWeeklyUpdate, isContinuousInventory, normalizedInitialCategory) {
         mutableStateOf(
             when {
                 editAudit != null -> editAudit.auditPeriod
                 isContinuousInventory && initialAuditPeriod.isNotBlank() -> initialAuditPeriod
+                isContinuousInventory -> initialCategoryPeriods[normalizedInitialCategory].orEmpty()
                 else -> ""
             }
         )
@@ -182,11 +193,14 @@ fun AddInventoryAuditModal(
     var fireCostText by remember(editingAudit?.id, editingAudit?.fireCost, effectiveWeeklyUpdate) {
         mutableStateOf(if (editAudit != null) formatEditableNumber(editAudit.fireCost) else "")
     }
-    var targetRatioText by remember(editingAudit?.id, editingAudit?.targetRatio, initialTargetRatio, effectiveWeeklyUpdate) {
+    var targetRatioText by remember(editingAudit?.id, editingAudit?.targetRatio, initialTargetRatio, effectiveWeeklyUpdate, normalizedInitialCategory) {
+        val mappedRatio = initialCategoryTargetRatios[normalizedInitialCategory]?.takeIf { it > 0.0 }
         mutableStateOf(
             when {
                 editAudit != null && editAudit.targetRatio > 0.0 ->
                     formatEditableNumber(editAudit.targetRatio)
+                mappedRatio != null ->
+                    formatEditableNumber(mappedRatio)
                 initialTargetRatio != null && initialTargetRatio > 0.0 ->
                     formatEditableNumber(initialTargetRatio)
                 else -> "1.0"
@@ -195,6 +209,12 @@ fun AddInventoryAuditModal(
     }
     var notesText by remember(editingAudit?.id, editingAudit?.notes, effectiveWeeklyUpdate) {
         mutableStateOf(if (editAudit != null) editAudit.notes else "")
+    }
+    var savedCategoryKeysInSession by remember(editingAudit?.id, isContinuousInventory) {
+        mutableStateOf(setOf<String>())
+    }
+    var lastSavedCategoryBanner by remember(editingAudit?.id, isContinuousInventory) {
+        mutableStateOf<String?>(null)
     }
     var showCalendarDialog by remember { mutableStateOf(false) }
     var showMonthYearPickerDialog by remember { mutableStateOf(false) }
@@ -262,6 +282,35 @@ fun AddInventoryAuditModal(
                     activeBorder = Color(0xFFA78BFA)
                 )
             )
+        }
+    }
+
+    val switchToCategory: (String) -> Unit = { targetKey ->
+        val normTarget = normalizeInventoryCategoryKey(targetKey)
+        chosenCategory = normTarget
+        revenueText = ""
+        fireCostText = ""
+        notesText = ""
+        val mappedRatio = initialCategoryTargetRatios[normTarget]?.takeIf { it > 0.0 }
+        targetRatioText = when {
+            mappedRatio != null -> formatEditableNumber(mappedRatio)
+            initialTargetRatio != null && initialTargetRatio > 0.0 && normTarget == normalizedInitialCategory ->
+                formatEditableNumber(initialTargetRatio)
+            else -> "1.0"
+        }
+        if (!isContinuousInventory && effectiveWeeklyUpdate) {
+            val mappedDate = initialCategoryLockedDateMillis[normTarget]
+            if (mappedDate != null && mappedDate > 0L) {
+                selectedDateMillis = mappedDate
+            } else if (lockedAuditDateMillis != null) {
+                selectedDateMillis = lockedAuditDateMillis
+            }
+        }
+        if (isContinuousInventory && periodText.isBlank()) {
+            val mappedPeriod = initialCategoryPeriods[normTarget].orEmpty()
+            if (mappedPeriod.isNotBlank()) {
+                periodText = mappedPeriod
+            }
         }
     }
 
@@ -377,48 +426,52 @@ fun AddInventoryAuditModal(
                     Column {
                         Text(
                             text = when {
-                                isSingleLockedContinuousCategory && isEditMode ->
-                                    "${formatContinuousCategoryHeaderName(selectedCategory!!)} Kaydını Düzenle"
-                                isSingleLockedContinuousCategory ->
-                                    "${formatContinuousCategoryHeaderName(selectedCategory!!)} Veri Girişi"
-                                effectiveWeeklyUpdate -> "Yeni Veri Gir"
+                                isEditMode && isContinuousInventory ->
+                                    "${formatContinuousCategoryHeaderName(chosenCategory)} Kaydını Düzenle"
                                 isEditMode -> "Envanter Kaydını Düzenle"
+                                isContinuousInventory -> "Sürekli Envanter Veri Girişi"
+                                effectiveWeeklyUpdate -> "Yeni Haftalık Veri Gir"
                                 else -> "Envanter & Finansal Kayıt"
                             },
                             fontSize = 19.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = Slate900
                         )
-                        if (!effectiveWeeklyUpdate || isSingleLockedContinuousCategory) {
-                            Text(
-                                text = when {
-                                    isEditMode -> "Son girilen kaydın ciro, fire ve hedef oranını düzeltin"
-                                    isSingleLockedContinuousCategory -> "Dönem seçerek ciro, fire ve hedef oranı girin"
-                                    else -> "Ciro, fire tutarı ve hedef oranı girin"
-                                },
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = Slate700
-                            )
-                        }
+                        Text(
+                            text = when {
+                                isEditMode -> "Son girilen kaydın ciro, fire ve hedef oranını düzeltin"
+                                isContinuousInventory -> "Üstten kategori ve dönem seçerek çıkmadan veri girin"
+                                else -> "Üstten kategori seçerek çıkmadan veri girin"
+                            },
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Slate700
+                        )
                     }
                 }
 
                 Box(
                     modifier = Modifier
-                        .size(34.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFFF1F5F9))
                         .clickable { dismissSheet() }
                         .testTag("add_inventory_audit_close_button"),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = "Kapat",
-                        tint = Slate700,
-                        modifier = Modifier.size(18.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFFF1F5F9)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Kapat",
+                            tint = Slate700,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
 
@@ -434,18 +487,39 @@ fun AddInventoryAuditModal(
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
 
-            // 2. KATEGORİ SEÇİM ÇİPLERİ (Tekli Sürekli Envanter Modunda ve Haftalık Güncellemede Gizlenir)
-            if (!effectiveWeeklyUpdate && !isSingleLockedContinuousCategory) {
+            // 2. KATEGORİ SEÇİM ÇİPLERİ (Yeni veri girişinde hem Parçalı hem Sürekli Envanterde üstte gösterilir)
+            if (!isEditMode) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
-                        text = "Kategori Seçimi",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Slate800
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Kategori Seçimi",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Slate800
+                        )
+                        if (savedCategoryKeysInSession.isNotEmpty()) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = NormalGreenContainer,
+                                border = BorderStroke(1.dp, NormalGreenBorder)
+                            ) {
+                                Text(
+                                    text = "${savedCategoryKeysInSession.size}/${categoryOptions.size} Girildi",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = NormalGreenDark,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                    }
 
                     val chunkSize = if (categoryOptions.size > 3) 2 else categoryOptions.size
                     categoryOptions.chunked(chunkSize).forEach { rowOptions ->
@@ -454,18 +528,32 @@ fun AddInventoryAuditModal(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             rowOptions.forEach { option ->
-                                val isSelected = chosenCategory.equals(option.key, ignoreCase = true)
+                                val normOptionKey = normalizeInventoryCategoryKey(option.key)
+                                val isSelected = normalizeInventoryCategoryKey(chosenCategory) == normOptionKey
+                                val isSavedInSession = normOptionKey in savedCategoryKeysInSession
                                 Surface(
-                                    onClick = { chosenCategory = option.key },
+                                    onClick = {
+                                        if (!isSelected) {
+                                            switchToCategory(option.key)
+                                        }
+                                    },
                                     shape = RoundedCornerShape(14.dp),
-                                    color = if (isSelected) option.activeBg else Slate50,
+                                    color = when {
+                                        isSelected -> option.activeBg
+                                        isSavedInSession -> NormalGreenContainer.copy(alpha = 0.65f)
+                                        else -> Slate50
+                                    },
                                     border = BorderStroke(
                                         width = if (isSelected) 1.6.dp else 1.dp,
-                                        color = if (isSelected) option.activeBorder else Slate200
+                                        color = when {
+                                            isSelected -> option.activeBorder
+                                            isSavedInSession -> NormalGreenBorder
+                                            else -> Slate200
+                                        }
                                     ),
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(44.dp)
+                                        .height(48.dp)
                                         .testTag("audit_category_chip_${option.key}")
                                 ) {
                                     Row(
@@ -476,9 +564,13 @@ fun AddInventoryAuditModal(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Icon(
-                                            imageVector = option.icon,
+                                            imageVector = if (isSavedInSession && !isSelected) Icons.Default.CheckCircle else option.icon,
                                             contentDescription = option.label,
-                                            tint = if (isSelected) option.activeText else Slate700,
+                                            tint = when {
+                                                isSelected -> option.activeText
+                                                isSavedInSession -> NormalGreenDark
+                                                else -> Slate700
+                                            },
                                             modifier = Modifier.size(15.dp)
                                         )
                                         Spacer(modifier = Modifier.width(5.dp))
@@ -486,7 +578,11 @@ fun AddInventoryAuditModal(
                                             text = option.label,
                                             fontSize = 11.5.sp,
                                             fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Bold,
-                                            color = if (isSelected) option.activeText else Slate700,
+                                            color = when {
+                                                isSelected -> option.activeText
+                                                isSavedInSession -> NormalGreenDark
+                                                else -> Slate700
+                                            },
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -495,10 +591,42 @@ fun AddInventoryAuditModal(
                             }
                         }
                     }
+
+                    if (!lastSavedCategoryBanner.isNullOrBlank()) {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("audit_saved_inline_banner"),
+                            shape = RoundedCornerShape(12.dp),
+                            color = NormalGreenContainer,
+                            border = BorderStroke(1.dp, NormalGreenBorder)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.CheckCircle,
+                                    contentDescription = null,
+                                    tint = NormalGreenDark,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                                Text(
+                                    text = lastSavedCategoryBanner.orEmpty(),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = NormalGreenDark,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
                 }
 
-                // 3. ENVANTER TARİHİ ALANI (Sadece Periyodik Envanterde)
-                if (!isContinuousInventory) {
+                // 3. ENVANTER TARİHİ ALANI (Sadece Periyodik Envanterde ve haftalık kilitli mod dışında)
+                if (!isContinuousInventory && !effectiveWeeklyUpdate) {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -927,13 +1055,34 @@ fun AddInventoryAuditModal(
             HorizontalDivider(color = Slate200.copy(alpha = 0.7f), thickness = 1.dp)
 
             // 7. SABİT KAYDET BUTONU ALANI
-            Column(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(Color.White)
                     .navigationBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 12.dp)
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
+                if (!isEditMode) {
+                    OutlinedButton(
+                        onClick = { dismissSheet() },
+                        modifier = Modifier
+                            .weight(0.75f)
+                            .height(52.dp)
+                            .testTag("close_inventory_audit_footer_button"),
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.2.dp, Slate200)
+                    ) {
+                        Text(
+                            text = "Kapat",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Slate700
+                        )
+                    }
+                }
+
                 Button(
                     onClick = {
                         val effectiveDateMillis = if (isContinuousInventory) {
@@ -946,8 +1095,9 @@ fun AddInventoryAuditModal(
                         } else {
                             ""
                         }
+                        val normalizedSavedKey = normalizeInventoryCategoryKey(chosenCategory)
                         onSave(
-                            chosenCategory,
+                            normalizedSavedKey,
                             effectiveDateMillis,
                             parsedRevenue,
                             parsedFireCost,
@@ -955,10 +1105,39 @@ fun AddInventoryAuditModal(
                             notesText.trim(),
                             effectivePeriod
                         )
-                        dismissSheet()
+                        if (isEditMode) {
+                            dismissSheet()
+                        } else {
+                            val updatedSavedSet = savedCategoryKeysInSession + normalizedSavedKey
+                            savedCategoryKeysInSession = updatedSavedSet
+                            val currentIdx = categoryOptions.indexOfFirst {
+                                normalizeInventoryCategoryKey(it.key) == normalizedSavedKey
+                            }
+                            val orderedCandidates = if (currentIdx >= 0) {
+                                categoryOptions.drop(currentIdx + 1) + categoryOptions.take(currentIdx)
+                            } else {
+                                categoryOptions
+                            }
+                            val nextUnsaved = orderedCandidates.firstOrNull { opt ->
+                                normalizeInventoryCategoryKey(opt.key) !in updatedSavedSet
+                            }
+                            val savedLabel = categoryOptions.firstOrNull {
+                                normalizeInventoryCategoryKey(it.key) == normalizedSavedKey
+                            }?.label ?: formatContinuousCategoryHeaderName(normalizedSavedKey)
+
+                            if (nextUnsaved != null) {
+                                lastSavedCategoryBanner = "$savedLabel kaydedildi • Sıradaki: ${nextUnsaved.label}"
+                                switchToCategory(nextUnsaved.key)
+                            } else {
+                                lastSavedCategoryBanner = "$savedLabel kaydedildi • Tüm kategoriler tamamlandı"
+                                revenueText = ""
+                                fireCostText = ""
+                                notesText = ""
+                            }
+                        }
                     },
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .weight(1.4f)
                         .height(52.dp)
                         .testTag("save_inventory_audit_button"),
                     shape = RoundedCornerShape(16.dp),

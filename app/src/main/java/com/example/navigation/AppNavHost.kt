@@ -118,13 +118,20 @@ fun AppNavHost(
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
-                            val pageOffset = kotlin.math.abs(
-                                (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
-                            ).coerceIn(0f, 1f)
-                            alpha = 1f - (0.5f * pageOffset)
-                            val scale = 1f - (0.05f * pageOffset)
-                            scaleX = scale
-                            scaleY = scale
+                            val offsetFraction = pagerState.currentPageOffsetFraction
+                            if (pagerState.currentPage == page && offsetFraction == 0f) {
+                                alpha = 1f
+                                scaleX = 1f
+                                scaleY = 1f
+                            } else {
+                                val pageOffset = kotlin.math.abs(
+                                    (pagerState.currentPage - page) + offsetFraction
+                                ).coerceIn(0f, 1f)
+                                alpha = 1f - (0.5f * pageOffset)
+                                val scale = 1f - (0.05f * pageOffset)
+                                scaleX = scale
+                                scaleY = scale
+                            }
                         }
                 ) {
                     when (page) {

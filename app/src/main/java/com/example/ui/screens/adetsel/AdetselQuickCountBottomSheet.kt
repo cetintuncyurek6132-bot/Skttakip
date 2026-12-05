@@ -26,6 +26,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.FlashOn
@@ -53,7 +54,9 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -73,11 +76,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.Product
-import com.example.data.findMatchingProducts
 import com.example.data.parseShelfQrPayload
 import com.example.ui.screens.scanner.CameraXBarcodeView
 import com.example.ui.screens.scanner.ScannerFilterMode
 import com.example.ui.theme.ExpiredRedDark
+import com.example.ui.theme.NormalGreenBorder
+import com.example.ui.theme.NormalGreenContainer
+import com.example.ui.theme.NormalGreenDark
 import com.example.ui.theme.Slate200
 import com.example.ui.theme.Slate500
 import com.example.ui.theme.Slate700
@@ -88,6 +93,8 @@ import com.example.util.HapticFeedbackHelper
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.isGranted
 import com.google.accompanist.permissions.rememberPermissionState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Sayfa İçi Hızlı Sayım Penceresi (ModalBottomSheet).
@@ -123,12 +130,22 @@ fun AdetselQuickCountBottomSheet(
     var isProductNotFound by remember { mutableStateOf(false) }
     var notFoundQuery by remember { mutableStateOf("") }
     var countQuantityText by remember { mutableStateOf("") }
+    var savedCountInSession by remember { mutableIntStateOf(0) }
+    var lastSavedFeedback by remember { mutableStateOf<String?>(null) }
+    var justSavedCooldownCodes by remember { mutableStateOf<Set<String>>(emptySet()) }
+
+    LaunchedEffect(justSavedCooldownCodes) {
+        if (justSavedCooldownCodes.isNotEmpty()) {
+            kotlinx.coroutines.delay(1400L)
+            justSavedCooldownCodes = emptySet()
+        }
+    }
 
     LaunchedEffect(manualSearchQuery) {
         if (manualSearchQuery.isBlank()) {
             debouncedQuery = ""
         } else {
-            kotlinx.coroutines.delay(150L)
+            kotlinx.coroutines.delay(120L)
             debouncedQuery = manualSearchQuery
         }
     }
@@ -160,7 +177,9 @@ fun AdetselQuickCountBottomSheet(
         if (codeToFallback.isNotBlank() && scannedProduct == null && manualSearchQuery.isBlank()) {
             kotlinx.coroutines.delay(700L)
             if (pendingUnknownCode == codeToFallback && scannedProduct == null && manualSearchQuery.isBlank()) {
-                val lateMatch = findStrictProductMatchByBarcodeOrCode(codeToFallback, allProducts)
+                val lateMatch = withContext(Dispatchers.Default) {
+                    findStrictProductMatchByBarcodeOrCode(codeToFallback, allProducts)
+                }
                 if (lateMatch != null) {
                     lastScannedBarcode = codeToFallback
                     selectProduct(lateMatch)
@@ -183,12 +202,15 @@ fun AdetselQuickCountBottomSheet(
         }
     }
 
-    // Dinamik Arama Sonuçları (SKT partileri tekilleştirilmiş veritabanı araması)
-    val searchResults = remember(debouncedQuery, allProducts) {
+    // Dinamik Arama Sonuçları (SKT partileri tekilleştirilmiş veritabanı araması - Arka plan thread)
+    val searchResults by produceState(initialValue = emptyList<Product>(), debouncedQuery, allProducts) {
         val q = debouncedQuery.trim()
-        if (q.isBlank()) emptyList()
-        else {
-            findDatabaseProductsForAdetselSearch(q, allProducts).take(12)
+        value = if (q.isBlank()) {
+            emptyList()
+        } else {
+            withContext(Dispatchers.Default) {
+                findDatabaseProductsForAdetselSearch(q, allProducts).take(12)
+            }
         }
     }
 
@@ -218,11 +240,14 @@ fun AdetselQuickCountBottomSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
                     Icon(
                         imageVector = Icons.Default.QrCodeScanner,
                         contentDescription = null,
@@ -236,11 +261,30 @@ fun AdetselQuickCountBottomSheet(
                         fontSize = 18.sp,
                         color = MaterialTheme.colorScheme.onSurface
                     )
+                    if (savedCountInSession > 0) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = NormalGreenContainer,
+                            border = BorderStroke(1.dp, NormalGreenBorder),
+                            modifier = Modifier.testTag("quick_count_session_badge")
+                        ) {
+                            Text(
+                                text = "$savedCountInSession Eklendi",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = NormalGreenDark,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
                 }
 
                 IconButton(
                     onClick = onDismiss,
-                    modifier = Modifier.size(32.dp)
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("quick_count_close_button")
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
@@ -280,7 +324,16 @@ fun AdetselQuickCountBottomSheet(
                         requireCloseDistance = false,
                         onBarcodeScanned = { },
                         onBarcodesScanned = { rawCodes ->
-                            val cleanedCodes = rawCodes.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+                            val cleanedCodes = rawCodes
+                                .map { it.trim() }
+                                .filter { code ->
+                                    if (code.isBlank()) return@filter false
+                                    val codeNormZero = code.trimStart('0')
+                                    justSavedCooldownCodes.none { saved ->
+                                        saved == code || (codeNormZero.isNotEmpty() && saved.trimStart('0') == codeNormZero)
+                                    }
+                                }
+                                .distinct()
                             if (cleanedCodes.isNotEmpty()) {
                                 val matched = cleanedCodes.firstNotNullOfOrNull { code ->
                                     findStrictProductMatchByBarcodeOrCode(
@@ -576,7 +629,40 @@ fun AdetselQuickCountBottomSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
+
+            if (!lastSavedFeedback.isNullOrBlank() && scannedProduct == null) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp)
+                        .testTag("quick_count_saved_feedback_banner"),
+                    shape = RoundedCornerShape(12.dp),
+                    color = NormalGreenContainer,
+                    border = BorderStroke(1.dp, NormalGreenBorder)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CheckCircle,
+                            contentDescription = null,
+                            tint = NormalGreenDark,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = lastSavedFeedback.orEmpty(),
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = NormalGreenDark,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
 
             // 3. ORTA KISIM (ÜRÜN BİLGİSİ VE STOK ADEDİ)
             if (scannedProduct != null) {
@@ -678,7 +764,7 @@ fun AdetselQuickCountBottomSheet(
                                 shape = RoundedCornerShape(14.dp),
                                 color = Color(0xFFE2E8F0),
                                 modifier = Modifier
-                                    .size(44.dp)
+                                    .size(48.dp)
                                     .clickable {
                                         val current = countQuantityText.toIntOrNull() ?: 0
                                         if (current > 0) {
@@ -739,7 +825,7 @@ fun AdetselQuickCountBottomSheet(
                                 shape = RoundedCornerShape(14.dp),
                                 color = Color(0xFFE2E8F0),
                                 modifier = Modifier
-                                    .size(44.dp)
+                                    .size(48.dp)
                                     .clickable {
                                         val current = countQuantityText.toIntOrNull() ?: 0
                                         countQuantityText = (current + 1).toString()
@@ -805,7 +891,7 @@ fun AdetselQuickCountBottomSheet(
                     .padding(16.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // "Vazgeç" butonu: Modalı kapatır, hiçbir şey kaydetmez
+                // "Kapat" butonu: Hızlı sayım penceresini kapatır
                 Surface(
                     onClick = onDismiss,
                     modifier = Modifier
@@ -817,7 +903,7 @@ fun AdetselQuickCountBottomSheet(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Text(
-                            text = "Vazgeç",
+                            text = "Kapat",
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp,
                             color = Slate700
@@ -825,14 +911,34 @@ fun AdetselQuickCountBottomSheet(
                     }
                 }
 
-                // "Sayıma Ekle" butonu: Kutuda yazan adedi doğrudan sayım listesine ekler/günceller, modalı kapatır.
+                // "Sayıma Ekle" butonu: Kutuda yazan adedi sayım listesine ekler/günceller ve kamerayı açık tutarak sonraki taramaya geçer.
                 val isSaveEnabled = scannedProduct != null
                 Button(
                     onClick = {
                         val prod = scannedProduct ?: return@Button
                         val qty = countQuantityText.toIntOrNull() ?: 0
                         onSaveCount(prod, qty)
-                        onDismiss()
+                        val resolvedTitle = resolveProductDisplayName(prod, allProducts)
+                        savedCountInSession += 1
+                        lastSavedFeedback = "$resolvedTitle (Adet: $qty) eklendi • Sonraki ürünü okutun"
+                        justSavedCooldownCodes = buildSet {
+                            val b = prod.barkod.trim()
+                            val c = prod.urunKodu.trim()
+                            val l = lastScannedBarcode.trim()
+                            if (b.isNotBlank()) add(b)
+                            if (c.isNotBlank()) add(c)
+                            if (l.isNotBlank()) add(l)
+                        }
+                        scannedProduct = null
+                        countQuantityText = ""
+                        manualSearchQuery = ""
+                        debouncedQuery = ""
+                        pendingUnknownCode = ""
+                        lastScannedBarcode = ""
+                        isProductNotFound = false
+                        notFoundQuery = ""
+                        keyboardController?.hide()
+                        focusManager.clearFocus()
                     },
                     enabled = isSaveEnabled,
                     modifier = Modifier

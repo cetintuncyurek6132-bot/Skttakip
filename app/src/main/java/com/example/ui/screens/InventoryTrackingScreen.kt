@@ -303,7 +303,49 @@ fun InventoryTrackingScreen(
                     .filter { normalizeInventoryCategoryKey(it.category) == normalizedSpecKey }
                     .sortedWith(comparator)
                     .firstOrNull()
-                spec.key to (latest?.targetRatio?.takeIf { it > 0.0 } ?: 1.0)
+                normalizedSpecKey to (latest?.targetRatio?.takeIf { it > 0.0 } ?: 1.0)
+            }
+        }
+        val continuousLatestPeriods = remember(audits) {
+            val comparator = compareByDescending<InventoryAuditEntity> { it.updatedAt }
+                .thenByDescending { it.auditDateMillis }
+                .thenByDescending { it.createdAt }
+            continuousCategories.associate { spec ->
+                val normalizedSpecKey = normalizeInventoryCategoryKey(spec.key)
+                val latest = audits
+                    .filter { normalizeInventoryCategoryKey(it.category) == normalizedSpecKey }
+                    .sortedWith(comparator)
+                    .firstOrNull()
+                normalizedSpecKey to latest?.auditPeriod.orEmpty()
+            }
+        }
+        val periodicTargetRatios = remember(audits) {
+            val comparator = compareByDescending<InventoryAuditEntity> { it.updatedAt }
+                .thenByDescending { it.auditDateMillis }
+                .thenByDescending { it.createdAt }
+            periodicCategories.associate { spec ->
+                val normalizedSpecKey = normalizeInventoryCategoryKey(spec.key)
+                val latest = audits
+                    .filter { normalizeInventoryCategoryKey(it.category) == normalizedSpecKey }
+                    .sortedWith(comparator)
+                    .firstOrNull()
+                normalizedSpecKey to (latest?.targetRatio?.takeIf { it > 0.0 } ?: 1.0)
+            }
+        }
+        val periodicWeeklyLockedDates = remember(audits) {
+            val comparator = compareByDescending<InventoryAuditEntity> { it.updatedAt }
+                .thenByDescending { it.auditDateMillis }
+                .thenByDescending { it.createdAt }
+            periodicCategories.associate { spec ->
+                val normalizedSpecKey = normalizeInventoryCategoryKey(spec.key)
+                val catAudits = audits
+                    .filter { normalizeInventoryCategoryKey(it.category) == normalizedSpecKey }
+                    .sortedWith(comparator)
+                val catLatest = catAudits.firstOrNull()
+                val lockedDate = catAudits.lastOrNull()?.auditDateMillis
+                    ?: catLatest?.auditDateMillis
+                    ?: System.currentTimeMillis()
+                normalizedSpecKey to lockedDate
             }
         }
         AddInventoryAuditModal(
@@ -317,7 +359,9 @@ fun InventoryTrackingScreen(
             isWeeklyUpdate = isWeeklyEntryModalMode,
             isContinuousInventory = resolvedContinuous,
             isBulkContinuous = isBulkContinuousModalMode,
-            initialCategoryTargetRatios = continuousTargetRatios,
+            initialCategoryTargetRatios = if (resolvedContinuous) continuousTargetRatios else periodicTargetRatios,
+            initialCategoryLockedDateMillis = if (resolvedContinuous) emptyMap() else periodicWeeklyLockedDates,
+            initialCategoryPeriods = if (resolvedContinuous) continuousLatestPeriods else emptyMap(),
             initialAuditPeriod = singleAuditInitialPeriod,
             lockedAuditDateMillis = if (resolvedContinuous) null else weeklyLockedDateMillis,
             initialTargetRatio = weeklyInitialTargetRatio,
@@ -332,11 +376,12 @@ fun InventoryTrackingScreen(
                 weeklyInitialTargetRatio = null
                 singleAuditInitialPeriod = ""
             },
-                    onSave = { chosenCategory, pickedDateMillis, revenue, fireCost, targetRatio, notes, auditPeriod ->
-                val catLabel = formatAuditCategoryLabel(chosenCategory)
+            onSave = { chosenCategory, pickedDateMillis, revenue, fireCost, targetRatio, notes, auditPeriod ->
+                val normChosen = normalizeInventoryCategoryKey(chosenCategory)
+                val catLabel = formatAuditCategoryLabel(normChosen)
                 if (targetEdit != null && !isWeeklyEntryModalMode) {
                     val updated = targetEdit.copy(
-                        category = chosenCategory,
+                        category = normChosen,
                         auditDateMillis = pickedDateMillis,
                         revenue = revenue,
                         fireCost = fireCost,
@@ -345,7 +390,7 @@ fun InventoryTrackingScreen(
                         auditPeriod = auditPeriod
                     )
                     onUpdateAudit(updated)
-                    selectedDetailCategory = chosenCategory
+                    selectedDetailCategory = normChosen
                     editingAuditForModal = null
                     isBulkContinuousModalMode = false
                     selectedContinuousCategoryForModal = null
@@ -356,14 +401,14 @@ fun InventoryTrackingScreen(
                         Toast.LENGTH_SHORT
                     ).show()
                 } else {
-                    val isContinuousSave = isContinuousModalMode || isContinuousAuditCategory(chosenCategory)
-                    val effectiveAuditDate = if (!isContinuousSave && isWeeklyEntryModalMode && weeklyLockedDateMillis != null) {
-                        weeklyLockedDateMillis!!
+                    val isContinuousSave = isContinuousModalMode || isContinuousAuditCategory(normChosen)
+                    val effectiveAuditDate = if (!isContinuousSave && isWeeklyEntryModalMode) {
+                        periodicWeeklyLockedDates[normChosen] ?: weeklyLockedDateMillis ?: pickedDateMillis
                     } else {
                         pickedDateMillis
                     }
                     onRecordAudit(
-                        chosenCategory,
+                        normChosen,
                         effectiveAuditDate,
                         revenue,
                         fireCost,
@@ -371,17 +416,9 @@ fun InventoryTrackingScreen(
                         notes,
                         auditPeriod
                     )
-                    if (!isContinuousSave) {
-                        selectedDetailCategory = chosenCategory
+                    if (!isContinuousSave && selectedDetailCategory != null) {
+                        selectedDetailCategory = normChosen
                     }
-                    activeCategoryForAddModal = null
-                    isWeeklyEntryModalMode = false
-                    isContinuousModalMode = false
-                    isBulkContinuousModalMode = false
-                    selectedContinuousCategoryForModal = null
-                    weeklyLockedDateMillis = null
-                    weeklyInitialTargetRatio = null
-                    singleAuditInitialPeriod = ""
                     Toast.makeText(
                         context,
                         if (isContinuousSave) "$catLabel sürekli envanter verisi kaydedildi" else "$catLabel haftalık verisi kaydedildi",

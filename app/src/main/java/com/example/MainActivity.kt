@@ -244,10 +244,6 @@ fun SktMainApp(
         }
         val targetPageIndex = tabRoutes.indexOf(resolved)
         if (targetPageIndex != -1) {
-            val liveRoute = navController.currentDestination?.route ?: currentNavRoute
-            if (liveRoute != "main" || pagerState.currentPage != targetPageIndex) {
-                triggerGlobalLoading()
-            }
             coroutineScope.launch {
                 val currentLive = navController.currentDestination?.route ?: currentNavRoute
                 if (currentLive != "main") {
@@ -268,13 +264,17 @@ fun SktMainApp(
                     }
                 } else if (pagerState.currentPage != targetPageIndex) {
                     try {
-                        pagerState.animateScrollToPage(
-                            page = targetPageIndex,
-                            animationSpec = androidx.compose.animation.core.tween(
-                                durationMillis = 350,
-                                easing = androidx.compose.animation.core.FastOutSlowInEasing
+                        if (kotlin.math.abs(pagerState.currentPage - targetPageIndex) > 1) {
+                            pagerState.scrollToPage(targetPageIndex)
+                        } else {
+                            pagerState.animateScrollToPage(
+                                page = targetPageIndex,
+                                animationSpec = androidx.compose.animation.core.tween(
+                                    durationMillis = 180,
+                                    easing = androidx.compose.animation.core.FastOutSlowInEasing
+                                )
                             )
-                        )
+                        }
                     } catch (_: Exception) {
                         try {
                             pagerState.scrollToPage(targetPageIndex)
@@ -285,7 +285,6 @@ fun SktMainApp(
         } else {
             val liveRoute = navController.currentDestination?.route ?: currentNavRoute
             if (liveRoute != resolved) {
-                triggerGlobalLoading()
                 navController.navigate(resolved) {
                     popUpTo(navController.graph.findStartDestination().id) {
                         saveState = true
@@ -360,16 +359,6 @@ fun SktMainApp(
     var exportTakipTrigger by remember { mutableStateOf(0) }
     var exportAdetselTrigger by remember { mutableStateOf(0) }
 
-    val activeModalCount by com.example.ui.components.AppModalBlurState.activeModalCount.collectAsStateWithLifecycle()
-    val isModalOpen = isAddEditModalOpen ||
-        detailProduct != null ||
-        addSktProduct != null ||
-        isNotificationDialogOpen ||
-        isProfileDialogOpen ||
-        isBarcodeScannerOpen ||
-        isQuickSearchScannerOpen ||
-        activeModalCount > 0
-
     // Auto-dismiss migration bar after 3 seconds
     LaunchedEffect(migrationStatus) {
         if (migrationStatus?.isVisible == true) {
@@ -382,13 +371,17 @@ fun SktMainApp(
     BackHandler(enabled = (navController.currentDestination?.route ?: currentNavRoute) == "main" && pagerState.currentPage != 0) {
         coroutineScope.launch {
             try {
-                pagerState.animateScrollToPage(
-                    page = 0,
-                    animationSpec = androidx.compose.animation.core.tween(
-                        durationMillis = 350,
-                        easing = androidx.compose.animation.core.FastOutSlowInEasing
+                if (pagerState.currentPage > 1) {
+                    pagerState.scrollToPage(0)
+                } else {
+                    pagerState.animateScrollToPage(
+                        page = 0,
+                        animationSpec = androidx.compose.animation.core.tween(
+                            durationMillis = 180,
+                            easing = androidx.compose.animation.core.FastOutSlowInEasing
+                        )
                     )
-                )
+                }
             } catch (_: Exception) {
                 pagerState.scrollToPage(0)
             }
@@ -413,18 +406,10 @@ fun SktMainApp(
         }
     }
 
-    val blurModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        Modifier.blur(radius = if (isModalOpen) 16.dp else 0.dp)
-    } else {
-        Modifier
-    }
-
     CompositionLocalProvider(LocalTriggerGlobalLoading provides triggerGlobalLoading) {
     Box(modifier = Modifier.fillMaxSize()) {
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .then(blurModifier)
+            modifier = Modifier.fillMaxSize()
         ) {
             Scaffold(
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),

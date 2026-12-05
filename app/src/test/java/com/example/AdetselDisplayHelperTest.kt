@@ -359,4 +359,64 @@ class AdetselDisplayHelperTest {
         assertEquals(1, codeResults.size)
         assertEquals("İçim Yarım Yağlı Süt 1L", codeResults.first().urunAdi)
     }
+
+    @Test
+    fun cachedIndexHandlesListChangesWithoutStaleResults() {
+        val initial = listOf(
+            Product(id = 101, barkod = "8690123456789", urunKodu = "901", urunAdi = "İlk Ürün", kategori = "Gıda", sktTarihi = 0L, stokAdedi = 2)
+        )
+        assertEquals("İlk Ürün", findStrictProductMatchByBarcodeOrCode("8690123456789", initial)?.urunAdi)
+
+        val updated = listOf(
+            Product(id = 101, barkod = "8690123456789", urunKodu = "901", urunAdi = "Güncel Ürün Adı", kategori = "Gıda", sktTarihi = 0L, stokAdedi = 5),
+            Product(id = 102, barkod = "8690987654321", urunKodu = "902", urunAdi = "Yeni Eklenen Ürün", kategori = "Gıda", sktTarihi = 0L, stokAdedi = 3)
+        )
+        assertEquals("Güncel Ürün Adı", findStrictProductMatchByBarcodeOrCode("8690123456789", updated)?.urunAdi)
+        assertEquals("Yeni Eklenen Ürün", findStrictProductMatchByBarcodeOrCode("8690987654321", updated)?.urunAdi)
+
+        val kayit = AdetselKayit(id = 1, productId = 0, barkod = "8690123456789", urunKodu = "901", urunAdi = "")
+        assertEquals("Güncel Ürün Adı", resolveAdetselDisplayName(kayit, updated))
+    }
+
+    @Test
+    fun largeCatalogLookupAndSearchCompletesRapidlyViaIndex() {
+        val catalog = (1..3000).map { i ->
+            val barcodeSuffix = i.toString().padStart(6, '0')
+            Product(
+                id = i,
+                barkod = "8690500$barcodeSuffix",
+                urunKodu = "K$i",
+                urunAdi = "Test Ürün $i Yoğurt",
+                kategori = "Dolap",
+                sktTarihi = i.toLong() * 1000L,
+                stokAdedi = 10
+            )
+        }
+        val records = (1..500).map { i ->
+            val barcodeSuffix = (i * 5).toString().padStart(6, '0')
+            AdetselKayit(
+                id = i,
+                productId = 0,
+                barkod = "8690500$barcodeSuffix",
+                urunKodu = "K${i * 5}",
+                urunAdi = "ÜRÜN 8690500$barcodeSuffix",
+                sayilanAdet = i
+            )
+        }
+
+        val startNs = System.nanoTime()
+        for (rec in records) {
+            val expectedIndex = rec.id * 5
+            assertEquals("Test Ürün $expectedIndex Yoğurt", resolveAdetselDisplayName(rec, catalog))
+        }
+        val match = findStrictProductMatchByBarcodeOrCode("08690500002999", catalog)
+        assertEquals("Test Ürün 2999 Yoğurt", match?.urunAdi)
+
+        val searchHits = findDatabaseProductsForAdetselSearch("yogurt 2999", catalog)
+        assertEquals(1, searchHits.size)
+        assertEquals(2999, searchHits.first().id)
+
+        val elapsedMs = (System.nanoTime() - startNs) / 1_000_000L
+        assertTrue("Expected fast indexed lookups (< 2000ms), took ${elapsedMs}ms", elapsedMs < 2000L)
+    }
 }

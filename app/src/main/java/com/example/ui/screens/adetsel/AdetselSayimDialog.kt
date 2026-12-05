@@ -115,18 +115,6 @@ fun AdetselSayimDialog(
 
     val focusRequester = remember { FocusRequester() }
 
-    LaunchedEffect(kayit.id, kayit.sayilanAdet, initialMode, isEditCountOnly) {
-        sayilanText = kayit.sayilanAdet.coerceAtLeast(0).toString()
-        selectedSonuc = if (kayit.yapildiMi && kayit.sayimSonucu.isNotBlank()) kayit.sayimSonucu else initialMode
-        val absFark = kotlin.math.abs(kayit.farkAdet)
-        discrepancyText = when {
-            kayit.yapildiMi && kayit.sayimSonucu != "TAM" -> maxOf(1, absFark).toString()
-            initialMode == "TAM" -> "0"
-            else -> "1"
-        }
-        notlar = kayit.notlar
-    }
-
     fun adjustSayilan(delta: Int) {
         val current = editedSayilanAdet
         val next = maxOf(0, current + delta)

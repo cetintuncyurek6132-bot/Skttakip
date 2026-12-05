@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.input.ImeAction
@@ -101,6 +102,7 @@ import com.example.ui.screens.adetsel.CompactYapildiCard
 import com.example.ui.screens.adetsel.barcodeEqualsNormalized
 import com.example.ui.screens.adetsel.findDatabaseProductsForAdetselSearch
 import com.example.ui.screens.adetsel.findStrictProductMatchByBarcodeOrCode
+import com.example.ui.screens.adetsel.normalizeBarcodeToken
 import com.example.ui.screens.adetsel.resolveAdetselDisplayName
 import com.example.ui.screens.adetsel.resolveProductDisplayName
 import com.example.ui.theme.ExpiredRed
@@ -115,8 +117,101 @@ import com.example.ui.theme.Slate900
 import com.example.ui.theme.TurquoiseDark
 import com.example.ui.theme.TurquoisePrimary
 import com.example.ui.theme.WarningBlueDark
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 import com.example.ui.screens.scanner.ScannerOpenMode
+
+private val ADETSEL_TR_LOCALE: java.util.Locale = java.util.Locale.forLanguageTag("tr-TR")
+
+private class ExistingYapilacakKeys(records: List<AdetselKayit>) {
+    val productIds = HashSet<Int>(records.size)
+    val barcodesUpper = HashSet<String>(records.size)
+    val barcodeDigitsNoZero = HashSet<String>(records.size)
+    val codesUpper = HashSet<String>(records.size)
+    val codeDigitsNoZero = HashSet<String>(records.size)
+
+    init {
+        for (rec in records) {
+            if (rec.productId > 0) productIds.add(rec.productId)
+            val cleanBar = normalizeBarcodeToken(rec.barkod)
+            if (cleanBar.isNotEmpty() && !cleanBar.startsWith("NO_BARCODE_")) {
+                val compact = cleanBar.replace(" ", "").replace("-", "").uppercase(ADETSEL_TR_LOCALE)
+                barcodesUpper.add(compact)
+                if (!compact.any { it.isLetter() }) {
+                    val noZero = compact.filter { it.isDigit() }.trimStart('0')
+                    if (noZero.isNotEmpty()) barcodeDigitsNoZero.add(noZero)
+                }
+            }
+            val cleanCode = normalizeBarcodeToken(rec.urunKodu)
+            if (cleanCode.isNotEmpty()) {
+                val compact = cleanCode.replace(" ", "").replace("-", "").uppercase(ADETSEL_TR_LOCALE)
+                codesUpper.add(compact)
+                if (!compact.any { it.isLetter() }) {
+                    val noZero = compact.filter { it.isDigit() }.trimStart('0')
+                    if (noZero.isNotEmpty()) codeDigitsNoZero.add(noZero)
+                }
+            }
+        }
+    }
+
+    fun containsProduct(prod: Product): Boolean {
+        if (prod.id > 0 && productIds.contains(prod.id)) return true
+        val cleanBar = normalizeBarcodeToken(prod.barkod)
+        if (cleanBar.isNotEmpty() && !cleanBar.startsWith("NO_BARCODE_")) {
+            val compact = cleanBar.replace(" ", "").replace("-", "").uppercase(ADETSEL_TR_LOCALE)
+            if (barcodesUpper.contains(compact)) return true
+            if (!compact.any { it.isLetter() }) {
+                val noZero = compact.filter { it.isDigit() }.trimStart('0')
+                if (noZero.isNotEmpty() && barcodeDigitsNoZero.contains(noZero)) return true
+            }
+        }
+        val cleanCode = normalizeBarcodeToken(prod.urunKodu)
+        if (cleanCode.isNotEmpty()) {
+            val compact = cleanCode.replace(" ", "").replace("-", "").uppercase(ADETSEL_TR_LOCALE)
+            if (codesUpper.contains(compact)) return true
+            if (!compact.any { it.isLetter() }) {
+                val noZero = compact.filter { it.isDigit() }.trimStart('0')
+                if (noZero.isNotEmpty() && codeDigitsNoZero.contains(noZero)) return true
+            }
+        }
+        return false
+    }
+}
+
+private fun matchesAdetselRecordFast(
+    item: AdetselKayit,
+    qTrim: String,
+    qNorm: String,
+    allProducts: List<Product>,
+    matchedProd: Product?
+): Boolean {
+    if (qTrim.isEmpty()) return true
+    if (item.urunAdi.normalizeForSearch().contains(qNorm) ||
+        item.urunKodu.normalizeForSearch().contains(qNorm) ||
+        item.barkod.normalizeForSearch().contains(qNorm)
+    ) {
+        return true
+    }
+    val resolvedName = resolveAdetselDisplayName(item, allProducts)
+    if (resolvedName != item.urunAdi && resolvedName.normalizeForSearch().contains(qNorm)) {
+        return true
+    }
+    if (barcodeEqualsNormalized(item.barkod, qTrim) ||
+        barcodeEqualsNormalized(item.urunKodu, qTrim)
+    ) {
+        return true
+    }
+    if (matchedProd != null) {
+        if (matchedProd.id > 0 && item.productId == matchedProd.id) return true
+        if (barcodeEqualsNormalized(item.barkod, matchedProd.barkod) ||
+            barcodeEqualsNormalized(item.urunKodu, matchedProd.urunKodu)
+        ) {
+            return true
+        }
+    }
+    return false
+}
 
 enum class AdetselTab {
     YAPILACAK,
@@ -145,11 +240,21 @@ fun AdetselScreen(
     val keyboardController = LocalSoftwareKeyboardController.current
     var selectedTab by remember { mutableStateOf(AdetselTab.YAPILACAK) }
     var searchQuery by remember { mutableStateOf("") }
+    var debouncedDbSearchQuery by remember { mutableStateOf("") }
     var selectedResultFilter by remember { mutableStateOf("ALL") } // ALL, EKSIK, FAZLA, TAM
     var showBarcodeScanner by remember { mutableStateOf(false) }
 
     val searchFocusRequester = remember { FocusRequester() }
     var notFoundWarning by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(searchQuery) {
+        if (searchQuery.isBlank()) {
+            debouncedDbSearchQuery = ""
+        } else {
+            kotlinx.coroutines.delay(90L)
+            debouncedDbSearchQuery = searchQuery
+        }
+    }
 
     LaunchedEffect(notFoundWarning) {
         if (notFoundWarning != null) {
@@ -181,15 +286,18 @@ fun AdetselScreen(
     }
 
     val distinctYapilacakList = remember(yapilacakList) {
-        val trLocale = java.util.Locale.forLanguageTag("tr-TR")
         yapilacakList.distinctBy { item ->
             when {
                 item.barkod.isNotBlank() -> "B:${item.barkod.trim()}_${item.productId}"
                 item.urunKodu.isNotBlank() -> "K:${item.urunKodu.trim()}_${item.productId}"
                 item.productId > 0 -> "P:${item.productId}"
-                else -> "N:${item.urunAdi.trim().lowercase(trLocale)}_${item.id}"
+                else -> "N:${item.urunAdi.trim().lowercase(ADETSEL_TR_LOCALE)}_${item.id}"
             }
         }
+    }
+
+    val existingYapilacakKeys = remember(distinctYapilacakList) {
+        ExistingYapilacakKeys(distinctYapilacakList)
     }
 
     fun openShareSayimPreview(targetList: List<AdetselKayit>) {
@@ -197,7 +305,7 @@ fun AdetselScreen(
             Toast.makeText(context, "Paylaşılacak sayım kaydı bulunamadı.", Toast.LENGTH_SHORT).show()
             return
         }
-        val sdf = java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", java.util.Locale.forLanguageTag("tr-TR"))
+        val sdf = java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", ADETSEL_TR_LOCALE)
         val dateStr = sdf.format(java.util.Date())
         val message = buildString {
             append("📋 *MAĞAZA ADETSEL SAYIM RAPORU*\n")
@@ -235,80 +343,74 @@ fun AdetselScreen(
         sharePreviewTextMessage = message
     }
 
-    val strictSearchProduct = remember(searchQuery, allProducts) {
+    val asyncFilteredYapilacak by produceState(
+        initialValue = distinctYapilacakList,
+        searchQuery,
+        distinctYapilacakList,
+        allProducts
+    ) {
         val qTrim = searchQuery.trim()
-        if (qTrim.isEmpty()) null else findStrictProductMatchByBarcodeOrCode(qTrim, allProducts)
-    }
-
-    fun matchesAdetselRecord(item: AdetselKayit, qTrim: String, qNorm: String): Boolean {
-        if (qTrim.isEmpty()) return true
-        val resolvedName = resolveAdetselDisplayName(item, allProducts)
-        if (item.urunAdi.normalizeForSearch().contains(qNorm) ||
-            resolvedName.normalizeForSearch().contains(qNorm) ||
-            item.urunKodu.normalizeForSearch().contains(qNorm) ||
-            item.barkod.normalizeForSearch().contains(qNorm)
-        ) {
-            return true
-        }
-        if (barcodeEqualsNormalized(item.barkod, qTrim) ||
-            barcodeEqualsNormalized(item.urunKodu, qTrim)
-        ) {
-            return true
-        }
-        val matchedProd = strictSearchProduct
-        if (matchedProd != null) {
-            if (matchedProd.id > 0 && item.productId == matchedProd.id) return true
-            if (barcodeEqualsNormalized(item.barkod, matchedProd.barkod) ||
-                barcodeEqualsNormalized(item.urunKodu, matchedProd.urunKodu)
-            ) {
-                return true
-            }
-        }
-        return false
-    }
-
-    val filteredYapilacak = remember(distinctYapilacakList, allProducts, searchQuery, strictSearchProduct) {
-        val qTrim = searchQuery.trim()
-        if (qTrim.isEmpty()) {
+        value = if (qTrim.isEmpty()) {
             distinctYapilacakList
         } else {
-            val qNorm = qTrim.normalizeForSearch()
-            distinctYapilacakList.filter { item -> matchesAdetselRecord(item, qTrim, qNorm) }
-        }
-    }
-
-    val filteredYapildi = remember(yapildiList, allProducts, searchQuery, selectedResultFilter, strictSearchProduct) {
-        val qTrim = searchQuery.trim()
-        val qNorm = qTrim.normalizeForSearch()
-        yapildiList.filter { item ->
-            val matchQuery = matchesAdetselRecord(item, qTrim, qNorm)
-            val matchFilter = when (selectedResultFilter) {
-                "EKSIK" -> item.sayimSonucu == "EKSIK"
-                "FAZLA" -> item.sayimSonucu == "FAZLA"
-                "TAM" -> item.sayimSonucu == "TAM"
-                else -> true
+            withContext(Dispatchers.Default) {
+                val qNorm = qTrim.normalizeForSearch()
+                val strictProd = findStrictProductMatchByBarcodeOrCode(qTrim, allProducts)
+                distinctYapilacakList.filter { item ->
+                    matchesAdetselRecordFast(item, qTrim, qNorm, allProducts, strictProd)
+                }
             }
-            matchQuery && matchFilter
+        }
+    }
+    val filteredYapilacak = if (searchQuery.isBlank()) distinctYapilacakList else asyncFilteredYapilacak
+
+    val yapildiStatusOnlyList = remember(yapildiList, selectedResultFilter) {
+        if (selectedResultFilter == "ALL") {
+            yapildiList
+        } else {
+            yapildiList.filter { it.sayimSonucu == selectedResultFilter }
         }
     }
 
-    val matchingDatabaseProducts = remember(searchQuery, allProducts, distinctYapilacakList) {
+    val asyncFilteredYapildi by produceState(
+        initialValue = yapildiStatusOnlyList,
+        searchQuery,
+        yapildiStatusOnlyList,
+        allProducts
+    ) {
         val qTrim = searchQuery.trim()
-        if (qTrim.isEmpty()) {
+        value = if (qTrim.isEmpty()) {
+            yapildiStatusOnlyList
+        } else {
+            withContext(Dispatchers.Default) {
+                val qNorm = qTrim.normalizeForSearch()
+                val strictProd = findStrictProductMatchByBarcodeOrCode(qTrim, allProducts)
+                yapildiStatusOnlyList.filter { item ->
+                    matchesAdetselRecordFast(item, qTrim, qNorm, allProducts, strictProd)
+                }
+            }
+        }
+    }
+    val filteredYapildi = if (searchQuery.isBlank()) yapildiStatusOnlyList else asyncFilteredYapildi
+
+    val asyncMatchingDatabaseProducts by produceState(
+        initialValue = emptyList<Product>(),
+        debouncedDbSearchQuery,
+        allProducts,
+        existingYapilacakKeys
+    ) {
+        val qTrim = debouncedDbSearchQuery.trim()
+        value = if (qTrim.isEmpty()) {
             emptyList()
         } else {
-            findDatabaseProductsForAdetselSearch(qTrim, allProducts)
-                .filter { prod ->
-                    distinctYapilacakList.none { rec ->
-                        (prod.id > 0 && rec.productId == prod.id) ||
-                            (prod.barkod.isNotBlank() && !prod.barkod.startsWith("NO_BARCODE_") &&
-                                barcodeEqualsNormalized(rec.barkod, prod.barkod)) ||
-                            (prod.urunKodu.isNotBlank() && barcodeEqualsNormalized(rec.urunKodu, prod.urunKodu))
-                    }
-                }
-                .take(15)
+            withContext(Dispatchers.Default) {
+                findDatabaseProductsForAdetselSearch(qTrim, allProducts)
+                    .filterNot { prod -> existingYapilacakKeys.containsProduct(prod) }
+                    .take(15)
+            }
         }
     }
+    val matchingDatabaseProducts = if (searchQuery.isBlank()) emptyList() else asyncMatchingDatabaseProducts
 
     // HIZLI SAYIM MODAL BOTTOM SHEET (SAYFA İÇİ)
     if (showBarcodeScanner) {
