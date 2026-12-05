@@ -3,10 +3,18 @@ package com.example
 import com.example.data.AdetselKayit
 import com.example.data.Product
 import com.example.ui.screens.adetsel.UNKNOWN_ADETSEL_PRODUCT_NAME
+import com.example.ui.screens.adetsel.findDatabaseProductsForAdetselSearch
+import com.example.ui.screens.adetsel.findStrictProductMatchByBarcodeOrCode
+import com.example.ui.screens.adetsel.formatAdetselTimestamp
 import com.example.ui.screens.adetsel.resolveAdetselDisplayName
 import com.example.ui.screens.adetsel.resolveProductForAdetselSave
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalDateTime
+import java.time.ZoneId
 
 class AdetselDisplayHelperTest {
 
@@ -111,6 +119,29 @@ class AdetselDisplayHelperTest {
     }
 
     @Test
+    fun strictBarcodeMatchRejectsPartialSubstringAndMatchesNormalizedExact() {
+        val products = listOf(
+            Product(
+                id = 10,
+                barkod = "08690504000123",
+                urunKodu = "1001",
+                urunAdi = "Ülker Çikolatalı Gofret",
+                kategori = "Gıda",
+                sktTarihi = 0L,
+                stokAdedi = 5
+            )
+        )
+
+        // Substring barcode must NOT match another product accidentally
+        assertNull(findStrictProductMatchByBarcodeOrCode("869050", products))
+
+        // Leading-zero normalized exact barcode MUST match
+        val matched = findStrictProductMatchByBarcodeOrCode(" 8690504000123 ", products)
+        assertNotNull(matched)
+        assertEquals("Ülker Çikolatalı Gofret", matched?.urunAdi)
+    }
+
+    @Test
     fun returnsBilinmeyenUrunWhenNoProductMatchesAndNameIsPlaceholder() {
         val products = listOf(
             Product(
@@ -187,5 +218,145 @@ class AdetselDisplayHelperTest {
         assertEquals("", resolvedUnknown.urunAdi)
         assertEquals("8690000111222", resolvedUnknown.barkod)
         assertEquals("8690000111222", resolvedUnknown.urunKodu)
+    }
+
+    @Test
+    fun formatAdetselTimestampUsesNumericDateTimePattern() {
+        val addedMillis = LocalDateTime.of(2026, 12, 4, 19, 39)
+            .atZone(ZoneId.systemDefault())
+            .toInstant()
+            .toEpochMilli()
+
+        val kayit = AdetselKayit(
+            id = 9,
+            eklenmeTarihi = addedMillis,
+            islemTarihi = 0L
+        )
+        assertEquals("04.12.2026 19:39", formatAdetselTimestamp(kayit))
+
+        val updatedMillis = LocalDateTime.of(2026, 12, 4, 21, 5)
+            .atZone(ZoneId.systemDefault())
+            .toInstant()
+            .toEpochMilli()
+        assertEquals(
+            "04.12.2026 21:05",
+            formatAdetselTimestamp(kayit.copy(islemTarihi = updatedMillis))
+        )
+    }
+
+    @Test
+    fun matchesHyphenatedAndDelimitedProductCodesEvenWhenParsedAsShelfQr() {
+        val products = listOf(
+            Product(
+                id = 61,
+                barkod = "NO_BARCODE_61",
+                urunKodu = "PRD-1024",
+                urunAdi = "Sek Günlük Süt 1L",
+                kategori = "Dolap",
+                sktTarihi = 0L,
+                stokAdedi = 8
+            ),
+            Product(
+                id = 62,
+                barkod = "12-3456",
+                urunKodu = "12-3456",
+                urunAdi = "İçim Yoğurt 500g",
+                kategori = "Dolap",
+                sktTarihi = 0L,
+                stokAdedi = 3
+            )
+        )
+
+        val matchedHyphen = findStrictProductMatchByBarcodeOrCode("PRD-1024", products)
+        assertNotNull(matchedHyphen)
+        assertEquals("Sek Günlük Süt 1L", matchedHyphen?.urunAdi)
+
+        val matchedNumericHyphen = findStrictProductMatchByBarcodeOrCode("12-3456", products)
+        assertNotNull(matchedNumericHyphen)
+        assertEquals("İçim Yoğurt 500g", matchedNumericHyphen?.urunAdi)
+    }
+
+    @Test
+    fun matchesExcelFloatScientificQuotedAndCompoundBarcodes() {
+        val products = listOf(
+            Product(
+                id = 71,
+                barkod = "\"8690504000123.0\"",
+                urunKodu = "1001",
+                urunAdi = "Ülker Çikolatalı Gofret",
+                kategori = "Gıda",
+                sktTarihi = 0L,
+                stokAdedi = 10
+            ),
+            Product(
+                id = 72,
+                barkod = "8.690111222333E12",
+                urunKodu = "1002",
+                urunAdi = "Eti Cin",
+                kategori = "Gıda",
+                sktTarihi = 0L,
+                stokAdedi = 4
+            ),
+            Product(
+                id = 73,
+                barkod = "8690444555666 / 8690777000111",
+                urunKodu = "1003",
+                urunAdi = "Torku Pötibör",
+                kategori = "Gıda",
+                sktTarihi = 0L,
+                stokAdedi = 6
+            )
+        )
+
+        assertEquals(
+            "Ülker Çikolatalı Gofret",
+            findStrictProductMatchByBarcodeOrCode("8690504000123", products)?.urunAdi
+        )
+        assertEquals(
+            "Eti Cin",
+            findStrictProductMatchByBarcodeOrCode("8690111222333", products)?.urunAdi
+        )
+        assertEquals(
+            "Torku Pötibör",
+            findStrictProductMatchByBarcodeOrCode("8690777000111", products)?.urunAdi
+        )
+    }
+
+    @Test
+    fun matchesScaleBarcodeAgainstBase5WithoutLeadingZeros() {
+        val products = listOf(
+            Product(
+                id = 81,
+                barkod = "NO_BARCODE_81",
+                urunKodu = "456",
+                urunAdi = "Dana Kıyma kg",
+                kategori = "Et",
+                sktTarihi = 0L,
+                stokAdedi = 2
+            )
+        )
+
+        val matched = findStrictProductMatchByBarcodeOrCode("2800456012503", products)
+        assertNotNull(matched)
+        assertEquals("Dana Kıyma kg", matched?.urunAdi)
+    }
+
+    @Test
+    fun databaseSearchFoldsTurkishCharsAndDeduplicatesSktBatches() {
+        val products = listOf(
+            Product(id = 1, barkod = "8690100000001", urunKodu = "101", urunAdi = "Sütaş Tam Yağlı Süt 1L", kategori = "Dolap", sktTarihi = 100L, stokAdedi = 3),
+            Product(id = 2, barkod = "8690100000001", urunKodu = "101", urunAdi = "Sütaş Tam Yağlı Süt 1L", kategori = "Dolap", sktTarihi = 200L, stokAdedi = 5),
+            Product(id = 3, barkod = "8690100000001", urunKodu = "101", urunAdi = "Sütaş Tam Yağlı Süt 1L", kategori = "Dolap", sktTarihi = 300L, stokAdedi = 2),
+            Product(id = 4, barkod = "8690100000002", urunKodu = "102", urunAdi = "İçim Yarım Yağlı Süt 1L", kategori = "Dolap", sktTarihi = 150L, stokAdedi = 4)
+        )
+
+        val results = findDatabaseProductsForAdetselSearch("sut", products)
+        assertEquals(2, results.size)
+        assertTrue(results.any { it.urunAdi == "Sütaş Tam Yağlı Süt 1L" })
+        assertTrue(results.any { it.urunAdi == "İçim Yarım Yağlı Süt 1L" })
+
+        val codeResults = findDatabaseProductsForAdetselSearch("08690100000002", products)
+        assertEquals(1, codeResults.size)
+        assertEquals("İçim Yarım Yağlı Süt 1L", codeResults.first().urunAdi)
     }
 }

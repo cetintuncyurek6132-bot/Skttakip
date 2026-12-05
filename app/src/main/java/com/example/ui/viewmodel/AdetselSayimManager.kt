@@ -112,6 +112,8 @@ class AdetselSayimManager(
                     repository.updateAdetselKayit(
                         existingPending.copy(
                             urunAdi = healedName,
+                            barkod = existingPending.barkod.ifBlank { resolvedProduct.barkod },
+                            urunKodu = existingPending.urunKodu.ifBlank { resolvedProduct.urunKodu },
                             sayilanAdet = if (sayilanAdet > 0) sayilanAdet else existingPending.sayilanAdet,
                             islemTarihi = if (sayilanAdet > 0) System.currentTimeMillis() else existingPending.islemTarihi
                         )
@@ -224,7 +226,7 @@ class AdetselSayimManager(
                 urunAdi = healedName,
                 sayilanAdet = safeQty,
                 notlar = notlar,
-                islemTarihi = if (kayit.yapildiMi) System.currentTimeMillis() else kayit.islemTarihi
+                islemTarihi = System.currentTimeMillis()
             )
             repository.updateAdetselKayit(updated)
             withContext(Dispatchers.Main) {
@@ -288,6 +290,8 @@ class AdetselSayimManager(
                 }
                 val updated = existingKayit.copy(
                     urunAdi = healedName,
+                    barkod = existingKayit.barkod.ifBlank { resolvedProduct.barkod },
+                    urunKodu = existingKayit.urunKodu.ifBlank { resolvedProduct.urunKodu },
                     yapildiMi = false,
                     sayimSonucu = "",
                     sayilanAdet = safeQty,

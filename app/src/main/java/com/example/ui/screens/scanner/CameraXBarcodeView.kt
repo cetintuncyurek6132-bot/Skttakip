@@ -59,6 +59,7 @@ fun CameraXBarcodeView(
     requireCloseDistance: Boolean = true,
     onDistanceStateChanged: ((isTooFar: Boolean) -> Unit)? = null,
     onBarcodeScanned: (String) -> Unit,
+    onBarcodesScanned: ((List<String>) -> Unit)? = null,
     onBarcodeTypeDetected: ((String) -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -69,6 +70,7 @@ fun CameraXBarcodeView(
     val cameraRef = remember { mutableStateOf<androidx.camera.core.Camera?>(null) }
 
     val currentOnBarcodeScanned by rememberUpdatedState(onBarcodeScanned)
+    val currentOnBarcodesScanned by rememberUpdatedState(onBarcodesScanned)
     val currentOnBarcodeTypeDetected by rememberUpdatedState(onBarcodeTypeDetected)
     val currentOnDistanceStateChanged by rememberUpdatedState(onDistanceStateChanged)
     val currentFilterMode by rememberUpdatedState(filterMode)
@@ -369,15 +371,21 @@ fun CameraXBarcodeView(
                                 if (isPausedAtomic.get()) {
                                     return@processImageProxy
                                 }
-                                val raw = barcodes.firstNotNullOfOrNull { b ->
-                                    (b.rawValue ?: b.displayValue)?.trim()
-                                }
+                                val distinctValues = barcodes.mapNotNull { b ->
+                                    (b.rawValue ?: b.displayValue)?.trim()?.takeIf { it.isNotEmpty() }
+                                }.distinct()
+                                val raw = distinctValues.firstOrNull()
                                 if (!raw.isNullOrBlank()) {
+                                    val emitKey = if (currentOnBarcodesScanned != null) {
+                                        distinctValues.joinToString("\u001E")
+                                    } else {
+                                        raw
+                                    }
                                     val now = System.currentTimeMillis()
                                     val (lastEmittedCode, lastEmittedTime) = lastEmittedRef.get()
 
-                                    // Aynı barkod için 800ms engelleme
-                                    if (lastEmittedCode == raw && (now - lastEmittedTime) < 800L) {
+                                    // Aynı barkod (veya aynı çoklu barkod kümesi) için 800ms engelleme
+                                    if (lastEmittedCode == emitKey && (now - lastEmittedTime) < 800L) {
                                         return@processImageProxy
                                     }
 
@@ -386,11 +394,12 @@ fun CameraXBarcodeView(
                                         return@processImageProxy
                                     }
 
-                                    lastEmittedRef.set(Pair(raw, now))
+                                    lastEmittedRef.set(Pair(emitKey, now))
                                     scanCooldownUntilRef.set(now + 300L)
                                     mainHandler.post {
                                         if (!isPausedAtomic.get()) {
-                                            currentOnBarcodeScanned(raw)
+                                            currentOnBarcodesScanned?.invoke(distinctValues)
+                                                ?: currentOnBarcodeScanned(raw)
                                         }
                                     }
                                 }

@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -141,19 +142,35 @@ fun CompactYapildiCard(
                     )
                 }
 
-                val formattedDate = remember(kayit.islemTarihi) {
-                    if (kayit.islemTarihi <= 0L) "-"
-                    else com.example.util.SafeDateFormatter.shortDateTime(kayit.islemTarihi)
+                val formattedDate = remember(kayit.eklenmeTarihi, kayit.islemTarihi) {
+                    formatAdetselTimestamp(kayit)
                 }
 
-                Text(
-                    text = formattedDate,
-                    fontSize = 11.sp,
-                    color = Slate500,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    softWrap = false
-                )
+                Surface(
+                    shape = RoundedCornerShape(7.dp),
+                    color = Slate100.copy(alpha = 0.75f)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Schedule,
+                            contentDescription = null,
+                            tint = Slate500,
+                            modifier = Modifier.size(11.dp)
+                        )
+                        Text(
+                            text = formattedDate,
+                            fontSize = 10.5.sp,
+                            color = Slate600,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(8.dp))

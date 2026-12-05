@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -46,6 +47,7 @@ import com.example.data.AdetselKayit
 import com.example.data.Product
 import com.example.ui.theme.Slate100
 import com.example.ui.theme.Slate200
+import com.example.ui.theme.Slate500
 import com.example.ui.theme.Slate600
 import com.example.ui.theme.Slate700
 import com.example.ui.theme.Slate900
@@ -71,6 +73,9 @@ fun CompactYapilacakCard(
 ) {
     val resolvedProductName = remember(kayit, allProducts) {
         resolveAdetselDisplayName(kayit, allProducts)
+    }
+    val formattedTimestamp = remember(kayit.eklenmeTarihi, kayit.islemTarihi) {
+        formatAdetselTimestamp(kayit)
     }
 
     Card(
@@ -182,6 +187,37 @@ fun CompactYapilacakCard(
                                 tint = TurquoisePrimary,
                                 modifier = Modifier.size(11.dp)
                             )
+                        }
+                    }
+
+                    if (formattedTimestamp != "-") {
+                        Surface(
+                            shape = RoundedCornerShape(7.dp),
+                            color = Slate100.copy(alpha = 0.7f),
+                            modifier = Modifier
+                                .height(26.dp)
+                                .wrapContentWidth()
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.padding(horizontal = 7.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Schedule,
+                                    contentDescription = null,
+                                    tint = Slate500,
+                                    modifier = Modifier.size(11.dp)
+                                )
+                                Text(
+                                    text = formattedTimestamp,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = Slate600,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
                         }
                     }
                 }

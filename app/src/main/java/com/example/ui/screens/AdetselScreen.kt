@@ -40,6 +40,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.FactCheck
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ClearAll
 import androidx.compose.material.icons.filled.Close
@@ -78,12 +79,15 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.AdetselKayit
 import com.example.data.Product
-import com.example.data.findMatchingProducts
+import com.example.data.getDisplayBarcode
+import com.example.data.getDisplayCode
 import com.example.data.getDisplayName
+import com.example.data.normalizeForSearch
 import com.example.ui.screens.BarcodeScannerSheet
 import com.example.ui.screens.adetsel.AdetselQuickCountBottomSheet
 import com.example.ui.viewmodel.AdetselViewModel
@@ -94,7 +98,11 @@ import com.example.ui.screens.adetsel.AdetselSayimDetailModal
 import com.example.ui.screens.adetsel.AdetselSharePreviewModal
 import com.example.ui.screens.adetsel.CompactYapilacakCard
 import com.example.ui.screens.adetsel.CompactYapildiCard
+import com.example.ui.screens.adetsel.barcodeEqualsNormalized
+import com.example.ui.screens.adetsel.findDatabaseProductsForAdetselSearch
+import com.example.ui.screens.adetsel.findStrictProductMatchByBarcodeOrCode
 import com.example.ui.screens.adetsel.resolveAdetselDisplayName
+import com.example.ui.screens.adetsel.resolveProductDisplayName
 import com.example.ui.theme.ExpiredRed
 import com.example.ui.theme.ExpiredRedDark
 import com.example.ui.theme.NormalGreen
@@ -212,7 +220,8 @@ fun AdetselScreen(
                     r.farkAdet > 0 -> "+${r.farkAdet} Fazla"
                     else -> "${r.farkAdet} Eksik"
                 }
-                append("${index + 1}. $emoji *${r.urunAdi}*\n")
+                val shareName = resolveAdetselDisplayName(r, allProducts)
+                append("${index + 1}. $emoji *$shareName*\n")
                 append("   • Kod: ${r.getDisplayCode()} | Durum: $statusText\n")
                 val sayilanText = if (r.yapildiMi) "${r.sayilanAdet} Adet" else "Sayılmadı"
                 append("   • Sistem: ${r.beklenenAdet} Adet | Sayılan: $sayilanText")
@@ -226,31 +235,53 @@ fun AdetselScreen(
         sharePreviewTextMessage = message
     }
 
-    val filteredYapilacak = remember(distinctYapilacakList, allProducts, searchQuery) {
-        val trLocale = java.util.Locale.forLanguageTag("tr-TR")
-        val q = searchQuery.trim().lowercase(trLocale)
-        if (q.isEmpty()) distinctYapilacakList else {
-            distinctYapilacakList.filter { item ->
-                val resolvedName = resolveAdetselDisplayName(item, allProducts).lowercase(trLocale)
-                item.urunAdi.lowercase(trLocale).contains(q) ||
-                resolvedName.contains(q) ||
-                item.urunKodu.lowercase(trLocale).contains(q) ||
-                item.barkod.lowercase(trLocale).contains(q)
+    val strictSearchProduct = remember(searchQuery, allProducts) {
+        val qTrim = searchQuery.trim()
+        if (qTrim.isEmpty()) null else findStrictProductMatchByBarcodeOrCode(qTrim, allProducts)
+    }
+
+    fun matchesAdetselRecord(item: AdetselKayit, qTrim: String, qNorm: String): Boolean {
+        if (qTrim.isEmpty()) return true
+        val resolvedName = resolveAdetselDisplayName(item, allProducts)
+        if (item.urunAdi.normalizeForSearch().contains(qNorm) ||
+            resolvedName.normalizeForSearch().contains(qNorm) ||
+            item.urunKodu.normalizeForSearch().contains(qNorm) ||
+            item.barkod.normalizeForSearch().contains(qNorm)
+        ) {
+            return true
+        }
+        if (barcodeEqualsNormalized(item.barkod, qTrim) ||
+            barcodeEqualsNormalized(item.urunKodu, qTrim)
+        ) {
+            return true
+        }
+        val matchedProd = strictSearchProduct
+        if (matchedProd != null) {
+            if (matchedProd.id > 0 && item.productId == matchedProd.id) return true
+            if (barcodeEqualsNormalized(item.barkod, matchedProd.barkod) ||
+                barcodeEqualsNormalized(item.urunKodu, matchedProd.urunKodu)
+            ) {
+                return true
             }
+        }
+        return false
+    }
+
+    val filteredYapilacak = remember(distinctYapilacakList, allProducts, searchQuery, strictSearchProduct) {
+        val qTrim = searchQuery.trim()
+        if (qTrim.isEmpty()) {
+            distinctYapilacakList
+        } else {
+            val qNorm = qTrim.normalizeForSearch()
+            distinctYapilacakList.filter { item -> matchesAdetselRecord(item, qTrim, qNorm) }
         }
     }
 
-    val filteredYapildi = remember(yapildiList, allProducts, searchQuery, selectedResultFilter) {
-        val trLocale = java.util.Locale.forLanguageTag("tr-TR")
-        val q = searchQuery.trim().lowercase(trLocale)
+    val filteredYapildi = remember(yapildiList, allProducts, searchQuery, selectedResultFilter, strictSearchProduct) {
+        val qTrim = searchQuery.trim()
+        val qNorm = qTrim.normalizeForSearch()
         yapildiList.filter { item ->
-            val resolvedName = if (q.isEmpty()) "" else resolveAdetselDisplayName(item, allProducts).lowercase(trLocale)
-            val matchQuery = q.isEmpty() ||
-                item.urunAdi.lowercase(trLocale).contains(q) ||
-                resolvedName.contains(q) ||
-                item.urunKodu.lowercase(trLocale).contains(q) ||
-                item.barkod.lowercase(trLocale).contains(q)
-
+            val matchQuery = matchesAdetselRecord(item, qTrim, qNorm)
             val matchFilter = when (selectedResultFilter) {
                 "EKSIK" -> item.sayimSonucu == "EKSIK"
                 "FAZLA" -> item.sayimSonucu == "FAZLA"
@@ -258,6 +289,24 @@ fun AdetselScreen(
                 else -> true
             }
             matchQuery && matchFilter
+        }
+    }
+
+    val matchingDatabaseProducts = remember(searchQuery, allProducts, distinctYapilacakList) {
+        val qTrim = searchQuery.trim()
+        if (qTrim.isEmpty()) {
+            emptyList()
+        } else {
+            findDatabaseProductsForAdetselSearch(qTrim, allProducts)
+                .filter { prod ->
+                    distinctYapilacakList.none { rec ->
+                        (prod.id > 0 && rec.productId == prod.id) ||
+                            (prod.barkod.isNotBlank() && !prod.barkod.startsWith("NO_BARCODE_") &&
+                                barcodeEqualsNormalized(rec.barkod, prod.barkod)) ||
+                            (prod.urunKodu.isNotBlank() && barcodeEqualsNormalized(rec.urunKodu, prod.urunKodu))
+                    }
+                }
+                .take(15)
         }
     }
 
@@ -269,7 +318,8 @@ fun AdetselScreen(
             onSaveCount = { product, countedQty ->
                 if (adetselViewModel != null) {
                     adetselViewModel.saveDirectCount(product, countedQty) {
-                        Toast.makeText(context, "${product.urunAdi} sayıma eklendi (Adet: $countedQty)", Toast.LENGTH_SHORT).show()
+                        val displayTitle = resolveProductDisplayName(product, allProducts)
+                        Toast.makeText(context, "$displayTitle sayıma eklendi (Adet: $countedQty)", Toast.LENGTH_SHORT).show()
                     }
                 } else {
                     val existing = distinctYapilacakList.find { it.productId == product.id || (it.barkod.isNotBlank() && it.barkod == product.barkod) }
@@ -734,7 +784,7 @@ fun AdetselScreen(
                 },
                 placeholder = {
                     Text(
-                        text = "Sayım listesinde ara (isim veya barkod)...",
+                        text = "Ürün adı, kodu veya barkod ara...",
                         fontSize = 12.5.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -916,7 +966,7 @@ fun AdetselScreen(
         // CONTENT BODY
         when (selectedTab) {
             AdetselTab.YAPILACAK -> {
-                if (filteredYapilacak.isEmpty()) {
+                if (filteredYapilacak.isEmpty() && matchingDatabaseProducts.isEmpty()) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -951,7 +1001,7 @@ fun AdetselScreen(
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = if (searchQuery.isNotEmpty()) "Arama terimini kontrol edin." else "Ürün detayından 'Sayıma Ekle' butonuna dokunarak listeye ürün aktarabilirsiniz.",
+                                text = if (searchQuery.isNotEmpty()) "Arama terimini kontrol edin veya kamera ile barkod okutun." else "Ürün detayından 'Sayıma Ekle' butonuna dokunarak veya yukarıdan ürün arayarak listeye aktarabilirsiniz.",
                                 fontSize = 12.sp,
                                 color = Slate500,
                                 textAlign = TextAlign.Center,
@@ -998,6 +1048,126 @@ fun AdetselScreen(
                                 onDelete = { itemToDelete = kayit }
                             )
                         }
+
+                        if (searchQuery.isNotBlank() && matchingDatabaseProducts.isNotEmpty()) {
+                            item(key = "db_search_header") {
+                                Text(
+                                    text = "Veritabanından Bulunan Ürünler (${matchingDatabaseProducts.size})",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TurquoiseDark,
+                                    modifier = Modifier.padding(top = if (filteredYapilacak.isNotEmpty()) 6.dp else 0.dp, bottom = 2.dp)
+                                )
+                            }
+
+                            items(matchingDatabaseProducts, key = { "db_${it.id}_${it.barkod}_${it.urunKodu}" }) { prod ->
+                                val dispName = resolveProductDisplayName(prod, allProducts)
+                                val dispCode = prod.getDisplayCode()
+                                val dispBarcode = prod.getDisplayBarcode().takeIf { !it.startsWith("NO_BARCODE_") }.orEmpty()
+                                Surface(
+                                    onClick = { candidateProductToAdd = prod },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("adetsel_db_product_card_${prod.id}"),
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(1.dp, TurquoisePrimary.copy(alpha = 0.35f))
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(12.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(38.dp)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(TurquoisePrimary.copy(alpha = 0.12f)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Inventory2,
+                                                contentDescription = null,
+                                                tint = TurquoiseDark,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
+
+                                        Column(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .padding(horizontal = 10.dp)
+                                        ) {
+                                            Text(
+                                                text = dispName,
+                                                fontSize = 14.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Spacer(modifier = Modifier.height(4.dp))
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                val badgeCode = dispCode.ifBlank { dispBarcode }.ifBlank { "-" }
+                                                Surface(
+                                                    shape = RoundedCornerShape(6.dp),
+                                                    color = Slate100
+                                                ) {
+                                                    Text(
+                                                        text = "KOD: $badgeCode",
+                                                        fontSize = 11.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = Slate700,
+                                                        maxLines = 1,
+                                                        softWrap = false,
+                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                                                    )
+                                                }
+                                                if (dispBarcode.isNotBlank() && dispBarcode != badgeCode) {
+                                                    Text(
+                                                        text = dispBarcode,
+                                                        fontSize = 11.sp,
+                                                        color = Slate500,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                            }
+                                        }
+
+                                        Button(
+                                            onClick = { candidateProductToAdd = prod },
+                                            shape = RoundedCornerShape(10.dp),
+                                            colors = ButtonDefaults.buttonColors(containerColor = TurquoiseDark),
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                            modifier = Modifier
+                                                .height(36.dp)
+                                                .testTag("adetsel_db_add_button_${prod.id}")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Add,
+                                                contentDescription = null,
+                                                tint = Color.White,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(
+                                                text = "Sayıma Ekle",
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color.White,
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -1038,11 +1208,26 @@ fun AdetselScreen(
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "Tamamlanan adetsel sayımlar burada listelenir.",
+                                text = if (searchQuery.isNotBlank() && (filteredYapilacak.isNotEmpty() || matchingDatabaseProducts.isNotEmpty())) {
+                                    "Aranan ürün 'YAPILACAK' sekmesinde veya veritabanında mevcut."
+                                } else {
+                                    "Tamamlanan adetsel sayımlar burada listelenir."
+                                },
                                 fontSize = 12.sp,
                                 color = Slate500,
                                 textAlign = TextAlign.Center
                             )
+                            if (searchQuery.isNotBlank() && (filteredYapilacak.isNotEmpty() || matchingDatabaseProducts.isNotEmpty())) {
+                                Spacer(modifier = Modifier.height(12.dp))
+                                Button(
+                                    onClick = { selectedTab = AdetselTab.YAPILACAK },
+                                    colors = ButtonDefaults.buttonColors(containerColor = TurquoiseDark),
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                                ) {
+                                    Text("YAPILACAK Sekmesinde Göster", fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+                                }
+                            }
                         }
                     }
                 } else {

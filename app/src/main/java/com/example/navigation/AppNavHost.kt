@@ -247,7 +247,8 @@ fun AppNavHost(
                                 },
                                 onUndoSayim = { kayit ->
                                     adetselViewModel.undoAdetselKayit(kayit)
-                                    Toast.makeText(context, "${kayit.urunAdi} sayım listesine geri alındı.", Toast.LENGTH_SHORT).show()
+                                    val displayName = com.example.ui.screens.adetsel.resolveAdetselDisplayName(kayit, allProducts)
+                                    Toast.makeText(context, "$displayName sayım listesine geri alındı.", Toast.LENGTH_SHORT).show()
                                 },
                                 onDeleteKayit = { id ->
                                     adetselViewModel.deleteAdetselKayit(id)

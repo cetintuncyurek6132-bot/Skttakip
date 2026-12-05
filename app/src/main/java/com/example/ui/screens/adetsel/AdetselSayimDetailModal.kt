@@ -107,11 +107,11 @@ fun AdetselSayimDetailModal(
     }
 
     val eklenmeTarihiFormatted = remember(kayit.eklenmeTarihi) {
-        if (kayit.eklenmeTarihi <= 0L) "-" else SafeDateFormatter.shortDateTime(kayit.eklenmeTarihi)
+        if (kayit.eklenmeTarihi <= 0L) "-" else SafeDateFormatter.numericDateTime(kayit.eklenmeTarihi)
     }
 
     val islemTarihiFormatted = remember(kayit.islemTarihi) {
-        if (kayit.islemTarihi <= 0L) "-" else SafeDateFormatter.shortDateTime(kayit.islemTarihi)
+        if (kayit.islemTarihi <= 0L) "-" else SafeDateFormatter.numericDateTime(kayit.islemTarihi)
     }
 
     AppBottomSheetWrapper(

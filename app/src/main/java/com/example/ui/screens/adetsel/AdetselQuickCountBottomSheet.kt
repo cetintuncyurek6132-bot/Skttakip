@@ -115,6 +115,8 @@ fun AdetselQuickCountBottomSheet(
 
     var isFlashOn by remember { mutableStateOf(false) }
     var lastScannedBarcode by remember { mutableStateOf("") }
+    var pendingUnknownCode by remember { mutableStateOf("") }
+    var pendingUnknownTimestamp by remember { mutableStateOf(0L) }
     var manualSearchQuery by remember { mutableStateOf("") }
     var debouncedQuery by remember { mutableStateOf("") }
     var scannedProduct by remember { mutableStateOf<Product?>(null) }
@@ -126,7 +128,7 @@ fun AdetselQuickCountBottomSheet(
         if (manualSearchQuery.isBlank()) {
             debouncedQuery = ""
         } else {
-            kotlinx.coroutines.delay(200L) // 200ms debounce
+            kotlinx.coroutines.delay(150L)
             debouncedQuery = manualSearchQuery
         }
     }
@@ -139,6 +141,7 @@ fun AdetselQuickCountBottomSheet(
     // Ürün seçildiğinde (kamera okuması veya arama kutusundan seçim) tetiklenen merkezi fonksiyon
     val selectProduct: (Product) -> Unit = { prod ->
         playScanBeep()
+        pendingUnknownCode = ""
         scannedProduct = prod
         isProductNotFound = false
         notFoundQuery = ""
@@ -150,12 +153,42 @@ fun AdetselQuickCountBottomSheet(
         countQuantityText = ""
     }
 
-    // Dinamik Arama Sonuçları (Debounce edilmiş sorgu ile arama)
+    // Kamera ilk karede eşleşmeyen bir kod okuduğunda hemen "Bilinmeyen Ürün" kilidine geçme;
+    // aynı kare/sonraki karede gerçek ürün barkodu gelmezse 700ms sonra fallback ürün olarak seç.
+    LaunchedEffect(pendingUnknownCode, pendingUnknownTimestamp, scannedProduct, manualSearchQuery) {
+        val codeToFallback = pendingUnknownCode
+        if (codeToFallback.isNotBlank() && scannedProduct == null && manualSearchQuery.isBlank()) {
+            kotlinx.coroutines.delay(700L)
+            if (pendingUnknownCode == codeToFallback && scannedProduct == null && manualSearchQuery.isBlank()) {
+                val lateMatch = findStrictProductMatchByBarcodeOrCode(codeToFallback, allProducts)
+                if (lateMatch != null) {
+                    lastScannedBarcode = codeToFallback
+                    selectProduct(lateMatch)
+                } else {
+                    lastScannedBarcode = codeToFallback
+                    val qrParsed = parseShelfQrPayload(codeToFallback)
+                    val resolvedBarcode = qrParsed.barcode.trim().ifBlank { codeToFallback }
+                    val resolvedCode = qrParsed.productCode?.trim()?.ifBlank { null } ?: resolvedBarcode
+                    val fallbackProduct = Product(
+                        barkod = resolvedBarcode,
+                        urunKodu = resolvedCode,
+                        urunAdi = "",
+                        kategori = "Genel",
+                        sktTarihi = 0L,
+                        stokAdedi = 0
+                    )
+                    selectProduct(fallbackProduct)
+                }
+            }
+        }
+    }
+
+    // Dinamik Arama Sonuçları (SKT partileri tekilleştirilmiş veritabanı araması)
     val searchResults = remember(debouncedQuery, allProducts) {
         val q = debouncedQuery.trim()
         if (q.isBlank()) emptyList()
         else {
-            allProducts.findMatchingProducts(q).take(6)
+            findDatabaseProductsForAdetselSearch(q, allProducts).take(12)
         }
     }
 
@@ -245,32 +278,31 @@ fun AdetselQuickCountBottomSheet(
                         filterMode = ScannerFilterMode.ALL,
                         isPaused = manualSearchQuery.isNotBlank() || scannedProduct != null,
                         requireCloseDistance = false,
-                        onBarcodeScanned = { barcode ->
-                            val clean = barcode.trim()
-                            if (clean.isNotBlank() && clean != lastScannedBarcode) {
-                                lastScannedBarcode = clean
-                                val matched = findMatchingRealNamedProduct(
-                                    productId = 0,
-                                    barkod = clean,
-                                    urunKodu = clean,
-                                    urunAdi = "",
-                                    allProducts = allProducts
-                                ) ?: allProducts.findMatchingProducts(clean).firstOrNull()
+                        onBarcodeScanned = { },
+                        onBarcodesScanned = { rawCodes ->
+                            val cleanedCodes = rawCodes.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+                            if (cleanedCodes.isNotEmpty()) {
+                                val matched = cleanedCodes.firstNotNullOfOrNull { code ->
+                                    findStrictProductMatchByBarcodeOrCode(
+                                        rawInput = code,
+                                        allProducts = allProducts
+                                    )?.let { prod -> code to prod }
+                                }
                                 if (matched != null) {
-                                    selectProduct(matched)
+                                    lastScannedBarcode = matched.first
+                                    pendingUnknownCode = ""
+                                    selectProduct(matched.second)
                                 } else {
-                                    val qrParsed = parseShelfQrPayload(clean)
-                                    val resolvedBarcode = qrParsed.barcode.trim().ifBlank { clean }
-                                    val resolvedCode = qrParsed.productCode?.trim()?.ifBlank { null } ?: resolvedBarcode
-                                    val fallbackProduct = Product(
-                                        barkod = resolvedBarcode,
-                                        urunKodu = resolvedCode,
-                                        urunAdi = "",
-                                        kategori = "Genel",
-                                        sktTarihi = 0L,
-                                        stokAdedi = 0
-                                    )
-                                    selectProduct(fallbackProduct)
+                                    // Birden fazla kod varsa sayısal ürün barkodunu (ör. EAN-13) rastgele URL/QR metnine tercih et
+                                    val preferredCode = cleanedCodes.firstOrNull { code ->
+                                        val digits = code.filter { it.isDigit() }
+                                        digits.length in 8..14 && !code.startsWith("http", ignoreCase = true)
+                                    } ?: cleanedCodes.first()
+
+                                    if (preferredCode != lastScannedBarcode && preferredCode != pendingUnknownCode) {
+                                        pendingUnknownCode = preferredCode
+                                        pendingUnknownTimestamp = System.currentTimeMillis()
+                                    }
                                 }
                             }
                         }
@@ -301,6 +333,26 @@ fun AdetselQuickCountBottomSheet(
                             .height(90.dp)
                             .border(2.dp, TurquoisePrimary.copy(alpha = 0.75f), RoundedCornerShape(12.dp))
                     )
+
+                    if (pendingUnknownCode.isNotBlank() && scannedProduct == null) {
+                        Surface(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = 8.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            color = Color.Black.copy(alpha = 0.68f)
+                        ) {
+                            Text(
+                                text = "Okunan kod kontrol ediliyor: $pendingUnknownCode",
+                                color = Color.White,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
                 } else {
                     Column(
                         modifier = Modifier
@@ -389,24 +441,37 @@ fun AdetselQuickCountBottomSheet(
                     onSearch = {
                         keyboardController?.hide()
                         focusManager.clearFocus()
-                        val firstMatch = searchResults.firstOrNull()
-                        if (firstMatch != null) {
-                            selectProduct(firstMatch)
-                        } else if (manualSearchQuery.isNotBlank()) {
-                            val clean = manualSearchQuery.trim()
+                        val clean = manualSearchQuery.trim()
+                        if (clean.isNotBlank()) {
+                            val strictMatch = findStrictProductMatchByBarcodeOrCode(clean, allProducts)
+                            val directMatches = findDatabaseProductsForAdetselSearch(clean, allProducts)
                             val qrParsed = parseShelfQrPayload(clean)
-                            val looksLikeCode = clean.all { it.isDigit() || it == '-' || it == '_' } || qrParsed.isShelfQr
-                            val resolvedBarcode = if (qrParsed.barcode.isNotBlank()) qrParsed.barcode.trim() else if (looksLikeCode) clean else ""
-                            val resolvedCode = qrParsed.productCode?.trim()?.ifBlank { null } ?: if (looksLikeCode) clean else ""
-                            val fallbackProduct = Product(
-                                barkod = resolvedBarcode,
-                                urunKodu = resolvedCode,
-                                urunAdi = if (looksLikeCode) "" else clean,
-                                kategori = "Genel",
-                                sktTarihi = 0L,
-                                stokAdedi = 0
-                            )
-                            selectProduct(fallbackProduct)
+                            val isStructuredQr = clean.startsWith("{") ||
+                                clean.contains("?") && clean.contains("=") ||
+                                clean.contains("(01)") ||
+                                (qrParsed.isShelfQr && qrParsed.barcode.filter { it.isDigit() }.length >= 8)
+                            val looksLikeCode = clean.all { it.isDigit() || it == '-' || it == '_' || it == '.' } || isStructuredQr
+
+                            if (strictMatch != null) {
+                                selectProduct(strictMatch)
+                            } else if (!looksLikeCode && directMatches.isNotEmpty()) {
+                                selectProduct(directMatches.first())
+                            } else if (looksLikeCode && directMatches.size == 1 && !isStructuredQr) {
+                                // Tekil kod/parçalı kod aramasında veritabanında tek ürün varsa seç
+                                selectProduct(directMatches.first())
+                            } else {
+                                val resolvedBarcode = if (qrParsed.barcode.isNotBlank()) qrParsed.barcode.trim() else if (looksLikeCode) clean else ""
+                                val resolvedCode = qrParsed.productCode?.trim()?.ifBlank { null } ?: if (looksLikeCode) clean else ""
+                                val fallbackProduct = Product(
+                                    barkod = resolvedBarcode,
+                                    urunKodu = resolvedCode,
+                                    urunAdi = if (looksLikeCode) "" else clean,
+                                    kategori = "Genel",
+                                    sktTarihi = 0L,
+                                    stokAdedi = 0
+                                )
+                                selectProduct(fallbackProduct)
+                            }
                         }
                     }
                 ),
@@ -522,18 +587,52 @@ fun AdetselQuickCountBottomSheet(
                     color = Color(0xFFF8FAFC)
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
-                        // 1. Ürün İsmi (Kalın ve okunaklı)
+                        // 1. Ürün İsmi (Kalın ve okunaklı) + Tekrar Tara / Temizle
                         val resolvedDisplayTitle = remember(prod, allProducts) {
                             resolveProductDisplayName(prod, allProducts)
                         }
-                        Text(
-                            text = resolvedDisplayTitle,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 16.sp,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = resolvedDisplayTitle,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 16.sp,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (resolvedDisplayTitle == UNKNOWN_ADETSEL_PRODUCT_NAME) {
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = "Kayıtlı ürün bulunamadı — barkod/kod korunarak eklenecek",
+                                        fontSize = 11.sp,
+                                        color = Slate500,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            IconButton(
+                                onClick = {
+                                    scannedProduct = null
+                                    lastScannedBarcode = ""
+                                    pendingUnknownCode = ""
+                                    countQuantityText = ""
+                                },
+                                modifier = Modifier.size(28.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Seçimi Temizle",
+                                    tint = Slate500,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
 
                         Spacer(modifier = Modifier.height(8.dp))
 
