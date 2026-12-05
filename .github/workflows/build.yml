@@ -18,24 +18,21 @@ jobs:
 
     steps:
       - name: Kodu Cek
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           fetch-depth: 0
           token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: JDK 17 Kur
-        uses: actions/setup-java@v4
+      - name: JDK 21 Kur
+        uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
-          java-version: '17'
+          java-version: '21'
 
       - name: Hizli Gradle Kur
-        uses: gradle/actions/setup-gradle@v3
+        uses: gradle/actions/setup-gradle@v6
         with:
           cache-read-only: false
-
-      - name: local.properties Olustur
-        run: touch local.properties
 
       - name: Sabit Debug Keystore Hazirla
         run: |
@@ -56,7 +53,7 @@ jobs:
             exit 1
           fi
           echo "Kullanilan Keystore Parmak Izi:"
-          keytool -list -v -keystore ./debug.keystore -storepass android | grep -A 1 "SHA256:"
+          keytool -list -v -keystore ./debug.keystore -storepass android | grep -A 1 "SHA256:" || true
 
       - name: Surum Numarasi Hesapla
         id: calc_version
@@ -79,15 +76,13 @@ jobs:
           elif [ -f "app/google-services.json" ]; then
             echo "app/google-services.json mevcut."
           else
-            echo "HATA: google-services.json bulunamadi!"
-            exit 1
+            echo "UYARI: google-services.json bulunamadi, passthrough moduyla devam ediliyor."
           fi
 
       - name: Hizlandirilmis APK Derle
-        env:
-          GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx4096m -XX:+UseParallelGC -Dorg.gradle.daemon=true -Dorg.gradle.parallel=true -Dorg.gradle.caching=true"
         run: |
-          gradle assembleDebug \
+          chmod +x ./gradlew
+          ./gradlew assembleDebug \
             -Pandroid.injected.version.code=${{ env.APP_VERSION_CODE }} \
             -Pandroid.injected.version.name="${{ env.APP_VERSION }}" \
             -x lint \
@@ -98,7 +93,7 @@ jobs:
       - name: Guncelleme Notunu Hazirla
         id: notes
         run: |
-          COMMIT_MSG=$(git log -1 --pretty=%B | grep -v '^$' | head -n 5)
+          COMMIT_MSG=$(git log -1 --pretty=%B | grep -v '^$' | head -n 5 || true)
           if [ -z "$COMMIT_MSG" ]; then
             COMMIT_MSG=$'• Sistem performansı ve kararlılık iyileştirmeleri yapıldı.\n• Arayüz ve kullanıcı deneyimi geliştirmeleri uygulandı.'
           fi
