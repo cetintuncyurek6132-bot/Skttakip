@@ -33,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -120,6 +121,9 @@ fun ProfessionalLoadingOverlay(
                         modifier = Modifier
                             .size(32.dp)
                             .rotate(rotation)
+                            .graphicsLayer {
+                                scaleX = -1f
+                            }
                     )
                 }
 

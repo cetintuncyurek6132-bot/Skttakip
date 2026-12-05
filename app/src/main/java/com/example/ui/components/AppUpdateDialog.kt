@@ -544,6 +544,9 @@ private fun UpdateDownloadProgressSection(
                                     .graphicsLayer {
                                         rotationZ = iconRotation
                                     }
+                                    .graphicsLayer {
+                                        scaleX = -1f
+                                    }
                             )
                         }
                     }
