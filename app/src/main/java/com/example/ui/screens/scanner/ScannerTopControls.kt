@@ -51,7 +51,7 @@ fun ScannerTopControls(
             shape = CircleShape,
             color = Color.Black.copy(alpha = 0.50f),
             modifier = Modifier
-                .size(40.dp)
+                .size(48.dp)
                 .testTag("scanner_close_button")
         ) {
             Box(contentAlignment = Alignment.Center) {
@@ -100,24 +100,26 @@ fun ScannerTopControls(
                     )
                 }
 
-                // QR DÜZELTME MODU
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(if (isFixQrMode) TurquoisePrimary else Color.Transparent)
-                        .clickable { onModeChange(true) }
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                        .testTag("scanner_tab_label_fix"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "Etiket Düzelt",
-                        color = if (isFixQrMode) Color.White else Color.White.copy(alpha = 0.70f),
-                        fontWeight = if (isFixQrMode) FontWeight.ExtraBold else FontWeight.SemiBold,
-                        fontSize = 11.5.sp,
-                        maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                    )
+                // QR DÜZELTME MODU (Sayım Modunda gizlenir)
+                if (openMode != ScannerOpenMode.ADETSEL_SAYIM) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(if (isFixQrMode) TurquoisePrimary else Color.Transparent)
+                            .clickable { onModeChange(true) }
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .testTag("scanner_tab_label_fix"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Etiket Düzelt",
+                            color = if (isFixQrMode) Color.White else Color.White.copy(alpha = 0.70f),
+                            fontWeight = if (isFixQrMode) FontWeight.ExtraBold else FontWeight.SemiBold,
+                            fontSize = 11.5.sp,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }
@@ -128,7 +130,7 @@ fun ScannerTopControls(
             shape = CircleShape,
             color = Color.Black.copy(alpha = 0.50f),
             modifier = Modifier
-                .size(40.dp)
+                .size(48.dp)
                 .testTag("flash_toggle_button")
         ) {
             Box(contentAlignment = Alignment.Center) {

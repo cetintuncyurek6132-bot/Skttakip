@@ -388,19 +388,26 @@ fun InventoryCategoryDetailModal(
 
                     Box(
                         modifier = Modifier
-                            .size(34.dp)
+                            .size(48.dp)
                             .clip(CircleShape)
-                            .background(Color(0xFFF1F5F9))
                             .clickable { dismissSheet() }
                             .testTag("category_detail_close_button"),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Kapat",
-                            tint = Slate700,
-                            modifier = Modifier.size(18.dp)
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFFF1F5F9)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Kapat",
+                                tint = Slate700,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -482,7 +489,7 @@ fun InventoryCategoryDetailModal(
                             selected = isSelected,
                             onClick = { selectedTabIndex = index },
                             modifier = Modifier
-                                .height(42.dp)
+                                .height(48.dp)
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(
                                     if (isSelected) TurquoisePrimary.copy(alpha = 0.14f) else Color.Transparent
@@ -642,10 +649,10 @@ fun InventoryCategoryDetailModal(
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
                                             AutoSizeMetricText(
-                                                text = if (latestAudit != null) {
-                                                    "%${ratioFormatter.format(currentRatioPercent)}"
-                                                } else {
-                                                    "%-"
+                                                text = when {
+                                                    latestAudit == null -> "%-"
+                                                    revenue <= 0.0 && fireCost > 0.0 -> "Ciro Yok"
+                                                    else -> "%${ratioFormatter.format(currentRatioPercent)}"
                                                 },
                                                 maxFontSize = 23.sp,
                                                 minFontSize = 14.sp,
@@ -1679,7 +1686,8 @@ private fun PeriodicHistoryItemRow(
 
             Spacer(modifier = Modifier.width(8.dp))
 
-            val isItemOverTarget = item.targetRatio > 0.0 && itemRatio > item.targetRatio
+            val isZeroRevWithFire = item.revenue <= 0.0 && item.fireCost > 0.0
+            val isItemOverTarget = isZeroRevWithFire || (item.targetRatio > 0.0 && itemRatio > item.targetRatio)
             val pillBg = if (isItemOverTarget) ExpiredRedContainer else NormalGreenContainer
             val pillColor = if (isItemOverTarget) ExpiredRedDark else NormalGreenDark
 
@@ -1692,7 +1700,7 @@ private fun PeriodicHistoryItemRow(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "%${ratioFormatter.format(itemRatio)}",
+                        text = if (isZeroRevWithFire) "Ciro Yok" else "%${ratioFormatter.format(itemRatio)}",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = pillColor

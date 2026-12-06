@@ -9,6 +9,16 @@ import kotlinx.coroutines.withContext
 
 object BarcodeScanProcessor {
 
+    private fun isSameCodeOrNormalizedBarcode(a: String, b: String): Boolean {
+        val trimA = a.trim()
+        val trimB = b.trim()
+        if (trimA.isBlank() || trimB.isBlank()) return false
+        if (trimA.equals(trimB, ignoreCase = true)) return true
+        val digitsA = trimA.filter { it.isDigit() }.trimStart('0')
+        val digitsB = trimB.filter { it.isDigit() }.trimStart('0')
+        return digitsA.isNotEmpty() && digitsA == digitsB
+    }
+
     suspend fun fixProductBarcodeAndPriceFromQr(
         repository: ProductRepository,
         rawInput: String,
@@ -16,10 +26,11 @@ object BarcodeScanProcessor {
     ) {
         val qrData = parseShelfQrPayload(rawInput)
         val realBarcode = qrData.barcode.trim()
+        val realBarcodeDigits = realBarcode.filter { it.isDigit() }
         val productCode = qrData.productCode?.trim()?.takeIf { it.isNotBlank() }
         val newPrice = qrData.price
 
-        val all = repository.getProductListDirect()
+        val all = repository.getProductListDirect().filter { !it.isDeleted }
 
         // SADECE KATI BİREBİR EŞLEŞME (Exact Match)
         // Barkod veya Ürün Kodu veritabanında kesin olarak eşleşmelidir
@@ -49,7 +60,11 @@ object BarcodeScanProcessor {
         var sampleName = ""
 
         targetProducts.forEach { prod ->
-            val finalBarcode = if (realBarcode.length >= 8 && !realBarcode.startsWith("NO_BARCODE_") && realBarcode != prod.urunKodu) realBarcode else prod.barkod
+            val canUpdateBarcode = realBarcode.isNotBlank() &&
+                !realBarcode.startsWith("NO_BARCODE_") &&
+                !isSameCodeOrNormalizedBarcode(realBarcode, prod.urunKodu) &&
+                (realBarcodeDigits.length in 12..14 || prod.barkod.isBlank() || prod.barkod.startsWith("NO_BARCODE_"))
+            val finalBarcode = if (canUpdateBarcode) realBarcode else prod.barkod
             val finalPrice = newPrice ?: prod.fiyat
             if (finalBarcode != prod.barkod || finalPrice != prod.fiyat) {
                 val updated = prod.copy(
@@ -90,14 +105,14 @@ object BarcodeScanProcessor {
         val queryProductCode = qrData.productCode?.trim()
         val scannedPrice = qrData.price
 
-        val all = repository.getProductListDirect()
+        val all = repository.getProductListDirect().filter { !it.isDeleted }
         val matchingList = if (queryBarcode.isNotBlank()) {
             val byClean = all.findMatchingProducts(queryBarcode)
             if (byClean.isNotEmpty()) byClean else all.findMatchingProducts(barkod)
         } else {
             all.findMatchingProducts(barkod)
         }
-        var prod: Product? = matchingList.firstOrNull { it.urunAdi.isNotBlank() && !it.urunAdi.equals("İSİMSİZ ÜRÜN", ignoreCase = true) }
+        val prod: Product? = matchingList.firstOrNull { it.urunAdi.isNotBlank() && !it.urunAdi.equals("İSİMSİZ ÜRÜN", ignoreCase = true) }
             ?: matchingList.firstOrNull()
 
         if (prod != null && prod.urunAdi.isNotBlank() && !prod.urunAdi.equals("İSİMSİZ ÜRÜN", ignoreCase = true)) {
@@ -107,9 +122,22 @@ object BarcodeScanProcessor {
 
             var updatedProd = prod
 
-            // Auto-fix barcode in database if queryBarcode is a valid EAN/package barcode
+            // Auto-fix barcode only when queryBarcode is NOT prod.urunKodu and existing barcode is missing or Shelf QR gives full EAN
             val queryDigits = queryBarcode.filter { it.isDigit() }
-            if (queryDigits.length >= 8 && queryBarcode != prod.barkod && isProductCodeMatch) {
+            val existingDigits = prod.barkod.filter { it.isDigit() }
+            val matchesOwnCode = isSameCodeOrNormalizedBarcode(queryBarcode, prod.urunKodu)
+            val shouldUpdateBarcode = queryBarcode.isNotBlank() &&
+                !queryBarcode.startsWith("NO_BARCODE_") &&
+                !matchesOwnCode &&
+                isProductCodeMatch &&
+                !isSameCodeOrNormalizedBarcode(queryBarcode, prod.barkod) &&
+                (
+                    prod.barkod.isBlank() ||
+                    prod.barkod.startsWith("NO_BARCODE_") ||
+                    (qrData.isShelfQr && queryDigits.length in 12..14 && existingDigits.length !in 12..14)
+                )
+
+            if (shouldUpdateBarcode) {
                 val corrected = prod.copy(barkod = queryBarcode)
                 repository.insertOrUpdateProduct(corrected)
                 updatedProd = corrected

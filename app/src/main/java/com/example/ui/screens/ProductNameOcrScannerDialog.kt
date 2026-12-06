@@ -173,23 +173,19 @@ fun ProductNameOcrScannerDialog(
                         .fillMaxWidth()
                         .weight(1f)
                         .background(Color(0xFF0B101B))
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ) {
-                            // Tap on camera toggles lock/freeze
-                            if (currentDetectedName.isNotBlank()) {
-                                isLocked = !isLocked
-                                if (isLocked) {
-                                    try { toneGenerator?.startTone(ToneGenerator.TONE_PROP_BEEP, 70) } catch (_: Exception) {}
-                                }
-                            }
-                        }
                 ) {
                     if (cameraPermissionState.status.isGranted) {
                         CameraXProductNameOcrView(
                             isFlashOn = isFlashOn,
                             isLocked = isLocked,
+                            onTap = {
+                                if (currentDetectedName.isNotBlank()) {
+                                    isLocked = !isLocked
+                                    if (isLocked) {
+                                        try { toneGenerator?.startTone(ToneGenerator.TONE_PROP_BEEP, 70) } catch (_: Exception) {}
+                                    }
+                                }
+                            },
                             onParsedResult = { bestCandidate ->
                                 if (!isLocked && bestCandidate.isNotBlank()) {
                                     // Similarity check with last candidate
@@ -304,7 +300,7 @@ fun ProductNameOcrScannerDialog(
                             onClick = safeDismiss,
                             shape = CircleShape,
                             color = Color.Black.copy(alpha = 0.65f),
-                            modifier = Modifier.size(42.dp)
+                            modifier = Modifier.size(48.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
@@ -345,7 +341,7 @@ fun ProductNameOcrScannerDialog(
                             onClick = { isFlashOn = !isFlashOn },
                             shape = CircleShape,
                             color = if (isFlashOn) Color(0xFFFFD54F) else Color.Black.copy(alpha = 0.65f),
-                            modifier = Modifier.size(42.dp)
+                            modifier = Modifier.size(48.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(

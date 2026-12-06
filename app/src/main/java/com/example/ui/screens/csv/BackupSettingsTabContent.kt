@@ -252,7 +252,7 @@ fun BackupSettingsTabContent(
 
                     IconButton(
                         onClick = { showExportSheet = false },
-                        modifier = Modifier.size(32.dp)
+                        modifier = Modifier.size(48.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
@@ -355,7 +355,9 @@ fun BackupSettingsTabContent(
                                         showExportSheet = false
                                         onTriggerJsonExport()
                                     },
-                                    modifier = Modifier.weight(1f),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp),
                                     shape = RoundedCornerShape(10.dp),
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = Color(0xFF059669)
@@ -384,6 +386,7 @@ fun BackupSettingsTabContent(
                                         showExportSheet = false
                                         onTriggerJsonShare()
                                     },
+                                    modifier = Modifier.heightIn(min = 48.dp),
                                     shape = RoundedCornerShape(10.dp),
                                     border = BorderStroke(1.dp, Color(0xFF059669)),
                                     colors = ButtonDefaults.outlinedButtonColors(
@@ -447,7 +450,7 @@ fun BackupSettingsTabContent(
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(44.dp)
+                            .height(48.dp)
                     ) {
                         Text("Kapat", fontWeight = FontWeight.Bold)
                     }
@@ -524,7 +527,7 @@ fun BackupSettingsTabContent(
 
                     IconButton(
                         onClick = { showImportSheet = false },
-                        modifier = Modifier.size(32.dp)
+                        modifier = Modifier.size(48.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
@@ -584,7 +587,7 @@ fun BackupSettingsTabContent(
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(44.dp)
+                            .height(48.dp)
                     ) {
                         Text("Kapat", fontWeight = FontWeight.Bold)
                     }

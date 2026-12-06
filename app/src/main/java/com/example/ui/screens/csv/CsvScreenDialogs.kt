@@ -236,9 +236,7 @@ fun CsvScreenBackupStatusMessageDialog(
 fun CsvScreenRestoreConfirmationDialog(
     backupMetadata: BackupMetadata?,
     onDismiss: () -> Unit,
-    onRestoreFromJson: (String, Boolean, (BackupRestoreResult) -> Unit) -> Unit,
-    onRestoreComplete: (String) -> Unit,
-    context: Context
+    onConfirmRestoreFile: (BackupMetadata) -> Unit
 ) {
     if (backupMetadata == null) return
     val b = backupMetadata
@@ -301,26 +299,8 @@ fun CsvScreenRestoreConfirmationDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    val file = b.file
                     onDismiss()
-                    if (file.exists()) {
-                        try {
-                            val jsonStr = file.readText(Charsets.UTF_8)
-                            onRestoreFromJson(jsonStr, true) { res ->
-                                if (res.success) {
-                                    val restoreToast = if (res.inventoryAuditsRestored > 0) {
-                                        "✅ Yedek ve Envanter kayıtları geri yüklendi!"
-                                    } else {
-                                        "✅ Yedek başarıyla geri yüklendi!"
-                                    }
-                                    Toast.makeText(context, restoreToast, Toast.LENGTH_LONG).show()
-                                }
-                                onRestoreComplete(res.message)
-                            }
-                        } catch (e: Exception) {
-                            Toast.makeText(context, "Hata: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
-                        }
-                    }
+                    onConfirmRestoreFile(b)
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = TurquoisePrimary)
             ) {

@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
@@ -39,6 +40,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.*
 import com.example.ui.screens.takip.AddEditTakipModal
 import com.example.ui.screens.takip.IadeSharePreviewModal
@@ -46,6 +51,8 @@ import com.example.ui.screens.takip.TakipDetailSheet
 import com.example.ui.screens.takip.TakipKaydiCard
 import com.example.ui.screens.takip.TakipStatCard
 import com.example.ui.theme.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -61,6 +68,8 @@ fun TakipScreen(
     exportTakipTrigger: Int = 0
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val recordsVersion by DepoIadeManager.recordsVersion.collectAsStateWithLifecycle()
     var records by remember { mutableStateOf(DepoIadeManager.loadRecords(context)) }
     var searchQuery by remember { mutableStateOf("") }
     var selectedDurumFilter by remember { mutableStateOf<IadeDurumu?>(null) }
@@ -77,6 +86,22 @@ fun TakipScreen(
     var sharePreviewTextMessage by remember { mutableStateOf("") }
     var showExportModal by remember { mutableStateOf(false) }
 
+    LaunchedEffect(recordsVersion) {
+        records = DepoIadeManager.loadRecords(context)
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                records = DepoIadeManager.loadRecords(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
     LaunchedEffect(addTakipTrigger) {
         if (addTakipTrigger > 0) {
             editingRecord = null
@@ -90,17 +115,19 @@ fun TakipScreen(
         }
     }
 
-    fun refreshRecords() {
-        records = DepoIadeManager.loadRecords(context)
-    }
-
     fun saveAndRefresh(newRecords: List<DepoIadeKaydi>) {
         DepoIadeManager.saveRecords(context, newRecords)
         records = newRecords
     }
 
-    val stats = remember(records) {
-        DepoIadeManager.calculateStats(records)
+    val activeRecords = remember(records) { records.filter { !it.isArchived } }
+    val archivedRecords = remember(records) { records.filter { it.isArchived } }
+    val stats = remember(activeRecords) {
+        DepoIadeManager.calculateStats(activeRecords)
+    }
+    val viewScopeRecords = if (isArchiveView) archivedRecords else activeRecords
+    val viewScopeStats = remember(viewScopeRecords) {
+        DepoIadeManager.calculateStats(viewScopeRecords)
     }
 
     fun normalizeSearch(text: String): String {
@@ -161,15 +188,16 @@ fun TakipScreen(
     }
 
     fun openShareAllPreview() {
-        val targetList = if (filteredRecords.isNotEmpty()) filteredRecords else records
+        val targetList = filteredRecords
         if (targetList.isEmpty()) {
             Toast.makeText(context, "Paylaşılacak takip kaydı bulunamadı.", Toast.LENGTH_SHORT).show()
             return
         }
+        val listStats = DepoIadeManager.calculateStats(targetList)
         val message = buildString {
             append("📋 *İADE VE DEPO RED TAKİP LİSTESİ*\n")
             append("Tarih: ${com.example.util.SafeDateFormatter.numericDateTime(System.currentTimeMillis())}\n")
-            append("Toplam: ${targetList.size} Kayıt | Devam Eden: ${stats.devamEdenSayisi} | Onaylanan: ${stats.onaylananSayisi} | Red: ${stats.reddedilenSayisi}\n\n")
+            append("Toplam: ${targetList.size} Kayıt | Devam Eden: ${listStats.devamEdenSayisi} | Onaylanan: ${listStats.onaylananSayisi} | Red: ${listStats.reddedilenSayisi}\n\n")
 
             targetList.forEachIndexed { index, r ->
                 val emoji = when (r.durum) {
@@ -255,34 +283,44 @@ fun TakipScreen(
                     )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         IconButton(
                             onClick = { showExportModal = true },
-                            modifier = Modifier
-                                .size(34.dp)
-                                .background(TurquoisePrimary.copy(alpha = 0.12f), CircleShape)
+                            modifier = Modifier.size(48.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.FileDownload,
-                                contentDescription = "İadeleri Dışa Aktar (CSV / JSON)",
-                                tint = TurquoiseDark,
-                                modifier = Modifier.size(17.dp)
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .background(TurquoisePrimary.copy(alpha = 0.12f), CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.FileDownload,
+                                    contentDescription = "İadeleri Dışa Aktar (CSV / JSON)",
+                                    tint = TurquoiseDark,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
 
                         IconButton(
                             onClick = { openShareAllPreview() },
-                            modifier = Modifier
-                                .size(34.dp)
-                                .background(Color(0xFFE8F5E9), CircleShape)
+                            modifier = Modifier.size(48.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Share,
-                                contentDescription = "WhatsApp ile Paylaş",
-                                tint = Color(0xFF2E7D32),
-                                modifier = Modifier.size(17.dp)
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .background(Color(0xFFE8F5E9), CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Share,
+                                    contentDescription = "WhatsApp ile Paylaş",
+                                    tint = Color(0xFF2E7D32),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
 
                         FilledTonalButton(
@@ -366,7 +404,7 @@ fun TakipScreen(
                                 FilterChip(
                                     selected = selectedDurumFilter == null,
                                     onClick = { selectedDurumFilter = null },
-                                    label = { Text("Tüm Durumlar (${records.size})", fontSize = 12.sp) },
+                                    label = { Text("Tüm Durumlar (${viewScopeRecords.size})", fontSize = 12.sp) },
                                     shape = RoundedCornerShape(20.dp),
                                     colors = FilterChipDefaults.filterChipColors(
                                         selectedContainerColor = Slate700,
@@ -380,7 +418,7 @@ fun TakipScreen(
                                     onClick = {
                                         selectedDurumFilter = if (selectedDurumFilter == IadeDurumu.DEVAM_EDIYOR) null else IadeDurumu.DEVAM_EDIYOR
                                     },
-                                    label = { Text("Devam Eden ⏳ (${stats.devamEdenSayisi})", fontSize = 12.sp) },
+                                    label = { Text("Devam Eden ⏳ (${viewScopeStats.devamEdenSayisi})", fontSize = 12.sp) },
                                     shape = RoundedCornerShape(20.dp),
                                     colors = FilterChipDefaults.filterChipColors(
                                         selectedContainerColor = Color(0xFFD97706),
@@ -394,7 +432,7 @@ fun TakipScreen(
                                     onClick = {
                                         selectedDurumFilter = if (selectedDurumFilter == IadeDurumu.ONAYLANDI) null else IadeDurumu.ONAYLANDI
                                     },
-                                    label = { Text("Onaylanan ✅ (${stats.onaylananSayisi})", fontSize = 12.sp) },
+                                    label = { Text("Onaylanan ✅ (${viewScopeStats.onaylananSayisi})", fontSize = 12.sp) },
                                     shape = RoundedCornerShape(20.dp),
                                     colors = FilterChipDefaults.filterChipColors(
                                         selectedContainerColor = Color(0xFF16A34A),
@@ -408,7 +446,7 @@ fun TakipScreen(
                                     onClick = {
                                         selectedDurumFilter = if (selectedDurumFilter == IadeDurumu.REDDEDILDI) null else IadeDurumu.REDDEDILDI
                                     },
-                                    label = { Text("Reddedilen ❌ (${stats.reddedilenSayisi})", fontSize = 12.sp) },
+                                    label = { Text("Reddedilen ❌ (${viewScopeStats.reddedilenSayisi})", fontSize = 12.sp) },
                                     shape = RoundedCornerShape(20.dp),
                                     colors = FilterChipDefaults.filterChipColors(
                                         selectedContainerColor = ExpiredRed,
@@ -420,7 +458,7 @@ fun TakipScreen(
                                 FilterChip(
                                     selected = isArchiveView,
                                     onClick = { isArchiveView = !isArchiveView },
-                                    label = { Text("Arşiv", fontSize = 12.sp) },
+                                    label = { Text("Arşiv (${archivedRecords.size})", fontSize = 12.sp) },
                                     shape = RoundedCornerShape(20.dp)
                                 )
                             }
@@ -648,48 +686,51 @@ fun TakipScreen(
                     },
                 contentAlignment = Alignment.Center
             ) {
-                val file = File(previewImagePath!!)
-                if (file.exists()) {
-                    val bitmap = remember(previewImagePath) {
+                val bitmap by produceState<Bitmap?>(initialValue = null, previewImagePath) {
+                    value = withContext(Dispatchers.IO) {
+                        val path = previewImagePath ?: return@withContext null
+                        val file = File(path)
+                        if (!file.exists()) return@withContext null
                         try {
-                            BitmapFactory.decodeFile(file.absolutePath)
-                        } catch (e: Exception) {
+                            val opts = BitmapFactory.Options().apply { inSampleSize = 2 }
+                            BitmapFactory.decodeFile(file.absolutePath, opts)
+                        } catch (_: Exception) {
                             null
                         }
                     }
-                    if (bitmap != null) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .pointerInput(Unit) {
-                                    detectTransformGestures { _, pan, zoom, _ ->
-                                        scale = (scale * zoom).coerceIn(1f, 5f)
-                                        if (scale > 1f) {
-                                            offsetX += pan.x
-                                            offsetY += pan.y
-                                        } else {
-                                            offsetX = 0f
-                                            offsetY = 0f
-                                        }
+                }
+                if (bitmap != null) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .pointerInput(Unit) {
+                                detectTransformGestures { _, pan, zoom, _ ->
+                                    scale = (scale * zoom).coerceIn(1f, 5f)
+                                    if (scale > 1f) {
+                                        offsetX += pan.x
+                                        offsetY += pan.y
+                                    } else {
+                                        offsetX = 0f
+                                        offsetY = 0f
                                     }
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Image(
-                                bitmap = bitmap.asImageBitmap(),
-                                contentDescription = "İrsaliye Belgesi",
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .graphicsLayer(
-                                        scaleX = scale,
-                                        scaleY = scale,
-                                        translationX = offsetX,
-                                        translationY = offsetY
-                                    )
-                                    .clip(RoundedCornerShape(8.dp)),
-                                contentScale = ContentScale.Fit
-                            )
-                        }
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Image(
+                            bitmap = bitmap!!.asImageBitmap(),
+                            contentDescription = "İrsaliye Belgesi",
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .graphicsLayer(
+                                    scaleX = scale,
+                                    scaleY = scale,
+                                    translationX = offsetX,
+                                    translationY = offsetY
+                                )
+                                .clip(RoundedCornerShape(8.dp)),
+                            contentScale = ContentScale.Fit
+                        )
                     }
                 }
 
@@ -698,36 +739,42 @@ fun TakipScreen(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(top = 28.dp, end = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (scale > 1f) {
+                        IconButton(
+                            onClick = {
+                                scale = 1f
+                                offsetX = 0f
+                                offsetY = 0f
+                            },
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = Color.Black.copy(alpha = 0.6f),
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Default.Refresh, contentDescription = "Sıfırla", tint = Color.White, modifier = Modifier.size(20.dp))
+                                }
+                            }
+                        }
+                    }
+
+                    IconButton(
+                        onClick = { previewImagePath = null },
+                        modifier = Modifier.size(48.dp)
+                    ) {
                         Surface(
                             shape = CircleShape,
                             color = Color.Black.copy(alpha = 0.6f),
                             modifier = Modifier.size(40.dp)
                         ) {
-                            IconButton(
-                                onClick = {
-                                    scale = 1f
-                                    offsetX = 0f
-                                    offsetY = 0f
-                                }
-                            ) {
-                                Icon(Icons.Default.Refresh, contentDescription = "Sıfırla", tint = Color.White, modifier = Modifier.size(20.dp))
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Default.Close, contentDescription = "Kapat", tint = Color.White, modifier = Modifier.size(22.dp))
                             }
-                        }
-                    }
-
-                    Surface(
-                        shape = CircleShape,
-                        color = Color.Black.copy(alpha = 0.6f),
-                        modifier = Modifier.size(40.dp)
-                    ) {
-                        IconButton(
-                            onClick = { previewImagePath = null }
-                        ) {
-                            Icon(Icons.Default.Close, contentDescription = "Kapat", tint = Color.White, modifier = Modifier.size(22.dp))
                         }
                     }
                 }
@@ -736,9 +783,10 @@ fun TakipScreen(
     }
 
     if (sharePreviewRecords != null) {
+        val currentShareRecords = sharePreviewRecords!!
         IadeSharePreviewModal(
-            records = sharePreviewRecords!!,
-            stats = stats,
+            records = currentShareRecords,
+            stats = remember(currentShareRecords) { DepoIadeManager.calculateStats(currentShareRecords) },
             formattedTextMessage = sharePreviewTextMessage,
             onDismiss = {
                 sharePreviewRecords = null
@@ -748,7 +796,7 @@ fun TakipScreen(
     }
 
     if (showExportModal) {
-        val targetList = if (filteredRecords.isNotEmpty()) filteredRecords else records
+        val targetList = filteredRecords
         com.example.ui.components.ModuleExportDialog(
             title = "İadeleri Dışa Aktar",
             subtitle = "İade ve depo takip kayıtlarınızı cihazınıza aktarın veya paylaşın.",

@@ -1,9 +1,11 @@
 package com.example.ui.screens.takip
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -63,10 +65,14 @@ import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -103,6 +109,9 @@ import com.example.ui.theme.Slate700
 import com.example.ui.theme.Slate900
 import com.example.ui.theme.TurquoiseDark
 import com.example.ui.theme.TurquoisePrimary
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -148,6 +157,20 @@ fun AddEditTakipModal(
     var showDatePickerForHatirlatma by remember { mutableStateOf(false) }
     var showRedNedeniDropdown by remember { mutableStateOf(false) }
 
+    val coroutineScope = rememberCoroutineScope()
+    val originalGorselPath = remember(existingRecord) { existingRecord?.irsaliyeGorselPath }
+    val tempPickedImagePaths = remember(existingRecord) { mutableStateListOf<String>() }
+    var didSave by remember(existingRecord) { mutableStateOf(false) }
+
+    DisposableEffect(existingRecord) {
+        onDispose {
+            if (!didSave) {
+                tempPickedImagePaths.forEach { DepoIadeManager.deleteImageFile(it) }
+                tempPickedImagePaths.clear()
+            }
+        }
+    }
+
     // Düzenleme modunda mevcut kaydı güvenli şekilde state'e aktar
     LaunchedEffect(existingRecord) {
         if (existingRecord != null) {
@@ -169,7 +192,7 @@ fun AddEditTakipModal(
             gorselPath = existingRecord.irsaliyeGorselPath
             showManualNameInput = true
 
-            val found = availableProducts.firstOrNull { prod ->
+            val found = availableProducts.filter { !it.isDeleted }.firstOrNull { prod ->
                 (!existingRecord.urunKodu.isNullOrBlank() && prod.urunKodu.equals(existingRecord.urunKodu, ignoreCase = true)) ||
                 (!existingRecord.urunKodu.isNullOrBlank() && prod.barkod == existingRecord.urunKodu) ||
                 prod.urunAdi.equals(existingRecord.urunAdi, ignoreCase = true)
@@ -192,7 +215,7 @@ fun AddEditTakipModal(
             return
         }
 
-        val found = availableProducts.firstOrNull { prod ->
+        val found = availableProducts.filter { !it.isDeleted }.firstOrNull { prod ->
             (prod.urunKodu.isNotBlank() && prod.urunKodu.equals(trimmed, ignoreCase = true)) ||
             prod.barkod == trimmed ||
             (trimmed.length >= 4 && prod.barkod.endsWith(trimmed)) ||
@@ -215,15 +238,22 @@ fun AddEditTakipModal(
         }
     }
 
-    // Görsel Seçici Launcher
+    // Sıfır izinli Photo Picker (PickVisualMedia)
     val photoPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
+        contract = ActivityResultContracts.PickVisualMedia()
     ) { uri: Uri? ->
         if (uri != null) {
-            val savedPath = DepoIadeManager.saveImageToInternalStorage(context, uri)
-            if (savedPath != null) {
-                gorselPath = savedPath
-                Toast.makeText(context, "İrsaliye görseli eklendi.", Toast.LENGTH_SHORT).show()
+            coroutineScope.launch {
+                val savedPath = withContext(Dispatchers.IO) {
+                    DepoIadeManager.saveImageToInternalStorage(context, uri)
+                }
+                if (savedPath != null) {
+                    tempPickedImagePaths.add(savedPath)
+                    gorselPath = savedPath
+                    Toast.makeText(context, "İrsaliye görseli eklendi.", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(context, "Görsel kaydedilemedi.", Toast.LENGTH_SHORT).show()
+                }
             }
         }
     }
@@ -259,8 +289,16 @@ fun AddEditTakipModal(
                 hatirlatmaTarihiMillis = if (hatirlatmaTarihi.isNotBlank()) DepoIadeManager.parseDateToMillis(hatirlatmaTarihi) else null,
                 olusturmaTarihiMillis = existingRecord?.olusturmaTarihiMillis ?: System.currentTimeMillis(),
                 guncellemeTarihiMillis = System.currentTimeMillis(),
-                approvedAt = if (durum == IadeDurumu.ONAYLANDI) (existingRecord?.approvedAt ?: System.currentTimeMillis()) else null
+                approvedAt = if (durum == IadeDurumu.ONAYLANDI) (existingRecord?.approvedAt ?: System.currentTimeMillis()) else null,
+                isArchived = existingRecord?.isArchived ?: false
             )
+            didSave = true
+            if (!originalGorselPath.isNullOrBlank() && originalGorselPath != gorselPath) {
+                DepoIadeManager.deleteImageFile(originalGorselPath)
+            }
+            tempPickedImagePaths.filter { it != gorselPath }.forEach { DepoIadeManager.deleteImageFile(it) }
+            tempPickedImagePaths.clear()
+
             if (record.hatirlatmaTarihiMillis != null) {
                 DepoIadeManager.scheduleNotification(context, record)
             }
@@ -322,7 +360,7 @@ fun AddEditTakipModal(
                 // SAĞ: Kapatma Butonu
                 IconButton(
                     onClick = { dismissSheet() },
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Icon(Icons.Default.Close, contentDescription = "Kapat", tint = Slate500, modifier = Modifier.size(20.dp))
                 }
@@ -478,7 +516,7 @@ fun AddEditTakipModal(
                                 if (urunAdi.isNotEmpty() && urunAdi.length >= 2 && matchedProduct == null) {
                                     val suggestions = remember(urunAdi, availableProducts) {
                                         availableProducts.filter {
-                                            it.urunAdi.contains(urunAdi, ignoreCase = true)
+                                            !it.isDeleted && it.urunAdi.contains(urunAdi, ignoreCase = true)
                                         }.take(4)
                                     }
                                     if (suggestions.isNotEmpty()) {
@@ -744,12 +782,15 @@ fun AddEditTakipModal(
                             )
 
                             if (gorselPath != null && File(gorselPath!!).exists()) {
-                                val bitmap = remember(gorselPath) {
-                                    try {
-                                        val options = BitmapFactory.Options().apply { inSampleSize = 4 }
-                                        BitmapFactory.decodeFile(gorselPath!!, options)
-                                    } catch (e: Exception) {
-                                        null
+                                val bitmap by produceState<Bitmap?>(initialValue = null, gorselPath) {
+                                    value = withContext(Dispatchers.IO) {
+                                        val path = gorselPath ?: return@withContext null
+                                        try {
+                                            val options = BitmapFactory.Options().apply { inSampleSize = 4 }
+                                            BitmapFactory.decodeFile(path, options)
+                                        } catch (_: Exception) {
+                                            null
+                                        }
                                     }
                                 }
                                 Row(
@@ -761,7 +802,7 @@ fun AddEditTakipModal(
                                 ) {
                                     if (bitmap != null) {
                                         Image(
-                                            bitmap = bitmap.asImageBitmap(),
+                                            bitmap = bitmap!!.asImageBitmap(),
                                             contentDescription = "Görsel",
                                             modifier = Modifier
                                                 .size(60.dp)
@@ -774,17 +815,33 @@ fun AddEditTakipModal(
                                         Text("İrsaliye Belgesi Yüklendi", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                                         Text("Değiştirmek veya kaldırmak için butonları kullanın.", fontSize = 11.sp, color = Slate500)
                                     }
-                                    IconButton(onClick = { gorselPath = null }) {
+                                    IconButton(
+                                        onClick = {
+                                            val removedPath = gorselPath
+                                            if (removedPath != null && tempPickedImagePaths.contains(removedPath)) {
+                                                DepoIadeManager.deleteImageFile(removedPath)
+                                                tempPickedImagePaths.remove(removedPath)
+                                            }
+                                            gorselPath = null
+                                        },
+                                        modifier = Modifier.size(48.dp)
+                                    ) {
                                         Icon(Icons.Default.DeleteOutline, contentDescription = "Kaldır", tint = ExpiredRed)
                                     }
                                 }
                             } else {
                                 OutlinedButton(
-                                    onClick = { photoPickerLauncher.launch("image/*") },
+                                    onClick = {
+                                        photoPickerLauncher.launch(
+                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                        )
+                                    },
                                     shape = RoundedCornerShape(12.dp),
                                     border = BorderStroke(1.dp, TurquoisePrimary),
                                     colors = ButtonDefaults.outlinedButtonColors(contentColor = TurquoiseDark),
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
                                 ) {
                                     Icon(Icons.Default.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(8.dp))
@@ -843,6 +900,7 @@ fun AddEditTakipModal(
     if (showDatePickerForIade) {
         CustomBoxedCalendarDialog(
             initialDateMillis = DepoIadeManager.parseDateToMillis(iadeTarihi),
+            title = "İADE TARİHİ",
             onDismissRequest = { showDatePickerForIade = false },
             onDateSelected = { selectedMillis ->
                 iadeTarihi = DepoIadeManager.formatMillisToDate(selectedMillis)
@@ -854,6 +912,7 @@ fun AddEditTakipModal(
     if (showDatePickerForHatirlatma) {
         CustomBoxedCalendarDialog(
             initialDateMillis = if (hatirlatmaTarihi.isNotBlank()) DepoIadeManager.parseDateToMillis(hatirlatmaTarihi) else System.currentTimeMillis(),
+            title = "HATIRLATMA TARİHİ",
             onDismissRequest = { showDatePickerForHatirlatma = false },
             onDateSelected = { selectedMillis ->
                 hatirlatmaTarihi = DepoIadeManager.formatMillisToDate(selectedMillis)

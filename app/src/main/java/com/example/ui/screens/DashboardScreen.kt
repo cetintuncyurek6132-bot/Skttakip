@@ -1,7 +1,9 @@
 package com.example.ui.screens
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -29,8 +31,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -46,6 +51,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.auth.UserManager
 import com.example.data.DepoIadeManager
 import com.example.data.IadeDurumu
@@ -79,11 +87,24 @@ fun DashboardScreen(
     val currentUser by UserManager.currentUser.collectAsState()
 
     val todayMidnight by com.example.util.rememberTodayMidnight()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val depoRecordsVersion by DepoIadeManager.recordsVersion.collectAsState()
+    var resumeRefreshTick by remember { mutableLongStateOf(0L) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                resumeRefreshTick++
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     // 1. Acil Ürünler (daysLeft in 0..7) - En acilden (küçük daysLeft) en uzağa sıralı
     val urgentProducts = remember(products, todayMidnight) {
         products
-            .filter { it.sktTarihi > 0L && it.stokAdedi > 0 && it.getRemainingDays(todayMidnight) in 0..7 }
+            .filter { !it.isDeleted && it.sktTarihi > 0L && it.stokAdedi > 0 && it.getRemainingDays(todayMidnight) in 0..7 }
             .sortedWith(
                 compareBy<Product> { it.getRemainingDays(todayMidnight) }
                     .thenBy { it.sktTarihi }
@@ -91,32 +112,34 @@ fun DashboardScreen(
             )
     }
 
-    // 2. Sabah Operasyon Ürün Gruplamaları
-    // 🔴 Kart 1: Raftan Çekilecekler (Tarihi Geçenler: daysLeft < 0)
+    // 2. Sabah Operasyon Ürün Gruplamaları (ExpiryStatus & ProductFilter ile birebir uyumlu)
+    // 🔴 Kart 1: Raftan Çekilecekler (Tarihi Geçenler & Bugün: daysLeft <= 0)
     val expiredProducts = remember(products, todayMidnight) {
-        products.filter { it.sktTarihi > 0L && it.stokAdedi > 0 && it.getRemainingDays(todayMidnight) < 0 }
+        products.filter { !it.isDeleted && it.sktTarihi > 0L && it.stokAdedi > 0 && it.getRemainingDays(todayMidnight) <= 0 }
     }
     val expiredVariety = expiredProducts.size
     val expiredTotalStock = expiredProducts.sumOf { it.stokAdedi }
 
-    // 🟠 Kart 2: Sıcak Satışa Al (Sarı Etiket / Son 1-2 Gün: daysLeft in 0..2)
+    // 🟠 Kart 2: Sıcak Satışa Al (Kritik 1-7 Gün: daysLeft in 1..7)
     val criticalProducts = remember(products, todayMidnight) {
-        products.filter { it.sktTarihi > 0L && it.stokAdedi > 0 && it.getRemainingDays(todayMidnight) in 0..2 }
+        products.filter { !it.isDeleted && it.sktTarihi > 0L && it.stokAdedi > 0 && it.getRemainingDays(todayMidnight) in 1..7 }
     }
     val criticalVariety = criticalProducts.size
     val criticalTotalStock = criticalProducts.sumOf { it.stokAdedi }
 
-    // 🟡 Kart 3: Yakın Takip (3 - 7 Gün Kalanlar: daysLeft in 3..7)
+    // 🟡 Kart 3: Yakın Takip (8 - 15 Gün Kalanlar: daysLeft in 8..15)
     val soonProducts = remember(products, todayMidnight) {
-        products.filter { it.sktTarihi > 0L && it.stokAdedi > 0 && it.getRemainingDays(todayMidnight) in 3..7 }
+        products.filter { !it.isDeleted && it.sktTarihi > 0L && it.stokAdedi > 0 && it.getRemainingDays(todayMidnight) in 8..15 }
     }
     val soonVariety = soonProducts.size
     val soonTotalStock = soonProducts.sumOf { it.stokAdedi }
 
     val hasExpired = expiredVariety > 0
 
-    // 4. Depo İade & Eksik İrsaliye Durumu
-    val depoRecords = remember(context) { DepoIadeManager.loadRecords(context) }
+    // 4. Depo İade & Eksik İrsaliye Durumu (canlı yenilenir, arşivli kayıtlar hariç)
+    val depoRecords = remember(context, depoRecordsVersion, resumeRefreshTick) {
+        DepoIadeManager.loadRecords(context).filter { !it.isArchived }
+    }
     val rejectedDepoRecords = remember(depoRecords) {
         depoRecords.filter { it.durum == IadeDurumu.REDDEDILDI }
     }
@@ -147,11 +170,11 @@ fun DashboardScreen(
         context.getSharedPreferences("morning_routine_prefs", Context.MODE_PRIVATE)
     }
 
-    val todayKey = remember {
+    val todayKey = remember(todayMidnight, resumeRefreshTick) {
         SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
     }
 
-    var checkedStates by remember {
+    var checkedStates by remember(todayKey) {
         val savedDate = routinePrefs.getString("last_routine_date", null)
         if (savedDate != todayKey) {
             routinePrefs.edit()
@@ -170,6 +193,27 @@ fun DashboardScreen(
                     routinePrefs.getBoolean("item_2", false),
                     routinePrefs.getBoolean("item_3", false)
                 )
+            )
+        }
+    }
+
+    LaunchedEffect(resumeRefreshTick, todayKey) {
+        val savedDate = routinePrefs.getString("last_routine_date", null)
+        if (savedDate != todayKey) {
+            routinePrefs.edit()
+                .putString("last_routine_date", todayKey)
+                .putBoolean("item_0", false)
+                .putBoolean("item_1", false)
+                .putBoolean("item_2", false)
+                .putBoolean("item_3", false)
+                .apply()
+            checkedStates = listOf(false, false, false, false)
+        } else {
+            checkedStates = listOf(
+                routinePrefs.getBoolean("item_0", false),
+                routinePrefs.getBoolean("item_1", false),
+                routinePrefs.getBoolean("item_2", false),
+                routinePrefs.getBoolean("item_3", false)
             )
         }
     }
@@ -194,16 +238,16 @@ fun DashboardScreen(
 
         sb.append("🚨 *OPERASYONEL DURUM:*\n")
         if (hasExpired) {
-            sb.append("🔴 *Raftan Çekilecekler (Tarihi Geçen):* $expiredVariety Çeşit • $expiredTotalStock Adet (Acil Müdahale!)\n")
+            sb.append("🔴 *Raftan Çekilecekler (Tarihi Geçen / Bugün):* $expiredVariety Çeşit • $expiredTotalStock Adet (Acil Müdahale!)\n")
         } else {
             sb.append("✅ *Raftan Çekilecek Ürün Yok* (Tarihi geçen ürün bulunmuyor)\n")
         }
-        sb.append("🟠 *Sıcak Satış (Sarı Etiket / Son 1-2 Gün):* $criticalVariety Çeşit • $criticalTotalStock Adet\n")
-        sb.append("🟡 *Yakın Takip (3-7 Gün Kalanlar):* $soonVariety Çeşit • $soonTotalStock Adet\n\n")
+        sb.append("🟠 *Sıcak Satış (Kritik 1-7 Gün):* $criticalVariety Çeşit • $criticalTotalStock Adet\n")
+        sb.append("🟡 *Yakın Takip (8-15 Gün Kalanlar):* $soonVariety Çeşit • $soonTotalStock Adet\n\n")
 
         sb.append("📦 *DEVREDEN & BEKLEYEN İŞLER:*\n")
         if (pendingAdetselCount > 0) {
-            sb.append("⚠️ *Adetsel Sayım:* Dünden kalan $pendingAdetselCount kalem sayım tamamlanmayı bekliyor.\n")
+            sb.append("⚠️ *Adetsel Sayım:* $pendingAdetselCount kalem sayım tamamlanmayı bekliyor.\n")
         } else {
             sb.append("✅ *Adetsel Sayım:* Bekleyen sayım görevi yok, liste güncel.\n")
         }
@@ -238,11 +282,17 @@ fun DashboardScreen(
             }
             context.startActivity(intent)
         } catch (_: Exception) {
-            val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                type = "text/plain"
-                putExtra(Intent.EXTRA_TEXT, sb.toString())
+            try {
+                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, sb.toString())
+                }
+                context.startActivity(Intent.createChooser(shareIntent, "Sabah Raporunu Paylaş"))
+            } catch (_: ActivityNotFoundException) {
+                Toast.makeText(context, "Paylaşım için uygun uygulama bulunamadı.", Toast.LENGTH_SHORT).show()
+            } catch (_: Exception) {
+                Toast.makeText(context, "Rapor paylaşılamadı.", Toast.LENGTH_SHORT).show()
             }
-            context.startActivity(Intent.createChooser(shareIntent, "Sabah Raporunu Paylaş"))
         }
     }
 

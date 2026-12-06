@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -60,6 +61,7 @@ fun PriceQrScannerDialog(
 ) {
     val context = LocalContext.current
     var isFlashOn by remember { mutableStateOf(false) }
+    var lastErrorToastTime by remember { mutableLongStateOf(0L) }
     val hasHandledScan = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
 
     DisposableEffect(Unit) {
@@ -122,7 +124,7 @@ fun PriceQrScannerDialog(
                     }
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { isFlashOn = !isFlashOn }, modifier = Modifier.size(32.dp)) {
+                        IconButton(onClick = { isFlashOn = !isFlashOn }, modifier = Modifier.size(48.dp)) {
                             Icon(
                                 imageVector = if (isFlashOn) Icons.Default.FlashOn else Icons.Default.FlashOff,
                                 contentDescription = "Flaş",
@@ -130,7 +132,7 @@ fun PriceQrScannerDialog(
                                 modifier = Modifier.size(20.dp)
                             )
                         }
-                        IconButton(onClick = safeDismiss, modifier = Modifier.size(32.dp)) {
+                        IconButton(onClick = safeDismiss, modifier = Modifier.size(48.dp)) {
                             Icon(
                                 imageVector = Icons.Default.Close,
                                 contentDescription = "Kapat",
@@ -230,11 +232,15 @@ fun PriceQrScannerDialog(
 
                                     // If QR has identifying barcode/productCode and it DOES NOT match the expected product
                                     if (!isMatched && (scBarcode.isNotBlank() || scProductCode.isNotBlank())) {
-                                        Toast.makeText(
-                                            context,
-                                            "Okutulan raf etiketi seçilen ürünle eşleşmediği için fiyat güncellenmedi.",
-                                            Toast.LENGTH_LONG
-                                        ).show()
+                                        val now = System.currentTimeMillis()
+                                        if (now - lastErrorToastTime >= 2500L) {
+                                            lastErrorToastTime = now
+                                            Toast.makeText(
+                                                context,
+                                                "Okutulan raf etiketi seçilen ürünle eşleşmediği için fiyat güncellenmedi.",
+                                                Toast.LENGTH_LONG
+                                            ).show()
+                                        }
                                         return@CameraXBarcodeView
                                     }
                                 }
@@ -247,7 +253,11 @@ fun PriceQrScannerDialog(
                                 onPriceScanned(parsedPrice, raw)
                                 onDismiss()
                             } else {
-                                Toast.makeText(context, "Geçerli bir raf etiketi veya fiyat QR kodu tespit edilemedi.", Toast.LENGTH_SHORT).show()
+                                val now = System.currentTimeMillis()
+                                if (now - lastErrorToastTime >= 2500L) {
+                                    lastErrorToastTime = now
+                                    Toast.makeText(context, "Geçerli bir raf etiketi veya fiyat QR kodu tespit edilemedi.", Toast.LENGTH_SHORT).show()
+                                }
                             }
                         }
                     )

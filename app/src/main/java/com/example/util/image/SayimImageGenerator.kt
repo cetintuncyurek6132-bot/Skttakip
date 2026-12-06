@@ -19,15 +19,20 @@ object SayimImageGenerator {
         records: List<AdetselKayit>
     ): Bitmap? {
         if (records.isEmpty()) return null
+        val renderRecords = records.take(120)
 
         val width = 1080
         val headerHeight = 220
         val summaryBarHeight = 110
         val itemHeight = 175
         val footerHeight = 90
-        val totalHeight = headerHeight + summaryBarHeight + (records.size * itemHeight) + footerHeight
+        val totalHeight = headerHeight + summaryBarHeight + (renderRecords.size * itemHeight) + footerHeight
 
-        val bitmap = Bitmap.createBitmap(width, totalHeight, Bitmap.Config.ARGB_8888)
+        val bitmap = try {
+            Bitmap.createBitmap(width, totalHeight, Bitmap.Config.ARGB_8888)
+        } catch (_: OutOfMemoryError) {
+            return null
+        }
         val canvas = Canvas(bitmap)
         canvas.drawColor(Color.parseColor("#F8FAFC"))
 
@@ -125,7 +130,7 @@ object SayimImageGenerator {
         // 3. KAYIT LİSTESİ KARTLARI
         var currentY = headerHeight.toFloat() + summaryBarHeight.toFloat() + 10f
 
-        records.forEachIndexed { index, record ->
+        renderRecords.forEachIndexed { index, record ->
             val cardTop = currentY
             val cardBottom = currentY + itemHeight - 16f
             val cardLeft = 36f

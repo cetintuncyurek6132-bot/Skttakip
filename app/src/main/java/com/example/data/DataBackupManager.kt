@@ -124,6 +124,7 @@ object DataBackupManager {
             val dObj = JSONObject()
             dObj.put("id", d.id)
             dObj.put("urunAdi", d.urunAdi)
+            if (!d.urunKodu.isNullOrBlank()) dObj.put("urunKodu", d.urunKodu)
             if (d.irsaliyeGorselPath != null) dObj.put("irsaliyeGorselPath", d.irsaliyeGorselPath)
             dObj.put("iadeTarihi", d.iadeTarihi)
             dObj.put("iadeTarihiMillis", d.iadeTarihiMillis)
@@ -262,8 +263,12 @@ object DataBackupManager {
                 val json = JSONObject(content)
                 val timestamp = json.optLong("exportTimestamp", file.lastModified())
                 val productsArr = json.optJSONArray("products") ?: json.optJSONArray("urunler")
-                val depoArr = json.optJSONArray("depoIadeKayitlari") ?: json.optJSONArray("depoKayitlari")
-                val adetselArr = json.optJSONArray("adetselKayitlar") ?: json.optJSONArray("adetsel")
+                val depoArr = json.optJSONArray("depoIadeKayitlari")
+                    ?: json.optJSONArray("iadeTakipList")
+                    ?: json.optJSONArray("depoKayitlari")
+                val adetselArr = json.optJSONArray("adetselKayitlar")
+                    ?: json.optJSONArray("sayimList")
+                    ?: json.optJSONArray("adetsel")
                 val auditArr = json.optJSONArray("inventoryAudits") ?: json.optJSONArray("envanterKayitlari")
 
                 var sktCount = 0
@@ -718,6 +723,7 @@ object DataBackupManager {
         val urunAdi = obj.optString("urunAdi", "").ifBlank { obj.optString("name", "") }.trim()
         if (urunAdi.isBlank()) return null
 
+        val urunKodu = obj.optString("urunKodu", "").trim().takeIf { it.isNotBlank() }
         val id = obj.optString("id", "").ifBlank { java.util.UUID.randomUUID().toString() }
         val irsaliyeGorselPath = obj.optString("irsaliyeGorselPath", "").takeIf { it.isNotBlank() }
         val iadeTarihi = obj.optString("iadeTarihi", DepoIadeManager.getTodayDateString())
@@ -753,6 +759,7 @@ object DataBackupManager {
         return DepoIadeKaydi(
             id = id,
             urunAdi = urunAdi,
+            urunKodu = urunKodu,
             irsaliyeGorselPath = irsaliyeGorselPath,
             iadeTarihi = iadeTarihi,
             iadeTarihiMillis = iadeTarihiMillis,

@@ -18,6 +18,7 @@ import androidx.work.WorkerParameters
 import com.example.MainActivity
 import com.example.R
 import com.example.data.AppDatabase
+import com.example.data.DepoIadeManager
 import com.example.data.ExpiryStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -45,12 +46,30 @@ class MorningCheckWorker(
         const val CHANNEL_ID = "skt_alerts_channel"
         const val WORK_NAME = "skt_morning_periodic_check"
         private const val NOTIFICATION_ID = 1001
+        private const val TAKIP_NOTIFICATION_ID = 1002
         private const val ALARM_REQUEST_CODE = 2001
 
         /**
          * Checks products from database and triggers a rich notification.
          */
         suspend fun performDirectCheckAndNotify(context: Context) {
+            val prefs = context.getSharedPreferences("app_settings_prefs", Context.MODE_PRIVATE)
+            val morningReminderEnabled = prefs.getBoolean("morning_reminder", true)
+            val criticalAlertEnabled = prefs.getBoolean("critical_alert", true)
+            if (!morningReminderEnabled && !criticalAlertEnabled) {
+                return
+            }
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val hasPermission = androidx.core.content.ContextCompat.checkSelfPermission(
+                    context,
+                    android.Manifest.permission.POST_NOTIFICATIONS
+                ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                if (!hasPermission) {
+                    return
+                }
+            }
+
             val db = AppDatabase.getDatabase(context)
             val products = try {
                 db.productDao().getAllProductsList()
@@ -58,20 +77,57 @@ class MorningCheckWorker(
                 emptyList()
             }
 
-            val validProducts = products.filter { it.sktTarihi > 0L && it.stokAdedi > 0 }
+            val validProducts = products.filter { !it.isDeleted && it.sktTarihi > 0L && it.stokAdedi > 0 }
             val overdue2DaysUnremoved = validProducts.filter { it.getRemainingDays() <= -2 }
             val expired = validProducts.filter { it.getExpiryStatus() == ExpiryStatus.EXPIRED }
             val critical = validProducts.filter { it.getExpiryStatus() == ExpiryStatus.CRITICAL }
             val totalRiskCount = expired.size + critical.size
+            val dueTakipRecords = DepoIadeManager.getDueReminderRecords(context)
 
             val notificationManager =
                 context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
             createNotificationChannel(notificationManager)
 
+            if (dueTakipRecords.isNotEmpty()) {
+                val takipIntent = Intent(context, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    putExtra("navigate_to", "takip")
+                }
+                val takipPendingIntent = PendingIntent.getActivity(
+                    context,
+                    TAKIP_NOTIFICATION_ID,
+                    takipIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                val takipSummary = dueTakipRecords.take(3).joinToString("\n") {
+                    "• ${it.urunAdi} (${it.redNedeni})"
+                }
+                val takipBuilder = NotificationCompat.Builder(context, CHANNEL_ID)
+                    .setSmallIcon(R.drawable.ic_notification_skt)
+                    .setContentTitle("📦 ${dueTakipRecords.size} İade / Depo Takip Hatırlatması")
+                    .setContentText("Kontrol zamanı gelen iade takip kayıtlarınız var.")
+                    .setStyle(
+                        NotificationCompat.BigTextStyle()
+                            .bigText("Kontrol bekleyen iade/depo kayıtları:\n$takipSummary\n\nDetayları görmek için dokunun.")
+                    )
+                    .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                    .setCategory(NotificationCompat.CATEGORY_REMINDER)
+                    .setAutoCancel(true)
+                    .setContentIntent(takipPendingIntent)
+                notificationManager.notify(TAKIP_NOTIFICATION_ID, takipBuilder.build())
+            }
+
+            if (totalRiskCount > 0 && !criticalAlertEnabled && !morningReminderEnabled) {
+                return
+            }
+            if (totalRiskCount == 0 && !morningReminderEnabled) {
+                return
+            }
+
             val intent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                putExtra("navigate_to", "urunler")
+                putExtra("navigate_to", "products")
             }
 
             val pendingIntent = PendingIntent.getActivity(
@@ -83,8 +139,8 @@ class MorningCheckWorker(
 
             val (title, shortText, bigText) = when {
                 overdue2DaysUnremoved.isNotEmpty() -> {
-                    val overdueSummary = overdue2DaysUnremoved.take(4).joinToString("\n") { 
-                        "• ${it.urunAdi} (${it.getRemainingDays()} gün - ${it.stokAdedi} Adet Rafta!)" 
+                    val overdueSummary = overdue2DaysUnremoved.take(4).joinToString("\n") {
+                        "• ${it.urunAdi} (${it.getRemainingDays()} gün - ${it.stokAdedi} Adet Rafta!)"
                     }
                     val totalOverdueStock = overdue2DaysUnremoved.sumOf { it.stokAdedi }
                     Triple(
@@ -121,25 +177,30 @@ class MorningCheckWorker(
                 else -> {
                     Triple(
                         "✅ Günlük SKT Durumu Güncel",
-                        "Reyonlar güvende. Kritik süresi dolan ürün bulunmuyor.",
+                        "Reyonlar güvende. Kritik veya süresi dolan ürün bulunmuyor.",
                         "✅ Tüm Ürünler Güvende:\nKritik veya süresi geçen ürün bulunmuyor. Ürün listesini incelemek için dokunun."
                     )
                 }
             }
 
-            val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-                .setSmallIcon(R.mipmap.ic_launcher)
+            val isUrgentRisk = totalRiskCount > 0 && criticalAlertEnabled
+            val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_notification_skt)
                 .setContentTitle(title)
                 .setContentText(shortText)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(bigText))
-                .setPriority(NotificationCompat.PRIORITY_MAX)
-                .setCategory(NotificationCompat.CATEGORY_ALARM)
-                .setDefaults(NotificationCompat.DEFAULT_ALL)
+                .setPriority(if (isUrgentRisk) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_LOW)
+                .setCategory(if (isUrgentRisk) NotificationCompat.CATEGORY_REMINDER else NotificationCompat.CATEGORY_STATUS)
                 .setAutoCancel(true)
                 .setContentIntent(pendingIntent)
-                .build()
 
-            notificationManager.notify(NOTIFICATION_ID, notification)
+            if (isUrgentRisk) {
+                builder.setDefaults(NotificationCompat.DEFAULT_ALL)
+            } else {
+                builder.setSilent(true)
+            }
+
+            notificationManager.notify(NOTIFICATION_ID, builder.build())
         }
 
         private fun createNotificationChannel(notificationManager: NotificationManager) {

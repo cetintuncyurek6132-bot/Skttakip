@@ -24,7 +24,8 @@ enum class ProductFilter(val label: String) {
     URGENT_0_TO_7("Acil (Son 7 Gün)"),
     EXPIRED("SÜRESİ GEÇEN"),
     CRITICAL("KRİTİK"),
-    SOON("YAKIN")
+    SOON("YAKIN"),
+    HIGH_STOCK("YÜKSEK STOK")
 }
 
 enum class ProductGroupFilter(val label: String) {

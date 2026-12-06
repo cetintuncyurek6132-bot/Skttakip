@@ -50,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -87,11 +88,12 @@ fun AppUpdateDialog(
     downloadProgress: Int,
     downloadedBytes: Long = 0L,
     totalBytes: Long = 0L,
+    isDownloadCompleted: Boolean = false,
     onConfirmUpdate: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val cleanVer = remember(updateInfo.latestVersionName) {
-        updateInfo.latestVersionName.replace(Regex("(?i)beta|v|sürüm|\\:"), "").trim()
+        AppUpdateChecker.sanitizeVersionName(updateInfo.latestVersionName)
     }
 
     // Gemini API çağrısı bir suspend işlem olduğu için state ile yönetilmeli
@@ -306,7 +308,7 @@ fun AppUpdateDialog(
                 }
 
                 // 3. İndirme Durumu (Animasyonlu İkon + Shimmer Progress Bar & Canlı MB Takibi)
-                val showDownloadSection = isDownloading || downloadProgress >= 100
+                val showDownloadSection = isDownloading || (isDownloadCompleted && downloadProgress >= 100)
                 if (showDownloadSection) {
                     Spacer(modifier = Modifier.height(16.dp))
                     UpdateDownloadProgressSection(
@@ -332,7 +334,7 @@ fun AppUpdateDialog(
                         enabled = !isDownloading,
                         modifier = Modifier
                             .weight(0.95f)
-                            .height(44.dp)
+                            .height(48.dp)
                             .testTag("app_update_dismiss_button"),
                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
                         shape = RoundedCornerShape(12.dp),
@@ -355,7 +357,7 @@ fun AppUpdateDialog(
                         enabled = !isDownloading,
                         modifier = Modifier
                             .weight(1.4f)
-                            .height(44.dp)
+                            .height(48.dp)
                             .testTag("app_update_confirm_button"),
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(
@@ -541,9 +543,7 @@ private fun UpdateDownloadProgressSection(
                                 tint = badgeTint,
                                 modifier = Modifier
                                     .size(22.dp)
-                                    .graphicsLayer {
-                                        rotationZ = iconRotation
-                                    }
+                                    .rotate(iconRotation)
                                     .graphicsLayer {
                                         scaleX = -1f
                                     }

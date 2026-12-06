@@ -58,6 +58,7 @@ fun CameraXBarcodeView(
     isPaused: Boolean = false,
     requireCloseDistance: Boolean = true,
     onDistanceStateChanged: ((isTooFar: Boolean) -> Unit)? = null,
+    onZoomChange: ((Float) -> Unit)? = null,
     onBarcodeScanned: (String) -> Unit,
     onBarcodesScanned: ((List<String>) -> Unit)? = null,
     onBarcodeTypeDetected: ((String) -> Unit)? = null
@@ -73,9 +74,12 @@ fun CameraXBarcodeView(
     val currentOnBarcodesScanned by rememberUpdatedState(onBarcodesScanned)
     val currentOnBarcodeTypeDetected by rememberUpdatedState(onBarcodeTypeDetected)
     val currentOnDistanceStateChanged by rememberUpdatedState(onDistanceStateChanged)
+    val currentOnZoomChange by rememberUpdatedState(onZoomChange)
     val currentFilterMode by rememberUpdatedState(filterMode)
     val currentRequireCloseDistance by rememberUpdatedState(requireCloseDistance)
     val currentIsBatterySaverMode by rememberUpdatedState(isBatterySaverMode)
+    val currentIsFlashOn by rememberUpdatedState(isFlashOn)
+    val currentZoomRatio by rememberUpdatedState(zoomRatio)
     val isPausedAtomic = remember { AtomicBoolean(isPaused) }
     isPausedAtomic.set(isPaused)
 
@@ -136,8 +140,8 @@ fun CameraXBarcodeView(
                 analysis
             )
             cameraRef.value = camera
-            camera.cameraControl.enableTorch(isFlashOn)
-            camera.cameraControl.setZoomRatio(zoomRatio)
+            camera.cameraControl.enableTorch(currentIsFlashOn)
+            camera.cameraControl.setZoomRatio(currentZoomRatio)
             previewViewRef.value?.post {
                 triggerAutoFocus()
             }
@@ -261,9 +265,13 @@ fun CameraXBarcodeView(
                 object : android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
                     override fun onScale(detector: android.view.ScaleGestureDetector): Boolean {
                         val camera = cameraRef.value ?: return false
-                        val currentZoom = camera.cameraInfo.zoomState.value?.zoomRatio ?: 1.0f
-                        val delta = detector.scaleFactor
-                        camera.cameraControl.setZoomRatio((currentZoom * delta).coerceIn(1.0f, 6.0f))
+                        val zoomState = camera.cameraInfo.zoomState.value
+                        val currentZoom = zoomState?.zoomRatio ?: currentZoomRatio
+                        val minZoom = zoomState?.minZoomRatio ?: 1.0f
+                        val maxZoom = (zoomState?.maxZoomRatio ?: 6.0f).coerceAtMost(6.0f)
+                        val newZoom = (currentZoom * detector.scaleFactor).coerceIn(minZoom, maxZoom)
+                        camera.cameraControl.setZoomRatio(newZoom)
+                        currentOnZoomChange?.invoke(newZoom)
                         return true
                     }
                 }

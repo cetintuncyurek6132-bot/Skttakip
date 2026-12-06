@@ -772,3 +772,23 @@ fun formatAdetselTimestamp(kayit: AdetselKayit): String {
     }
     return if (ts > 0L) SafeDateFormatter.numericDateTime(ts) else "-"
 }
+
+fun deduplicateYapilacakRecords(records: List<AdetselKayit>): List<AdetselKayit> {
+    if (records.size <= 1) return records
+    return records.distinctBy { item ->
+        val cleanBar = normalizeBarcodeToken(item.barkod)
+        val cleanCode = normalizeBarcodeToken(item.urunKodu)
+        when {
+            cleanBar.isNotEmpty() && !cleanBar.startsWith("NO_BARCODE_") -> {
+                val noZero = extractDigitsFast(cleanBar).trimStart('0')
+                if (noZero.isNotEmpty()) "B:$noZero" else "B:${cleanBar.uppercase(TR_LOCALE)}"
+            }
+            cleanCode.isNotEmpty() -> {
+                val noZero = extractDigitsFast(cleanCode).trimStart('0')
+                if (noZero.isNotEmpty()) "K:$noZero" else "K:${cleanCode.uppercase(TR_LOCALE)}"
+            }
+            item.productId > 0 -> "P:${item.productId}"
+            else -> "N:${item.urunAdi.trim().lowercase(TR_LOCALE)}"
+        }
+    }
+}

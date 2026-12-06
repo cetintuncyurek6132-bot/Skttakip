@@ -336,10 +336,31 @@ class AnalyticsCalculationTest {
 
     @Test
     fun turkishDecimalInputParsing_handlesThousandsDotsAndCommas() {
-        assertEquals(3_320_895.0, com.example.ui.components.parseTurkishDecimalInput("3.320.895", true), 0.001)
-        assertEquals(3_320_895.5, com.example.ui.components.parseTurkishDecimalInput("3.320.895,50", true), 0.001)
-        assertEquals(500_000.0, com.example.ui.components.parseTurkishDecimalInput("500.000", true), 0.001)
-        assertEquals(1.5, com.example.ui.components.parseTurkishDecimalInput("1,5", false), 0.001)
-        assertEquals(1.25, com.example.ui.components.parseTurkishDecimalInput("1.25", false), 0.001)
+        assertEquals(3_320_895.0, com.example.ui.viewmodel.parseTurkishDecimalInput("3.320.895", true), 0.001)
+        assertEquals(3_320_895.5, com.example.ui.viewmodel.parseTurkishDecimalInput("3.320.895,50", true), 0.001)
+        assertEquals(500_000.0, com.example.ui.viewmodel.parseTurkishDecimalInput("500.000", true), 0.001)
+        assertEquals(1.5, com.example.ui.viewmodel.parseTurkishDecimalInput("1,5", false), 0.001)
+        assertEquals(1.25, com.example.ui.viewmodel.parseTurkishDecimalInput("1.25", false), 0.001)
+        assertEquals(0.0, com.example.ui.viewmodel.parseTurkishDecimalInput("invalid", true), 0.001)
+    }
+
+    @Test
+    fun trailingZeroRevenueFireOnlyRecord_doesNotZeroOutDailySales() {
+        val dec1 = millisFor(2026, 12, 1)
+        val dec5 = millisFor(2026, 12, 5)
+        val dec6 = millisFor(2026, 12, 6)
+
+        val audits = listOf(
+            InventoryAuditEntity(id = 1, category = "GIDA", auditDateMillis = dec1, revenue = 100_000.0, fireCost = 100.0, createdAt = dec1, updatedAt = dec1),
+            InventoryAuditEntity(id = 2, category = "GIDA", auditDateMillis = dec5, revenue = 140_000.0, fireCost = 150.0, createdAt = dec5, updatedAt = dec5),
+            InventoryAuditEntity(id = 3, category = "GIDA", auditDateMillis = dec6, revenue = 0.0, fireCost = 200.0, createdAt = dec6, updatedAt = dec6)
+        )
+
+        val dataset = buildRevenueChartDataset(audits, zoneId = testZone, locale = trLocale)
+
+        assertEquals(140_000.0, dataset.gidaKpi.latestRevenue, 0.01)
+        assertEquals(10_000.0, dataset.gidaKpi.dailyDiff ?: 0.0, 0.01)
+        assertEquals(1, dataset.dailySlots.size)
+        assertEquals(10_000.0, dataset.dailySlots.last().gidaRevenue ?: 0.0, 0.01)
     }
 }

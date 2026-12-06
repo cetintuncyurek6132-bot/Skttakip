@@ -120,15 +120,13 @@ fun ProductNotFoundPreviewCard(
                 }
                 IconButton(
                     onClick = onClearDetail,
-                    modifier = Modifier
-                        .size(32.dp)
-                        .padding(start = 4.dp)
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = "Temizle",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }

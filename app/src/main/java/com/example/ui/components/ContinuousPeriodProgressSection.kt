@@ -750,7 +750,8 @@ private fun ContinuousHistoryEntryRow(
     val diffFromPrev = if (prevRatio != null) itemRatio - prevRatio else null
     val entryDateLabel = dayMonthFormatter.format(Date(item.auditDateMillis))
 
-    val isItemOverTarget = item.targetRatio > 0.0 && itemRatio > item.targetRatio
+    val isZeroRevWithFire = item.revenue <= 0.0 && item.fireCost > 0.0
+    val isItemOverTarget = isZeroRevWithFire || (item.targetRatio > 0.0 && itemRatio > item.targetRatio)
     val pillBg = if (isItemOverTarget) ExpiredRedContainer else NormalGreenContainer
     val pillColor = if (isItemOverTarget) ExpiredRedDark else NormalGreenDark
 
@@ -837,7 +838,7 @@ private fun ContinuousHistoryEntryRow(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "%${ratioFormatter.format(itemRatio)}",
+                        text = if (isZeroRevWithFire) "Ciro Yok" else "%${ratioFormatter.format(itemRatio)}",
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = pillColor

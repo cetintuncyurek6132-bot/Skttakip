@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -23,24 +24,30 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AddShoppingCart
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.EventBusy
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,20 +67,27 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.data.ExpiryStatus
 import com.example.data.Product
+import com.example.data.getDisplayName
 import com.example.ui.DashboardState
 import com.example.ui.ProductFilter
+import com.example.ui.theme.CriticalOrange
+import com.example.ui.theme.CriticalOrangeContainer
+import com.example.ui.theme.ExpiredRed
 import com.example.ui.theme.ExpiredRedContainer
 import com.example.ui.theme.ExpiredRedDark
 import com.example.ui.theme.NormalGreen
 import com.example.ui.theme.NormalGreenContainer
+import com.example.ui.theme.Slate100
 import com.example.ui.theme.Slate200
 import com.example.ui.theme.Slate50
 import com.example.ui.theme.Slate500
+import com.example.ui.theme.Slate700
 import com.example.ui.theme.Slate800
 import com.example.ui.theme.Slate900
 import com.example.ui.theme.SoonYellowContainer
 import com.example.ui.theme.SoonYellowDark
 import com.example.ui.theme.TurquoiseDark
+import com.example.ui.theme.TurquoisePrimary
 
 private data class NotificationCenterItem(
     val title: String,
@@ -109,33 +123,47 @@ fun NotificationSheet(
 ) {
     val todayMidnight by com.example.util.rememberTodayMidnight()
     var isClearedLocally by remember { mutableStateOf(false) }
+    var showPreferences by remember { mutableStateOf(false) }
 
-    val expiredCount = remember(allProducts, dashboardState, todayMidnight) {
-        val countFromList = allProducts.count {
-            it.sktTarihi > 0L && it.stokAdedi > 0 && it.getExpiryStatus(todayMidnight) == ExpiryStatus.EXPIRED
-        }
-        if (countFromList > 0) countFromList else dashboardState.expiredCount
+    val activeProducts = remember(allProducts) {
+        allProducts.filter { !it.isDeleted && it.sktTarihi > 0L && it.stokAdedi > 0 }
     }
 
-    val criticalCount = remember(allProducts, dashboardState, todayMidnight) {
-        val countFromList = allProducts.count {
-            it.sktTarihi > 0L && it.stokAdedi > 0 && it.getExpiryStatus(todayMidnight) == ExpiryStatus.CRITICAL
-        }
-        if (countFromList > 0) countFromList else dashboardState.criticalCount
+    val expiredProducts = remember(activeProducts, todayMidnight) {
+        activeProducts.filter { it.getExpiryStatus(todayMidnight) == ExpiryStatus.EXPIRED }
+            .sortedBy { it.sktTarihi }
     }
 
-    val soonCount = remember(allProducts, todayMidnight) {
-        allProducts.count {
-            it.sktTarihi > 0L && it.stokAdedi > 0 && it.getExpiryStatus(todayMidnight) == ExpiryStatus.SOON
+    val criticalProducts = remember(activeProducts, todayMidnight) {
+        activeProducts.filter { it.getExpiryStatus(todayMidnight) == ExpiryStatus.CRITICAL }
+            .sortedBy { it.sktTarihi }
+    }
+
+    val expiredCount = expiredProducts.size
+    val criticalCount = if (criticalAlertEnabled) criticalProducts.size else 0
+
+    val soonCount = remember(activeProducts, todayMidnight) {
+        activeProducts.count { it.getExpiryStatus(todayMidnight) == ExpiryStatus.SOON }
+    }
+
+    val highStockCount = remember(activeProducts, todayMidnight, highStockAlertEnabled) {
+        if (!highStockAlertEnabled) {
+            0
+        } else {
+            activeProducts.filter {
+                it.stokAdedi >= 10 && it.getRemainingDays(todayMidnight) in 0..30
+            }.distinctBy {
+                it.barkod.ifBlank { it.urunKodu }.ifBlank { it.urunAdi }
+            }.size
         }
     }
 
-    val highStockCount = remember(allProducts, todayMidnight) {
-        allProducts.filter {
-            it.sktTarihi > 0L && it.stokAdedi >= 10 && it.getRemainingDays(todayMidnight) in 0..30
-        }.distinctBy {
-            it.barkod.ifBlank { it.urunKodu }.ifBlank { it.urunAdi }
-        }.size
+    val urgentQuickActionItems = remember(expiredProducts, criticalProducts, criticalAlertEnabled) {
+        if (criticalAlertEnabled) {
+            (expiredProducts + criticalProducts).take(4)
+        } else {
+            expiredProducts.take(4)
+        }
     }
 
     val items = remember(
@@ -153,7 +181,7 @@ fun NotificationSheet(
                     add(
                         NotificationCenterItem(
                             title = "Günü Geçenler",
-                            description = "Bugün $expiredCount adet ürünün süresi doldu.",
+                            description = "$expiredCount adet ürünün son kullanma tarihi doldu.",
                             badgeText = "$expiredCount Adet",
                             icon = Icons.Default.EventBusy,
                             iconBgColor = ExpiredRedContainer,
@@ -176,10 +204,10 @@ fun NotificationSheet(
                             description = "$criticalCount adet ürün için son 7 gün!",
                             badgeText = "$criticalCount Adet",
                             icon = Icons.Default.WarningAmber,
-                            iconBgColor = ExpiredRedContainer,
-                            iconTintColor = ExpiredRedDark,
-                            badgeBgColor = ExpiredRedContainer,
-                            badgeTextColor = ExpiredRedDark,
+                            iconBgColor = CriticalOrangeContainer,
+                            iconTintColor = CriticalOrange,
+                            badgeBgColor = CriticalOrangeContainer,
+                            badgeTextColor = CriticalOrange,
                             testTag = "notification_summary_critical",
                             onClick = {
                                 onNavigate("products")
@@ -193,7 +221,7 @@ fun NotificationSheet(
                     add(
                         NotificationCenterItem(
                             title = "Yaklaşanlar",
-                            description = "$soonCount adet ürünün SKT tarihi yaklaşıyor (8-30 gün).",
+                            description = "$soonCount adet ürünün SKT tarihi yaklaşıyor (8-15 gün).",
                             badgeText = "$soonCount Adet",
                             icon = Icons.Default.Schedule,
                             iconBgColor = SoonYellowContainer,
@@ -213,7 +241,7 @@ fun NotificationSheet(
                     add(
                         NotificationCenterItem(
                             title = "Yüksek Stok Riski",
-                            description = "$highStockCount kalem üründe yüksek stoklu parti bulunuyor.",
+                            description = "$highStockCount kalem üründe 0-30 gün içinde yüksek stoklu parti bulunuyor.",
                             badgeText = "$highStockCount Kalem",
                             icon = Icons.Default.Inventory2,
                             iconBgColor = Color(0xFFEFF6FF),
@@ -223,7 +251,7 @@ fun NotificationSheet(
                             testTag = "notification_summary_high_stock",
                             onClick = {
                                 onNavigate("products")
-                                onFilterSelected(ProductFilter.CRITICAL)
+                                onFilterSelected(ProductFilter.HIGH_STOCK)
                                 onDismiss()
                             }
                         )
@@ -239,10 +267,6 @@ fun NotificationSheet(
         expiredCount + criticalCount + soonCount + highStockCount
     }
 
-    LaunchedEffect(Unit) {
-        onMarkAllAsRead()
-    }
-
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -252,7 +276,7 @@ fun NotificationSheet(
                 .fillMaxWidth(0.92f)
                 .widthIn(max = 460.dp)
                 .wrapContentHeight()
-                .heightIn(max = 560.dp)
+                .heightIn(max = 620.dp)
                 .testTag("notification_center_dialog"),
             shape = RoundedCornerShape(24.dp),
             color = Color.White,
@@ -281,7 +305,11 @@ fun NotificationSheet(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "$activeStatusCount aktif durum",
+                            text = if (dashboardState.unreadNotificationCount == 0 && !isClearedLocally && activeStatusCount > 0) {
+                                "$activeStatusCount aktif durum (Okundu)"
+                            } else {
+                                "$activeStatusCount aktif durum"
+                            },
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
                             color = Slate500,
@@ -323,7 +351,7 @@ fun NotificationSheet(
                         IconButton(
                             onClick = onDismiss,
                             modifier = Modifier
-                                .size(40.dp)
+                                .size(48.dp)
                                 .testTag("notification_sheet_close_button")
                         ) {
                             Box(
@@ -350,46 +378,46 @@ fun NotificationSheet(
                 )
 
                 // 2. İÇERİK ALANI
-                if (items.isEmpty()) {
-                    // BOŞ DURUM TASARIMI
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 24.dp, vertical = 38.dp)
-                            .testTag("notification_center_empty_state"),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = NormalGreenContainer,
-                            modifier = Modifier.size(56.dp)
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(vertical = 4.dp)
+                ) {
+                    if (items.isEmpty()) {
+                        // BOŞ DURUM TASARIMI
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 24.dp, vertical = 28.dp)
+                                .testTag("notification_center_empty_state"),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Default.CheckCircle,
-                                    contentDescription = null,
-                                    tint = NormalGreen,
-                                    modifier = Modifier.size(30.dp)
-                                )
+                            Surface(
+                                shape = CircleShape,
+                                color = NormalGreenContainer,
+                                modifier = Modifier.size(56.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.CheckCircle,
+                                        contentDescription = null,
+                                        tint = NormalGreen,
+                                        modifier = Modifier.size(30.dp)
+                                    )
+                                }
                             }
+                            Text(
+                                text = "Her şey yolunda, aktif bildirim yok.",
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Slate800,
+                                textAlign = TextAlign.Center
+                            )
                         }
-                        Text(
-                            text = "Her şey yolunda, aktif bildirim yok.",
-                            fontSize = 14.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Slate800,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                } else {
-                    Column(
-                        modifier = Modifier
-                            .weight(1f, fill = false)
-                            .fillMaxWidth()
-                            .verticalScroll(rememberScrollState())
-                            .padding(vertical = 4.dp)
-                    ) {
+                    } else {
                         items.forEachIndexed { index, item ->
                             NotificationCenterRow(item = item)
                             if (index < items.lastIndex) {
@@ -400,9 +428,229 @@ fun NotificationSheet(
                                 )
                             }
                         }
+
+                        if (!isClearedLocally && urgentQuickActionItems.isNotEmpty()) {
+                            HorizontalDivider(
+                                thickness = 1.dp,
+                                color = Slate100,
+                                modifier = Modifier.padding(top = 4.dp)
+                            )
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "HIZLI MÜDAHALE",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = Slate500
+                                    )
+                                    if (expiredProducts.isNotEmpty()) {
+                                        Surface(
+                                            onClick = { onRemoveMultipleFromShelf(expiredProducts) },
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = ExpiredRedContainer,
+                                            modifier = Modifier.minimumInteractiveComponentSize()
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.DeleteSweep,
+                                                    contentDescription = "Günü Geçenleri Kaldır",
+                                                    tint = ExpiredRedDark,
+                                                    modifier = Modifier.size(14.dp)
+                                                )
+                                                Text(
+                                                    text = "Geçenleri Kaldır (${expiredProducts.size})",
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = ExpiredRedDark
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                urgentQuickActionItems.forEach { prod ->
+                                    val remDays = prod.getRemainingDays(todayMidnight)
+                                    val isExp = remDays <= 0L
+                                    Surface(
+                                        onClick = {
+                                            onDismiss()
+                                            onOpenProductDetail(prod)
+                                        },
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = Slate50,
+                                        border = BorderStroke(1.dp, Slate200),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = prod.getDisplayName(),
+                                                    fontSize = 12.5.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Slate900,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = if (isExp) "Süresi geçti • ${prod.stokAdedi} adet" else "$remDays gün kaldı • ${prod.stokAdedi} adet",
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = if (isExp) ExpiredRed else CriticalOrange
+                                                )
+                                            }
+                                            IconButton(
+                                                onClick = { onAddToAdetsel(prod) },
+                                                modifier = Modifier.size(40.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.AddShoppingCart,
+                                                    contentDescription = "Sayıma Ekle",
+                                                    tint = TurquoiseDark,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                            IconButton(
+                                                onClick = { onRemoveFromShelf(prod) },
+                                                modifier = Modifier.size(40.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.DeleteSweep,
+                                                    contentDescription = "Raftan Kaldır",
+                                                    tint = ExpiredRedDark,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(
+                        thickness = 1.dp,
+                        color = Slate100,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+
+                    // 3. BİLDİRİM TERCİHLERİ BÖLÜMÜ
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showPreferences = !showPreferences }
+                            .padding(horizontal = 20.dp, vertical = 12.dp)
+                            .testTag("notification_preferences_toggle"),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.NotificationsActive,
+                                contentDescription = null,
+                                tint = TurquoiseDark,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Bildirim Ayarları",
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Slate800
+                            )
+                        }
+                        Icon(
+                            imageVector = if (showPreferences) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                            contentDescription = if (showPreferences) "Gizle" else "Göster",
+                            tint = Slate500,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+
+                    AnimatedVisibility(visible = showPreferences) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 20.dp, end = 20.dp, bottom = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            NotificationPreferenceRow(
+                                label = "Sabah Kontrol Hatırlatıcısı (09:10)",
+                                checked = morningReminderEnabled,
+                                onToggle = onToggleMorningReminder
+                            )
+                            NotificationPreferenceRow(
+                                label = "Kritik SKT Uyarıları (Son 7 Gün)",
+                                checked = criticalAlertEnabled,
+                                onToggle = onToggleCriticalAlert
+                            )
+                            NotificationPreferenceRow(
+                                label = "Yüksek Stok Riski Uyarıları",
+                                checked = highStockAlertEnabled,
+                                onToggle = onToggleHighStockAlert
+                            )
+                        }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun NotificationPreferenceRow(
+    label: String,
+    checked: Boolean,
+    onToggle: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = Slate50,
+        border = BorderStroke(1.dp, Slate200),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = label,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Slate700,
+                modifier = Modifier.weight(1f)
+            )
+            Switch(
+                checked = checked,
+                onCheckedChange = { onToggle() },
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = Color.White,
+                    checkedTrackColor = TurquoisePrimary
+                )
+            )
         }
     }
 }
@@ -425,7 +673,6 @@ private fun NotificationCenterRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(13.dp)
     ) {
-        // Sol Pastel Yuvarlak İkon Kutusu
         Surface(
             shape = CircleShape,
             color = item.iconBgColor,
@@ -441,7 +688,6 @@ private fun NotificationCenterRow(
             }
         }
 
-        // Orta: Başlık & Açıklama
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -465,7 +711,6 @@ private fun NotificationCenterRow(
             )
         }
 
-        // Sağ: Sayı Rozeti + Sağa Ok (Chevron)
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)

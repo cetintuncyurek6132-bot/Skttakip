@@ -104,6 +104,12 @@ fun GlobalModalHost(
             downloadProgress = downloadProgressInfo.progress,
             downloadedBytes = downloadProgressInfo.downloadedBytes,
             totalBytes = downloadProgressInfo.totalBytes,
+            isDownloadCompleted = downloadProgressInfo.isCompleted &&
+                (downloadProgressInfo.versionName.isBlank() ||
+                    downloadProgressInfo.versionName.equals(
+                        AppUpdateChecker.sanitizeVersionName(updateInfoState?.latestVersionName.orEmpty()),
+                        ignoreCase = true
+                    )),
             onConfirmUpdate = {
                 val downloadUrl = updateInfoState?.downloadUrl.orEmpty()
                 if (downloadUrl.isNotBlank()) {
@@ -186,30 +192,26 @@ fun GlobalModalHost(
             product = editingProduct,
             prefilledBarcode = prefilledBarcode,
             onDismiss = { inventoryViewModel.closeAddEditModal() },
-            onSave = { barkod, urunKodu, urunAdi, kategori, sktTarihi, stokAdedi, isNewSkt, fiyat, isImportant ->
-                if (isNewSkt && editingProduct != null) {
-                    inventoryViewModel.addSktToExistingProduct(editingProduct, sktTarihi, stokAdedi) {
-                        inventoryViewModel.closeAddEditModal()
-                    }
-                } else {
-                    inventoryViewModel.saveProduct(barkod, urunKodu, urunAdi, kategori, sktTarihi, stokAdedi, fiyat, isImportant)
-                    if (currentRoute == "adetsel") {
-                        val newProduct = Product(
-                            barkod = barkod.trim(),
-                            urunKodu = urunKodu.trim(),
-                            urunAdi = urunAdi.uppercase(java.util.Locale.forLanguageTag("tr-TR")).trim(),
-                            kategori = kategori,
-                            sktTarihi = sktTarihi,
-                            stokAdedi = stokAdedi,
-                            fiyat = fiyat
-                        )
-                        adetselViewModel.addToAdetsel(newProduct) { isSuccess ->
-                            if (isSuccess) {
-                                Toast.makeText(context, "${newProduct.urunAdi} sayım listesine eklendi.", Toast.LENGTH_SHORT).show()
+            onSave = { barkod, urunKodu, urunAdi, kategori, sktTarihi, stokAdedi, fiyat, isImportant ->
+                inventoryViewModel.saveProduct(
+                    barkod = barkod,
+                    urunKodu = urunKodu,
+                    urunAdi = urunAdi,
+                    kategori = kategori,
+                    sktTarihi = sktTarihi,
+                    stokAdedi = stokAdedi,
+                    fiyat = fiyat,
+                    isImportant = isImportant,
+                    onSaved = { savedProduct ->
+                        if (currentRoute == "adetsel") {
+                            adetselViewModel.addToAdetsel(savedProduct) { isSuccess ->
+                                if (isSuccess) {
+                                    Toast.makeText(context, "${savedProduct.urunAdi} sayım listesine eklendi.", Toast.LENGTH_SHORT).show()
+                                }
                             }
                         }
                     }
-                }
+                )
             },
             onDelete = if (editingProduct != null) {
                 { prod -> inventoryViewModel.deleteProductWithAllBatches(prod) }

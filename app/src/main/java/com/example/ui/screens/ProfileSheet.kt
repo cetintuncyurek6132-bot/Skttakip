@@ -243,7 +243,7 @@ fun ProfileSheet(
                                         Button(
                                             onClick = {
                                                 isEditing = false
-                                                onUpdateProfile(tempName, tempBranch, "", "")
+                                                onUpdateProfile(tempName, tempBranch, tempRole, tempDepartment)
                                                 Toast.makeText(context, "Profil güncellendi.", Toast.LENGTH_SHORT).show()
                                             },
                                             colors = ButtonDefaults.buttonColors(containerColor = TurquoisePrimary),
@@ -264,6 +264,26 @@ fun ProfileSheet(
                             colors = CardDefaults.cardColors(containerColor = Color(0xFFEFFCFB)),
                             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                         ) {
+                            val totalTracked = dashboardState.totalCount
+                            val healthyCount = (totalTracked - dashboardState.expiredCount).coerceAtLeast(0)
+                            val healthRatio = if (totalTracked > 0) {
+                                (healthyCount.toFloat() / totalTracked.toFloat()).coerceIn(0f, 1f)
+                            } else {
+                                1f
+                            }
+                            val healthPercent = (healthRatio * 100f).toInt()
+                            val statusLabel = when {
+                                totalTracked == 0 -> "Henüz Kayıt Yok"
+                                dashboardState.expiredCount == 0 -> "%100 Temiz Reyon"
+                                else -> "%$healthPercent Sağlıklı"
+                            }
+                            val statusColor = when {
+                                totalTracked == 0 -> Slate500
+                                dashboardState.expiredCount == 0 -> NormalGreen
+                                healthPercent >= 90 -> TurquoiseDark
+                                else -> CriticalOrange
+                            }
+
                             Column(modifier = Modifier.padding(14.dp)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -277,21 +297,21 @@ fun ProfileSheet(
                                         color = TurquoiseDark
                                     )
                                     Text(
-                                        text = "🔥 5 Gün Seri",
+                                        text = statusLabel,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = CriticalOrange
+                                        color = statusColor
                                     )
                                 }
                                 Spacer(modifier = Modifier.height(8.dp))
 
                                 LinearProgressIndicator(
-                                    progress = { 0.98f },
+                                    progress = { healthRatio },
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(8.dp)
                                         .clip(RoundedCornerShape(4.dp)),
-                                    color = NormalGreen,
+                                    color = if (dashboardState.expiredCount == 0) NormalGreen else TurquoisePrimary,
                                     trackColor = Color.White
                                 )
 
@@ -401,6 +421,8 @@ fun ProfileSheet(
                                             val downloadResult = com.example.util.AppUpdateChecker.downloadApk(
                                                 context = context,
                                                 downloadUrl = downloadUrl,
+                                                versionName = profileUpdateInfoDialog?.latestVersionName.orEmpty(),
+                                                autoInstallOnComplete = false,
                                                 onProgress = { progress, downloaded, total ->
                                                     profileDownloadPercent = progress
                                                     profileDownloadedBytes = downloaded

@@ -7,6 +7,7 @@ import android.graphics.RectF
 
 object ImageDrawingUtils {
     fun truncateText(paint: Paint, text: String, maxWidth: Float): String {
+        if (maxWidth <= 0f) return ""
         if (paint.measureText(text) <= maxWidth) return text
         var truncated = text
         while (truncated.isNotEmpty() && paint.measureText("$truncated...") > maxWidth) {

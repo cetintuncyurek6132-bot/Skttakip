@@ -136,10 +136,8 @@ class SettingsViewModel(
             _userName.value = name.trim()
             persistString("user_name", name.trim())
         }
-        if (branch.isNotBlank()) {
-            _userBranch.value = branch.trim()
-            persistString("user_branch", branch.trim())
-        }
+        persistString("user_branch", branch.trim())
+        _userBranch.value = branch.trim()
         if (role.isNotBlank()) {
             _userRole.value = role.trim()
             persistString("user_role", role.trim())
@@ -147,6 +145,16 @@ class SettingsViewModel(
         if (department.isNotBlank()) {
             _userDepartment.value = department.trim()
             persistString("user_department", department.trim())
+        }
+        val current = com.example.auth.UserManager.currentUser.value
+        if (current != null) {
+            com.example.auth.UserManager.updateUserAccount(
+                current.copy(
+                    fullName = name.trim().ifBlank { current.fullName },
+                    roleTitle = role.trim().ifBlank { current.roleTitle },
+                    department = department.trim().ifBlank { current.department }
+                )
+            )
         }
     }
 
@@ -229,6 +237,17 @@ class SettingsViewModel(
     fun createUnifiedBackupJson(context: Context, onResult: (String) -> Unit) {
         viewModelScope.launch(Dispatchers.IO) {
             val json = repository.createUnifiedBackupJson(context)
+            withContext(Dispatchers.Main) {
+                onResult(json)
+            }
+        }
+    }
+
+    fun createCountAndIadeBackupJson(context: Context, onResult: (String) -> Unit) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val sayimList = repository.getAllAdetselKayitlarList()
+            val iadeList = com.example.data.DepoIadeManager.loadRecords(context)
+            val json = com.example.util.BackupExportHelper.exportCountAndIadeToJson(sayimList, iadeList)
             withContext(Dispatchers.Main) {
                 onResult(json)
             }

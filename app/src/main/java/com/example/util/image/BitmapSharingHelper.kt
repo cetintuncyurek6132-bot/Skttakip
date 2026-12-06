@@ -17,19 +17,33 @@ import java.io.FileOutputStream
 
 object BitmapSharingHelper {
 
+    private fun copyBitmapSafely(bitmap: Bitmap): Bitmap? {
+        if (bitmap.isRecycled) return null
+        return try {
+            bitmap.copy(bitmap.config ?: Bitmap.Config.ARGB_8888, false)
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
     fun shareBitmap(context: Context, bitmap: Bitmap, fileNamePrefix: String = "skt_rapor") {
+        val safeCopy = copyBitmapSafely(bitmap) ?: run {
+            Toast.makeText(context, "Görsel hazırlanamadı, lütfen tekrar deneyin.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val appContext = context.applicationContext
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val cachePath = File(context.cacheDir, "images")
+                val cachePath = File(appContext.cacheDir, "images")
                 cachePath.mkdirs()
                 val imageFile = File(cachePath, "${fileNamePrefix}_${System.currentTimeMillis()}.png")
-                val stream = FileOutputStream(imageFile)
-                bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
-                stream.close()
+                FileOutputStream(imageFile).use { stream ->
+                    safeCopy.compress(Bitmap.CompressFormat.PNG, 100, stream)
+                }
 
                 val contentUri = FileProvider.getUriForFile(
-                    context,
-                    "${context.packageName}.fileprovider",
+                    appContext,
+                    "${appContext.packageName}.fileprovider",
                     imageFile
                 )
 
@@ -47,10 +61,14 @@ object BitmapSharingHelper {
                     withContext(Dispatchers.Main) {
                         try {
                             context.startActivity(whatsappIntent)
-                        } catch (e: Exception) {
-                            val chooser = Intent.createChooser(shareIntent, "Rapor Görselini Paylaş")
-                            chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                            context.startActivity(chooser)
+                        } catch (_: Exception) {
+                            try {
+                                val chooser = Intent.createChooser(shareIntent, "Rapor Görselini Paylaş")
+                                chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                context.startActivity(chooser)
+                            } catch (_: Exception) {
+                                Toast.makeText(context, "Paylaşım uygulaması bulunamadı.", Toast.LENGTH_SHORT).show()
+                            }
                         }
                     }
                 }
@@ -58,6 +76,10 @@ object BitmapSharingHelper {
                 e.printStackTrace()
                 withContext(Dispatchers.Main) {
                     Toast.makeText(context, "Paylaşım hatası: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+                }
+            } finally {
+                if (!safeCopy.isRecycled) {
+                    safeCopy.recycle()
                 }
             }
         }
@@ -79,9 +101,15 @@ object BitmapSharingHelper {
         fileNamePrefix: String = "skt_paylasim"
     ) {
         if (bitmaps.isEmpty()) return
+        val safeCopies = bitmaps.mapNotNull { copyBitmapSafely(it) }
+        if (safeCopies.isEmpty()) {
+            Toast.makeText(context, "Görseller hazırlanamadı, lütfen tekrar deneyin.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val appContext = context.applicationContext
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val cachePath = File(context.cacheDir, "whatsapp_share")
+                val cachePath = File(appContext.cacheDir, "whatsapp_share")
                 if (cachePath.exists()) {
                     cachePath.listFiles()?.forEach { it.delete() }
                 }
@@ -90,14 +118,14 @@ object BitmapSharingHelper {
                 val uris = ArrayList<android.net.Uri>()
                 val timestamp = System.currentTimeMillis()
 
-                bitmaps.forEachIndexed { index, bmp ->
+                safeCopies.forEachIndexed { index, bmp ->
                     val imageFile = File(cachePath, "${fileNamePrefix}_${timestamp}_p${index + 1}.png")
                     FileOutputStream(imageFile).use { out ->
                         bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
                     }
                     val contentUri = FileProvider.getUriForFile(
-                        context,
-                        "${context.packageName}.fileprovider",
+                        appContext,
+                        "${appContext.packageName}.fileprovider",
                         imageFile
                     )
                     uris.add(contentUri)
@@ -126,16 +154,20 @@ object BitmapSharingHelper {
                 withContext(Dispatchers.Main) {
                     try {
                         context.startActivity(whatsappIntent)
-                    } catch (e: Exception) {
+                    } catch (_: Exception) {
                         try {
                             val w4bIntent = Intent(shareIntent).apply {
                                 setPackage("com.whatsapp.w4b")
                             }
                             context.startActivity(w4bIntent)
-                        } catch (e2: Exception) {
-                            val chooser = Intent.createChooser(shareIntent, "Görselleri Paylaş")
-                            chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                            context.startActivity(chooser)
+                        } catch (_: Exception) {
+                            try {
+                                val chooser = Intent.createChooser(shareIntent, "Görselleri Paylaş")
+                                chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                context.startActivity(chooser)
+                            } catch (_: Exception) {
+                                Toast.makeText(context, "Paylaşım uygulaması bulunamadı.", Toast.LENGTH_SHORT).show()
+                            }
                         }
                     }
                 }
@@ -144,11 +176,20 @@ object BitmapSharingHelper {
                 withContext(Dispatchers.Main) {
                     Toast.makeText(context, "Paylaşım hatası: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
                 }
+            } finally {
+                safeCopies.forEach { copy ->
+                    if (!copy.isRecycled) copy.recycle()
+                }
             }
         }
     }
 
     fun saveBitmapToGallery(context: Context, bitmap: Bitmap, fileNamePrefix: String = "skt_rapor") {
+        val safeCopy = copyBitmapSafely(bitmap) ?: run {
+            Toast.makeText(context, "Görsel kaydedilemedi", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val appContext = context.applicationContext
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val fileName = "${fileNamePrefix}_${System.currentTimeMillis()}.png"
@@ -161,20 +202,30 @@ object BitmapSharingHelper {
                     }
                 }
 
-                val resolver = context.contentResolver
+                val resolver = appContext.contentResolver
                 val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, contentValues)
 
                 if (uri != null) {
-                    resolver.openOutputStream(uri)?.use { outStream ->
-                        bitmap.compress(Bitmap.CompressFormat.PNG, 100, outStream)
-                    }
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        contentValues.clear()
-                        contentValues.put(MediaStore.Images.Media.IS_PENDING, 0)
-                        resolver.update(uri, contentValues, null, null)
-                    }
-                    withContext(Dispatchers.Main) {
-                        Toast.makeText(context, "Görsel galeriye kaydedildi", Toast.LENGTH_SHORT).show()
+                    val compressedOk = resolver.openOutputStream(uri)?.use { outStream ->
+                        safeCopy.compress(Bitmap.CompressFormat.PNG, 100, outStream)
+                    } ?: false
+
+                    if (compressedOk) {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                            contentValues.clear()
+                            contentValues.put(MediaStore.Images.Media.IS_PENDING, 0)
+                            resolver.update(uri, contentValues, null, null)
+                        }
+                        withContext(Dispatchers.Main) {
+                            Toast.makeText(context, "Görsel galeriye kaydedildi", Toast.LENGTH_SHORT).show()
+                        }
+                    } else {
+                        try {
+                            resolver.delete(uri, null, null)
+                        } catch (_: Exception) {}
+                        withContext(Dispatchers.Main) {
+                            Toast.makeText(context, "Görsel galeriye yazılamadı", Toast.LENGTH_SHORT).show()
+                        }
                     }
                 } else {
                     withContext(Dispatchers.Main) {
@@ -185,6 +236,10 @@ object BitmapSharingHelper {
                 e.printStackTrace()
                 withContext(Dispatchers.Main) {
                     Toast.makeText(context, "Hata: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+                }
+            } finally {
+                if (!safeCopy.isRecycled) {
+                    safeCopy.recycle()
                 }
             }
         }

@@ -213,7 +213,7 @@ fun MorningOperationCardsSection(
                 onClick = { onFilterSelectAndNavigate(ProductFilter.EXPIRED) }
             )
 
-            // 🟠 Kart 2: Sıcak Satış (1-2 Gün) - Pastel Şeftali/Turuncu
+            // 🟠 Kart 2: Sıcak Satış (1-7 Gün) - Pastel Şeftali/Turuncu
             MorningOperationCard(
                 modifier = Modifier.weight(1f),
                 title = "Sıcak Satış",
@@ -228,7 +228,7 @@ fun MorningOperationCardsSection(
                 onClick = { onFilterSelectAndNavigate(ProductFilter.CRITICAL) }
             )
 
-            // 🟡 Kart 3: Yakın Takip (3-7 Gün) - Pastel Krem/Sarı
+            // 🟡 Kart 3: Yakın Takip (8-15 Gün) - Pastel Krem/Sarı
             MorningOperationCard(
                 modifier = Modifier.weight(1f),
                 title = "Yakın Takip",

@@ -43,6 +43,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -97,10 +98,12 @@ fun CsvScreen(
     onToggleVibration: () -> Unit = {},
     onFixAndRepairDatabase: (onResult: (Int, String) -> Unit) -> Unit = {},
     onImportLines: (List<String>) -> CsvParseResult = { CsvParseResult(emptyList(), 0, 0) },
+    onImportLinesAsync: ((List<String>, (CsvParseResult) -> Unit) -> Unit)? = null,
     onResetDatabase: () -> Unit = {},
     onRestoreSeedData: () -> Unit = {},
     onOpenQrFixMode: () -> Unit = {},
     onExportJsonBackup: ((String) -> Unit) -> Unit = {},
+    onExportCountAndIadeJson: ((String) -> Unit) -> Unit = {},
     onSaveLocalBackup: (String, (File?) -> Unit) -> Unit = { _, _ -> },
     onGetLocalBackups: () -> List<BackupMetadata> = { emptyList() },
     onRestoreFromJson: (String, Boolean, (BackupRestoreResult) -> Unit) -> Unit = { _, _, _ -> },
@@ -114,7 +117,7 @@ fun CsvScreen(
         onBackClick()
     }
 
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var localBackups by remember { mutableStateOf<List<BackupMetadata>>(emptyList()) }
     var isTakingBackup by remember { mutableStateOf(false) }
     var isRestoringBackup by remember { mutableStateOf(false) }
@@ -151,12 +154,17 @@ fun CsvScreen(
     val jsonCreateDocLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
     ) { uri ->
-        if (uri != null && !pendingExportJson.isNullOrBlank()) {
-            val res = BackupExportHelper.writeJsonToUri(context, uri, pendingExportJson!!)
-            if (res.isSuccess) {
-                Toast.makeText(context, "✅ Yedek başarıyla kaydedildi! (Envanter verileri de yedeklendi)", Toast.LENGTH_LONG).show()
-            } else {
-                Toast.makeText(context, "Kayıt hatası: ${res.exceptionOrNull()?.localizedMessage}", Toast.LENGTH_LONG).show()
+        val jsonPayload = pendingExportJson
+        if (uri != null && !jsonPayload.isNullOrBlank()) {
+            coroutineScope.launch(Dispatchers.IO) {
+                val res = BackupExportHelper.writeJsonToUri(context, uri, jsonPayload)
+                withContext(Dispatchers.Main) {
+                    if (res.isSuccess) {
+                        Toast.makeText(context, "✅ Yedek başarıyla kaydedildi! (Envanter verileri de yedeklendi)", Toast.LENGTH_LONG).show()
+                    } else {
+                        Toast.makeText(context, "Kayıt hatası: ${res.exceptionOrNull()?.localizedMessage}", Toast.LENGTH_LONG).show()
+                    }
+                }
             }
         }
     }
@@ -166,34 +174,65 @@ fun CsvScreen(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         uri?.let { fileUri ->
-            try {
-                val json = context.contentResolver.openInputStream(fileUri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
-                if (!json.isNullOrBlank()) {
-                    restorePendingJson = json
-                } else {
-                    Toast.makeText(context, "Seçilen dosya boş veya geçersiz!", Toast.LENGTH_SHORT).show()
+            coroutineScope.launch(Dispatchers.IO) {
+                try {
+                    val json = context.contentResolver.openInputStream(fileUri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                    withContext(Dispatchers.Main) {
+                        if (!json.isNullOrBlank()) {
+                            restorePendingJson = json
+                        } else {
+                            Toast.makeText(context, "Seçilen dosya boş veya geçersiz!", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                } catch (e: Exception) {
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(context, "Yedek okunamadı: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+                    }
                 }
-            } catch (e: Exception) {
-                Toast.makeText(context, "Yedek okunamadı: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
             }
         }
     }
 
-    // Storage Access Framework: CSV Import Launcher
+    // Storage Access Framework: Excel (.xlsx) / CSV Import Launcher
     val csvImportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         uri?.let { fileUri ->
-            try {
-                val lines = context.contentResolver.openInputStream(fileUri)?.bufferedReader(Charsets.UTF_8)?.useLines { it.toList() } ?: emptyList()
-                if (lines.isNotEmpty()) {
-                    val result = onImportLines(lines)
-                    Toast.makeText(context, "✅ CSV İçe Aktarıldı: ${result.productsToInsert.size} ürün işlendi.", Toast.LENGTH_LONG).show()
-                } else {
-                    Toast.makeText(context, "Seçilen dosya boş!", Toast.LENGTH_SHORT).show()
+            coroutineScope.launch(Dispatchers.IO) {
+                try {
+                    val rawBytes = context.contentResolver.openInputStream(fileUri)?.use { it.readBytes() }
+                    val isZipXlsx = rawBytes != null && rawBytes.size >= 4 &&
+                        rawBytes[0] == 0x50.toByte() && rawBytes[1] == 0x4B.toByte() &&
+                        rawBytes[2] == 0x03.toByte() && rawBytes[3] == 0x04.toByte()
+                    val lines = when {
+                        rawBytes == null || rawBytes.isEmpty() -> emptyList()
+                        isZipXlsx -> com.example.util.XlsxParser.parseXlsxToCsvLines(rawBytes)
+                        else -> rawBytes.toString(Charsets.UTF_8).lines()
+                    }
+                    withContext(Dispatchers.Main) {
+                        if (lines.isNotEmpty()) {
+                            if (onImportLinesAsync != null) {
+                                onImportLinesAsync.invoke(lines) { result ->
+                                    val msg = if (result.productsToInsert.isNotEmpty()) {
+                                        "✅ İçe Aktarıldı: ${result.productsToInsert.size} yeni ürün eklendi."
+                                    } else {
+                                        "ℹ️ Yeni ürün bulunamadı (${result.duplicateCount} zaten kayıtlı, ${result.skippedLineCount} atlandı)."
+                                    }
+                                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                }
+                            } else {
+                                val result = onImportLines(lines)
+                                Toast.makeText(context, "✅ CSV İçe Aktarıldı: ${result.productsToInsert.size} ürün işlendi.", Toast.LENGTH_LONG).show()
+                            }
+                        } else {
+                            Toast.makeText(context, "Seçilen dosya boş veya okunamadı!", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                } catch (e: Exception) {
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(context, "Dosya aktarım hatası: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
+                    }
                 }
-            } catch (e: Exception) {
-                Toast.makeText(context, "CSV aktarım hatası: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -315,12 +354,16 @@ fun CsvScreen(
                     isTakingBackup = isTakingBackup,
                     onTriggerJsonExport = {
                         onExportJsonBackup { json ->
-                            val fileName = BackupExportHelper.generateBackupFileName("SKT_Tam_Yedek", "json")
-                            val res = BackupExportHelper.saveJsonToDownloads(context, json, fileName)
-                            if (res.isSuccess) {
-                                Toast.makeText(context, "✅ Yedek İndirilenler klasörüne kaydedildi (Envanter verileri de yedeklendi):\n$fileName", Toast.LENGTH_LONG).show()
-                            } else {
-                                Toast.makeText(context, "Kayıt hatası: ${res.exceptionOrNull()?.localizedMessage}", Toast.LENGTH_SHORT).show()
+                            coroutineScope.launch(Dispatchers.IO) {
+                                val fileName = BackupExportHelper.generateBackupFileName("SKT_Tam_Yedek", "json")
+                                val res = BackupExportHelper.saveJsonToDownloads(context, json, fileName)
+                                withContext(Dispatchers.Main) {
+                                    if (res.isSuccess) {
+                                        Toast.makeText(context, "✅ Yedek İndirilenler klasörüne kaydedildi (Envanter verileri de yedeklendi):\n$fileName", Toast.LENGTH_LONG).show()
+                                    } else {
+                                        Toast.makeText(context, "Kayıt hatası: ${res.exceptionOrNull()?.localizedMessage}", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
                             }
                         }
                     },
@@ -329,21 +372,48 @@ fun CsvScreen(
                     },
                     onTriggerJsonShare = {
                         onExportJsonBackup { json ->
-                            val fileName = BackupExportHelper.generateBackupFileName("SKT_Tam_Yedek", "json")
-                            BackupExportHelper.shareJsonBackup(context, json, fileName)
+                            coroutineScope.launch(Dispatchers.IO) {
+                                val fileName = BackupExportHelper.generateBackupFileName("SKT_Tam_Yedek", "json")
+                                val res = BackupExportHelper.shareJsonBackup(context, json, fileName)
+                                if (res.isFailure) {
+                                    withContext(Dispatchers.Main) {
+                                        Toast.makeText(context, "Paylaşım hatası: ${res.exceptionOrNull()?.localizedMessage}", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            }
                         }
                     },
                     onTriggerProductsExport = {
                         if (products.isEmpty()) {
                             Toast.makeText(context, "Dışa aktarılacak ürün bulunamadı.", Toast.LENGTH_SHORT).show()
                         } else {
-                            val jsonContent = BackupExportHelper.exportProductsToJson(products)
-                            val fileName = BackupExportHelper.generateBackupFileName("SKT_Urunler", "json")
-                            val res = BackupExportHelper.saveJsonToDownloads(context, jsonContent, fileName)
-                            if (res.isSuccess) {
-                                Toast.makeText(context, "✅ Ürün yedeği İndirilenler klasörüne kaydedildi:\n$fileName", Toast.LENGTH_LONG).show()
-                            } else {
-                                Toast.makeText(context, "Kayıt hatası: ${res.exceptionOrNull()?.localizedMessage}", Toast.LENGTH_SHORT).show()
+                            val productsSnapshot = products.toList()
+                            coroutineScope.launch(Dispatchers.IO) {
+                                val jsonContent = BackupExportHelper.exportProductsToJson(productsSnapshot)
+                                val fileName = BackupExportHelper.generateBackupFileName("SKT_Urunler", "json")
+                                val res = BackupExportHelper.saveJsonToDownloads(context, jsonContent, fileName)
+                                withContext(Dispatchers.Main) {
+                                    if (res.isSuccess) {
+                                        Toast.makeText(context, "✅ Ürün yedeği İndirilenler klasörüne kaydedildi:\n$fileName", Toast.LENGTH_LONG).show()
+                                    } else {
+                                        Toast.makeText(context, "Kayıt hatası: ${res.exceptionOrNull()?.localizedMessage}", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    onTriggerCountAndIadeExport = {
+                        onExportCountAndIadeJson { jsonContent ->
+                            coroutineScope.launch(Dispatchers.IO) {
+                                val fileName = BackupExportHelper.generateBackupFileName("SKT_Sayim_Iade_Yedek", "json")
+                                val res = BackupExportHelper.saveJsonToDownloads(context, jsonContent, fileName)
+                                withContext(Dispatchers.Main) {
+                                    if (res.isSuccess) {
+                                        Toast.makeText(context, "✅ Sayım & İade yedeği İndirilenler klasörüne kaydedildi:\n$fileName", Toast.LENGTH_LONG).show()
+                                    } else {
+                                        Toast.makeText(context, "Kayıt hatası: ${res.exceptionOrNull()?.localizedMessage}", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
                             }
                         }
                     },
@@ -351,18 +421,31 @@ fun CsvScreen(
                         if (products.isEmpty()) {
                             Toast.makeText(context, "Dışa aktarılacak ürün bulunamadı.", Toast.LENGTH_SHORT).show()
                         } else {
-                            val csvContent = BackupExportHelper.exportProductsToCsv(products)
-                            val fileName = BackupExportHelper.generateBackupFileName("SKT_Urun_Stok_Raporu", "csv")
-                            val res = BackupExportHelper.saveFileToDownloads(context, csvContent, fileName, "text/csv")
-                            if (res.isSuccess) {
-                                Toast.makeText(context, "✅ CSV Raporu İndirilenler klasörüne kaydedildi:\n$fileName", Toast.LENGTH_LONG).show()
-                            } else {
-                                Toast.makeText(context, "Kayıt hatası: ${res.exceptionOrNull()?.localizedMessage}", Toast.LENGTH_SHORT).show()
+                            val productsSnapshot = products.toList()
+                            coroutineScope.launch(Dispatchers.IO) {
+                                val csvContent = BackupExportHelper.exportProductsToCsv(productsSnapshot)
+                                val fileName = BackupExportHelper.generateBackupFileName("SKT_Urun_Stok_Raporu", "csv")
+                                val res = BackupExportHelper.saveFileToDownloads(context, csvContent, fileName, "text/csv")
+                                withContext(Dispatchers.Main) {
+                                    if (res.isSuccess) {
+                                        Toast.makeText(context, "✅ CSV Raporu İndirilenler klasörüne kaydedildi:\n$fileName", Toast.LENGTH_LONG).show()
+                                    } else {
+                                        Toast.makeText(context, "Kayıt hatası: ${res.exceptionOrNull()?.localizedMessage}", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
                             }
                         }
                     },
                     onTriggerCsvImport = {
-                        csvImportLauncher.launch(arrayOf("text/comma-separated-values", "text/csv", "text/plain", "*/*"))
+                        csvImportLauncher.launch(
+                            arrayOf(
+                                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                "text/comma-separated-values",
+                                "text/csv",
+                                "text/plain",
+                                "*/*"
+                            )
+                        )
                     },
                     isRestoringBackup = isRestoringBackup,
                     onSelectBackupToRestore = { backup ->
@@ -409,12 +492,38 @@ fun CsvScreen(
     CsvScreenRestoreConfirmationDialog(
         backupMetadata = selectedBackupToRestore,
         onDismiss = { selectedBackupToRestore = null },
-        onRestoreFromJson = onRestoreFromJson,
-        onRestoreComplete = { msg ->
-            backupStatusMessage = msg
-            reloadLocalBackups()
-        },
-        context = context
+        onConfirmRestoreFile = { b ->
+            val file = b.file
+            coroutineScope.launch(Dispatchers.IO) {
+                try {
+                    if (!file.exists()) {
+                        withContext(Dispatchers.Main) {
+                            Toast.makeText(context, "Yedek dosyası bulunamadı.", Toast.LENGTH_SHORT).show()
+                        }
+                        return@launch
+                    }
+                    val jsonStr = file.readText(Charsets.UTF_8)
+                    withContext(Dispatchers.Main) {
+                        onRestoreFromJson(jsonStr, true) { res ->
+                            if (res.success) {
+                                val restoreToast = if (res.inventoryAuditsRestored > 0) {
+                                    "✅ Yedek ve Envanter kayıtları geri yüklendi!"
+                                } else {
+                                    "✅ Yedek başarıyla geri yüklendi!"
+                                }
+                                Toast.makeText(context, restoreToast, Toast.LENGTH_LONG).show()
+                            }
+                            backupStatusMessage = res.message
+                            reloadLocalBackups()
+                        }
+                    }
+                } catch (e: Exception) {
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(context, "Hata: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
     )
 
     // Manual JSON Import Confirmation Dialog
@@ -491,7 +600,7 @@ private fun SegmentedTabButton(
         shape = RoundedCornerShape(12.dp),
         color = containerColor,
         border = border,
-        modifier = modifier.height(44.dp)
+        modifier = modifier.height(48.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxSize(),

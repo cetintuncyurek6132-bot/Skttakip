@@ -394,7 +394,7 @@ fun SktMainApp(
         if (!target.isNullOrBlank()) {
             val resolvedTarget = when (target) {
                 "reports", "takip" -> "takip"
-                "products" -> "products"
+                "products", "urunler" -> "products"
                 "adetsel" -> "adetsel"
                 "csv" -> "csv"
                 "envanter" -> "envanter"
@@ -498,13 +498,13 @@ fun SktMainApp(
                                             )
                                             IconButton(
                                                 onClick = { settingsViewModel.dismissMigrationStatus() },
-                                                modifier = Modifier.size(24.dp)
+                                                modifier = Modifier.size(48.dp)
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Default.Close,
                                                     contentDescription = "Kapat",
                                                     tint = Color.White,
-                                                    modifier = Modifier.size(14.dp)
+                                                    modifier = Modifier.size(18.dp)
                                                 )
                                             }
                                         }

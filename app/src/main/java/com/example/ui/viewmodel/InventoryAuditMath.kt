@@ -173,3 +173,23 @@ fun calculateMonthEndProjection(
         projectedMonthEndRatio = tahminiAySonuOrani
     )
 }
+
+fun parseTurkishDecimalInput(
+    raw: String,
+    allowThreeDigitThousandsDots: Boolean = true
+): Double {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return 0.0
+    val normalized = when {
+        trimmed.contains('.') && trimmed.contains(',') ->
+            trimmed.replace(".", "").replace(',', '.')
+        trimmed.count { it == '.' } > 1 ->
+            trimmed.replace(".", "")
+        allowThreeDigitThousandsDots && Regex("^\\d{1,3}(\\.\\d{3})+$").matches(trimmed) ->
+            trimmed.replace(".", "")
+        else ->
+            trimmed.replace(',', '.')
+    }
+    return normalized.toDoubleOrNull() ?: 0.0
+}
+

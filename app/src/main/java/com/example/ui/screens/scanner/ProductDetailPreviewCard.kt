@@ -76,9 +76,9 @@ fun ProductDetailPreviewCard(
     val context = LocalContext.current
     val dateFormat = remember { SimpleDateFormat("dd/MM/yyyy", Locale.forLanguageTag("tr-TR")) }
 
-    // Only products with a valid SKT date and stock > 0, sorted by SKT date (FIFO)
+    // Only active products with a valid SKT date and stock > 0, sorted by SKT date (FIFO)
     val validSktProducts = remember(matchingProducts) {
-        matchingProducts.filter { it.sktTarihi > 0L && it.stokAdedi > 0 }.sortedBy { it.sktTarihi }
+        matchingProducts.filter { !it.isDeleted && it.sktTarihi > 0L && it.stokAdedi > 0 }.sortedBy { it.sktTarihi }
     }
 
     val effectiveProduct = remember(product, validSktProducts) {
@@ -86,7 +86,7 @@ fun ProductDetailPreviewCard(
     }
 
     val totalStock = remember(matchingProducts) {
-        matchingProducts.sumOf { it.stokAdedi.coerceAtLeast(0) }
+        matchingProducts.filter { !it.isDeleted }.sumOf { it.stokAdedi.coerceAtLeast(0) }
     }
 
     var selectedSktMillis by remember(product.barkod, initialSktMillis) {
@@ -108,23 +108,23 @@ fun ProductDetailPreviewCard(
         )
     }
 
-    // Risk Level Breakdown calculated only on valid SKT products
+    // Risk Level Breakdown aligned with ExpiryStatus (<= 0 Expired, 1..7 Critical, 8+ Near/Safe)
     val expiredOrNearCount = remember(validSktProducts, todayMidnight) {
-        validSktProducts.filter { it.getRemainingDays(todayMidnight) <= 3 }.sumOf { it.stokAdedi }
+        validSktProducts.filter { it.getRemainingDays(todayMidnight) <= 0 }.sumOf { it.stokAdedi }
     }
     val criticalCount = remember(validSktProducts, todayMidnight) {
-        validSktProducts.filter { it.getRemainingDays(todayMidnight) in 4..15 }.sumOf { it.stokAdedi }
+        validSktProducts.filter { it.getRemainingDays(todayMidnight) in 1..7 }.sumOf { it.stokAdedi }
     }
     val safeCount = remember(validSktProducts, todayMidnight) {
-        validSktProducts.filter { it.getRemainingDays(todayMidnight) >= 16 }.sumOf { it.stokAdedi }
+        validSktProducts.filter { it.getRemainingDays(todayMidnight) >= 8 }.sumOf { it.stokAdedi }
     }
     val hasAnyStockBreakdown = (expiredOrNearCount + criticalCount + safeCount) > 0
 
     val filteredValidSktProducts = remember(validSktProducts, selectedRiskFilter, todayMidnight) {
         val filtered = when (selectedRiskFilter) {
-            "EXPIRED" -> validSktProducts.filter { it.getRemainingDays(todayMidnight) <= 3 }
-            "CRITICAL" -> validSktProducts.filter { it.getRemainingDays(todayMidnight) in 4..15 }
-            "SAFE" -> validSktProducts.filter { it.getRemainingDays(todayMidnight) >= 16 }
+            "EXPIRED" -> validSktProducts.filter { it.getRemainingDays(todayMidnight) <= 0 }
+            "CRITICAL" -> validSktProducts.filter { it.getRemainingDays(todayMidnight) in 1..7 }
+            "SAFE" -> validSktProducts.filter { it.getRemainingDays(todayMidnight) >= 8 }
             else -> validSktProducts
         }
         filtered.sortedBy { it.sktTarihi }
@@ -215,7 +215,7 @@ fun ProductDetailPreviewCard(
                     if (onEditProduct != null) {
                         IconButton(
                             onClick = { onEditProduct(effectiveProduct) },
-                            modifier = Modifier.size(36.dp)
+                            modifier = Modifier.size(48.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Edit,
@@ -229,7 +229,7 @@ fun ProductDetailPreviewCard(
                     IconButton(
                         onClick = onClearDetail,
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(48.dp)
                             .testTag("close_preview_detail_button")
                     ) {
                         Icon(
@@ -437,7 +437,7 @@ fun ProductDetailPreviewCard(
                                     disabledContainerColor = Color(0xFFCBD5E1)
                                 ),
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                modifier = Modifier.height(32.dp)
+                                modifier = Modifier.height(38.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.ShoppingCart,
@@ -468,7 +468,7 @@ fun ProductDetailPreviewCard(
                                     disabledContainerColor = Color(0xFFCBD5E1)
                                 ),
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                modifier = Modifier.height(32.dp)
+                                modifier = Modifier.height(38.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.DeleteOutline,

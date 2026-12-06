@@ -137,10 +137,13 @@ fun AppNavHost(
                     when (page) {
                         0 -> {
                             // 1. ANA SAYFA (PANEL / GÖSTERGE PANELİ)
+                            val dedupedPendingAdetselCount = remember(yapilacakAdetsel) {
+                                com.example.ui.screens.adetsel.deduplicateYapilacakRecords(yapilacakAdetsel).size
+                            }
                             DashboardScreen(
                                 state = dashboardState,
                                 products = allProducts,
-                                pendingAdetselCount = yapilacakAdetsel.size,
+                                pendingAdetselCount = dedupedPendingAdetselCount,
                                 onQuickActionClick = { action ->
                                     when (action) {
                                         "add_product" -> {
@@ -304,6 +307,15 @@ fun AppNavHost(
                         if (isLoading) mainViewModel.showLoading(msg) else mainViewModel.hideLoading()
                     }
                 },
+                onImportLinesAsync = { lines, onComplete ->
+                    inventoryViewModel.importCsvLinesAsync(
+                        lines = lines,
+                        onLoadingChange = { isLoading: Boolean, msg: String ->
+                            if (isLoading) mainViewModel.showLoading(msg) else mainViewModel.hideLoading()
+                        },
+                        onComplete = onComplete
+                    )
+                },
                 onResetDatabase = {
                     settingsViewModel.resetAllData { isLoading: Boolean, msg: String ->
                         if (isLoading) mainViewModel.showLoading(msg) else mainViewModel.hideLoading()
@@ -327,6 +339,7 @@ fun AppNavHost(
                 },
                 onOpenQrFixMode = { onOpenScanner(ScannerOpenMode.LABEL_FIX) },
                 onExportJsonBackup = { cb -> settingsViewModel.createUnifiedBackupJson(context, cb) },
+                onExportCountAndIadeJson = { cb -> settingsViewModel.createCountAndIadeBackupJson(context, cb) },
                 onSaveLocalBackup = { tag, cb -> settingsViewModel.saveLocalBackup(context, tag, cb) },
                 onGetLocalBackups = { settingsViewModel.getLocalBackups(context) },
                 onRestoreFromJson = { json, merge, cb -> settingsViewModel.restoreFromJson(context, json, merge, cb) },

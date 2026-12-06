@@ -126,7 +126,7 @@ fun AllRevenueHistoryModal(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
         containerColor = Color.White
-    ) { _ ->
+    ) { dismissSheet ->
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -184,7 +184,7 @@ fun AllRevenueHistoryModal(
             }
 
             IconButton(
-                onClick = onDismiss,
+                onClick = dismissSheet,
                 modifier = Modifier
                     .size(48.dp)
                     .testTag("all_revenue_history_close_button")

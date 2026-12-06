@@ -359,9 +359,20 @@ internal fun buildRevenueChartDataset(
         normalizeInventoryCategoryKey(it.category) in PERIODIC_AUDIT_CATEGORIES
     }
 
-    val rawGida = strictPeriodic.filter { normalizeInventoryCategoryKey(it.category) == "GIDA" }
-    val rawDolap = strictPeriodic.filter { normalizeInventoryCategoryKey(it.category) == "DOLAP" }
-    val rawGidaDisi = strictPeriodic.filter { normalizeInventoryCategoryKey(it.category) == "GIDA DIŞI" }
+    fun filterPositiveRevenuePool(list: List<InventoryAuditEntity>): List<InventoryAuditEntity> {
+        val positive = list.filter { it.revenue > 0.0 }
+        return positive.ifEmpty { list }
+    }
+
+    val rawGida = filterPositiveRevenuePool(
+        strictPeriodic.filter { normalizeInventoryCategoryKey(it.category) == "GIDA" }
+    )
+    val rawDolap = filterPositiveRevenuePool(
+        strictPeriodic.filter { normalizeInventoryCategoryKey(it.category) == "DOLAP" }
+    )
+    val rawGidaDisi = filterPositiveRevenuePool(
+        strictPeriodic.filter { normalizeInventoryCategoryKey(it.category) == "GIDA DIŞI" }
+    )
 
     val useAuditDateGida = shouldUseAuditDateDirectly(rawGida, zoneId)
     val useAuditDateDolap = shouldUseAuditDateDirectly(rawDolap, zoneId)
@@ -1367,12 +1378,16 @@ private fun RevenueCategoryKpiCard(
                 // Günlük Satış / Son Gelişim Farkı (Son Ciro - Önceki Ciro)
                 val dailyDiff = kpi.dailyDiff
                 if (dailyDiff != null) {
-                    val isPositive = dailyDiff > 0.0
-                    val diffTextColor = if (isPositive) PositiveDiffColor else NegativeDiffColor
-                    val diffBadgeBg = if (isPositive) {
-                        Color(0xFF16A34A).copy(alpha = 0.12f)
-                    } else {
-                        Color(0xFFDC2626).copy(alpha = 0.12f)
+                    val roundedDiff = dailyDiff.roundToInt()
+                    val diffTextColor = when {
+                        roundedDiff > 0 -> PositiveDiffColor
+                        roundedDiff < 0 -> NegativeDiffColor
+                        else -> Slate700
+                    }
+                    val diffBadgeBg = when {
+                        roundedDiff > 0 -> Color(0xFF16A34A).copy(alpha = 0.12f)
+                        roundedDiff < 0 -> Color(0xFFDC2626).copy(alpha = 0.12f)
+                        else -> Slate100
                     }
                     val formattedDiff = formatSignedDiffTl(dailyDiff)
 

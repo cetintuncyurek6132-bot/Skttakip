@@ -58,7 +58,7 @@ import java.util.Locale
 fun ProductsScreen(
     products: List<Product>,
     allProducts: List<Product> = products,
-    totalRegisteredCount: Int = remember(allProducts) { allProducts.count { it.sktTarihi > 0L && it.stokAdedi > 0 } },
+    totalRegisteredCount: Int = remember(allProducts) { allProducts.count { !it.isDeleted && it.sktTarihi > 0L && it.stokAdedi > 0 } },
     searchQuery: String,
     selectedFilter: ProductFilter,
     selectedGroupFilter: ProductGroupFilter = ProductGroupFilter.ALL,

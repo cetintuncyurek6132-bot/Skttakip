@@ -61,8 +61,14 @@ import com.example.ui.theme.NormalGreenBorder
 import com.example.ui.theme.NormalGreenContainer
 import com.example.ui.theme.NormalGreenDark
 import com.example.ui.theme.Slate500
+import com.example.ui.theme.SoonYellowBorder
+import com.example.ui.theme.SoonYellowContainer
+import com.example.ui.theme.SoonYellowDark
 import com.example.ui.theme.TurquoiseDark
 import com.example.ui.theme.TurquoisePrimary
+import com.example.ui.theme.WarningBlueBorder
+import com.example.ui.theme.WarningBlueContainer
+import com.example.ui.theme.WarningBlueDark
 
 
 enum class SktRiskFilter {
@@ -87,7 +93,7 @@ fun ProductDetailSktTabContent(
 ) {
 
     val allValidSktProducts = remember(matchingProducts) {
-        matchingProducts.filter { it.sktTarihi > 0L && it.stokAdedi > 0 }.sortedBy { it.sktTarihi }
+        matchingProducts.filter { !it.isDeleted && it.sktTarihi > 0L && it.stokAdedi > 0 }.sortedBy { it.sktTarihi }
     }
 
     // Geçmiş StockLog'lara dayalı Akıllı Fire / Satış Öngörüsü
@@ -109,23 +115,23 @@ fun ProductDetailSktTabContent(
     val todayMidnight by com.example.util.rememberTodayMidnight()
 
     val expiredOrNearCount = remember(allValidSktProducts, todayMidnight) {
-        allValidSktProducts.filter { it.getRemainingDays(todayMidnight) <= 3 }.sumOf { maxOf(0, it.stokAdedi) }
+        allValidSktProducts.filter { it.getRemainingDays(todayMidnight) <= 0 }.sumOf { maxOf(0, it.stokAdedi) }
     }
 
     val criticalCount = remember(allValidSktProducts, todayMidnight) {
-        allValidSktProducts.filter { it.getRemainingDays(todayMidnight) in 4..15 }.sumOf { maxOf(0, it.stokAdedi) }
+        allValidSktProducts.filter { it.getRemainingDays(todayMidnight) in 1..7 }.sumOf { maxOf(0, it.stokAdedi) }
     }
 
     val safeCount = remember(allValidSktProducts, todayMidnight) {
-        allValidSktProducts.filter { it.getRemainingDays(todayMidnight) >= 16 }.sumOf { maxOf(0, it.stokAdedi) }
+        allValidSktProducts.filter { it.getRemainingDays(todayMidnight) >= 8 }.sumOf { maxOf(0, it.stokAdedi) }
     }
 
     val displayedSktProducts = remember(allValidSktProducts, selectedRiskFilter, todayMidnight) {
         when (selectedRiskFilter) {
             SktRiskFilter.ALL -> allValidSktProducts
-            SktRiskFilter.EXPIRED_NEAR -> allValidSktProducts.filter { it.getRemainingDays(todayMidnight) <= 3 }
-            SktRiskFilter.CRITICAL -> allValidSktProducts.filter { it.getRemainingDays(todayMidnight) in 4..15 }
-            SktRiskFilter.SAFE -> allValidSktProducts.filter { it.getRemainingDays(todayMidnight) >= 16 }
+            SktRiskFilter.EXPIRED_NEAR -> allValidSktProducts.filter { it.getRemainingDays(todayMidnight) <= 0 }
+            SktRiskFilter.CRITICAL -> allValidSktProducts.filter { it.getRemainingDays(todayMidnight) in 1..7 }
+            SktRiskFilter.SAFE -> allValidSktProducts.filter { it.getRemainingDays(todayMidnight) >= 8 }
         }
     }
 
@@ -138,10 +144,10 @@ fun ProductDetailSktTabContent(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // RED: EXPIRED / NEAR (0-3 GÜN)
+            // RED: EXPIRED / TODAY (<= 0 GÜN)
             ClickableRiskCard(
                 modifier = Modifier.weight(1f),
-                title = "0-3 Gün",
+                title = "Süresi Geçen",
                 count = expiredOrNearCount,
                 accentColor = ExpiredRed,
                 containerColor = ExpiredRedContainer,
@@ -152,10 +158,10 @@ fun ProductDetailSktTabContent(
                 }
             )
 
-            // ORANGE: CRITICAL (4-15 GÜN)
+            // ORANGE: CRITICAL (1-7 GÜN)
             ClickableRiskCard(
                 modifier = Modifier.weight(1f),
-                title = "4-15 Gün",
+                title = "1-7 Gün",
                 count = criticalCount,
                 accentColor = CriticalOrange,
                 containerColor = CriticalOrangeContainer,
@@ -166,10 +172,10 @@ fun ProductDetailSktTabContent(
                 }
             )
 
-            // GREEN: SAFE (16+ GÜN)
+            // GREEN: SAFE (8+ GÜN)
             ClickableRiskCard(
                 modifier = Modifier.weight(1f),
-                title = "16+ Gün",
+                title = "8+ Gün",
                 count = safeCount,
                 accentColor = NormalGreen,
                 containerColor = NormalGreenContainer,
@@ -281,9 +287,9 @@ fun ProductDetailSktTabContent(
                         ) {
                             Text(
                                 text = when (selectedRiskFilter) {
-                                    SktRiskFilter.EXPIRED_NEAR -> "0-3 Gün Filtreli"
-                                    SktRiskFilter.CRITICAL -> "4-15 Gün Filtreli"
-                                    SktRiskFilter.SAFE -> "16+ Gün Filtreli"
+                                    SktRiskFilter.EXPIRED_NEAR -> "Süresi Geçen Filtreli"
+                                    SktRiskFilter.CRITICAL -> "1-7 Gün Filtreli"
+                                    SktRiskFilter.SAFE -> "8+ Gün Filtreli"
                                     else -> ""
                                 },
                                 fontSize = 9.5.sp,
@@ -359,8 +365,10 @@ fun ProductDetailSktTabContent(
                     val (badgeText, badgeBg, badgeTextColor) = when {
                         daysRemaining < 0 -> Triple("${kotlin.math.abs(daysRemaining)} gün geçti", ExpiredRedContainer, ExpiredRedDark)
                         daysRemaining == 0L -> Triple("Son gün", ExpiredRedContainer, ExpiredRedDark)
-                        daysRemaining in 1..3 -> Triple("$daysRemaining gün kaldı", ExpiredRedContainer, ExpiredRedDark)
-                        daysRemaining in 4..15 -> Triple("$daysRemaining gün kaldı", CriticalOrangeContainer, CriticalOrangeDark)
+                        daysRemaining == 1L -> Triple("Yarın", CriticalOrangeContainer, CriticalOrangeDark)
+                        daysRemaining in 2..7 -> Triple("$daysRemaining gün kaldı", CriticalOrangeContainer, CriticalOrangeDark)
+                        daysRemaining in 8..15 -> Triple("$daysRemaining gün kaldı", SoonYellowContainer, SoonYellowDark)
+                        daysRemaining in 16..30 -> Triple("$daysRemaining gün kaldı", WarningBlueContainer, WarningBlueDark)
                         else -> Triple("$daysRemaining gün kaldı", NormalGreenContainer, NormalGreenDark)
                     }
 
@@ -436,24 +444,24 @@ fun ProductDetailSktTabContent(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(
                                     onClick = { onEditSktItem(item) },
-                                    modifier = Modifier.size(32.dp)
+                                    modifier = Modifier.size(48.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Edit,
                                         contentDescription = "SKT Düzenle",
                                         tint = Slate500,
-                                        modifier = Modifier.size(16.dp)
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 }
                                 IconButton(
                                     onClick = { onDeleteSkt(item) },
-                                    modifier = Modifier.size(32.dp)
+                                    modifier = Modifier.size(48.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Delete,
                                         contentDescription = "SKT Sil",
                                         tint = Slate500,
-                                        modifier = Modifier.size(16.dp)
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 }
                             }

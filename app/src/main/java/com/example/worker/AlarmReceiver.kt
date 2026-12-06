@@ -15,12 +15,13 @@ class AlarmReceiver : BroadcastReceiver() {
             return
         }
 
-        // Alarm triggered: perform check & show notification in background
+        // Alarm triggered: perform check & show notification in background, then schedule next day
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 MorningCheckWorker.performDirectCheckAndNotify(context)
             } finally {
+                MorningCheckWorker.scheduleExactAlarm(context)
                 pendingResult.finish()
             }
         }

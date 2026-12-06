@@ -111,7 +111,6 @@ fun GlobalSearchDialog(
     Popup(
         onDismissRequest = {
             onDismiss()
-            onSearchQueryChange("")
             focusManager.clearFocus(force = true)
         },
         properties = PopupProperties(
@@ -126,7 +125,6 @@ fun GlobalSearchDialog(
                 .background(Color.Black.copy(alpha = 0.65f))
                 .clickable {
                     onDismiss()
-                    onSearchQueryChange("")
                     focusManager.clearFocus(force = true)
                 }
         ) {
@@ -224,7 +222,7 @@ fun GlobalSearchDialog(
                                             keyboardController?.hide()
                                         }
                                     },
-                                    modifier = Modifier.size(28.dp)
+                                    modifier = Modifier.size(48.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Close,
@@ -309,7 +307,6 @@ fun GlobalSearchDialog(
                                 Button(
                                     onClick = {
                                         onDismiss()
-                                        onSearchQueryChange("")
                                         focusManager.clearFocus(force = true)
                                         onAddNewProductClick()
                                     },
@@ -349,7 +346,6 @@ fun GlobalSearchDialog(
                                     Surface(
                                         onClick = {
                                             onDismiss()
-                                            onSearchQueryChange("")
                                             focusManager.clearFocus(force = true)
                                             onProductClick(product)
                                         },

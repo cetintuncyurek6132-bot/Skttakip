@@ -63,14 +63,17 @@ fun ReyonRiskSummarySection(
     stockLogs: List<StockLog>,
     modifier: Modifier = Modifier
 ) {
-    val todayMidnight = remember { getTodayMidnightMillis() }
+    val todayMidnight by com.example.util.rememberTodayMidnight()
+    val activeProducts = remember(products) {
+        products.filter { !it.isDeleted }
+    }
 
     // Dolap ve Gıda Ürün Grupları
-    val dolapProducts = remember(products) {
-        products.filter { it.stokAdedi > 0 && it.sktTarihi > 0L && it.kategori.equals("Dolap", ignoreCase = true) }
+    val dolapProducts = remember(activeProducts) {
+        activeProducts.filter { it.stokAdedi > 0 && it.sktTarihi > 0L && it.kategori.equals("Dolap", ignoreCase = true) }
     }
-    val gidaProducts = remember(products) {
-        products.filter { it.stokAdedi > 0 && it.sktTarihi > 0L && !it.kategori.equals("Dolap", ignoreCase = true) }
+    val gidaProducts = remember(activeProducts) {
+        activeProducts.filter { it.stokAdedi > 0 && it.sktTarihi > 0L && !it.kategori.equals("Dolap", ignoreCase = true) }
     }
 
     // Dolap İstatistikleri
@@ -86,18 +89,18 @@ fun ReyonRiskSummarySection(
     }
 
     // Dolap Logları (Fire & Satış)
-    val dolapFireLogs = remember(stockLogs, products) {
+    val dolapFireLogs = remember(stockLogs, activeProducts) {
         stockLogs.filter { log ->
-            log.actionType == "FIRE" && products.any { p ->
+            log.actionType == "FIRE" && activeProducts.any { p ->
                 (p.barkod.isNotBlank() && p.barkod == log.barcode && p.kategori.equals("Dolap", ignoreCase = true)) ||
                 (p.urunAdi.equals(log.productName, ignoreCase = true) && p.kategori.equals("Dolap", ignoreCase = true))
             }
         }.sumOf { it.quantity }
     }
     // Dolap satış logları
-    val dolapSoldLogs = remember(stockLogs, products) {
+    val dolapSoldLogs = remember(stockLogs, activeProducts) {
         stockLogs.filter { log ->
-            log.actionType == "SATIS" && products.any { p ->
+            log.actionType == "SATIS" && activeProducts.any { p ->
                 (p.barkod.isNotBlank() && p.barkod == log.barcode && p.kategori.equals("Dolap", ignoreCase = true)) ||
                 (p.urunAdi.equals(log.productName, ignoreCase = true) && p.kategori.equals("Dolap", ignoreCase = true))
             }
@@ -126,17 +129,17 @@ fun ReyonRiskSummarySection(
         gidaCritical.sumOf { it.stokAdedi } + gidaExpired.sumOf { it.stokAdedi }
     }
 
-    val gidaFireLogs = remember(stockLogs, products) {
+    val gidaFireLogs = remember(stockLogs, activeProducts) {
         stockLogs.filter { log ->
-            log.actionType == "FIRE" && products.any { p ->
+            log.actionType == "FIRE" && activeProducts.any { p ->
                 (p.barkod.isNotBlank() && p.barkod == log.barcode && !p.kategori.equals("Dolap", ignoreCase = true)) ||
                 (p.urunAdi.equals(log.productName, ignoreCase = true) && !p.kategori.equals("Dolap", ignoreCase = true))
             }
         }.sumOf { it.quantity }
     }
-    val gidaSoldLogs = remember(stockLogs, products) {
+    val gidaSoldLogs = remember(stockLogs, activeProducts) {
         stockLogs.filter { log ->
-            log.actionType == "SATIS" && products.any { p ->
+            log.actionType == "SATIS" && activeProducts.any { p ->
                 (p.barkod.isNotBlank() && p.barkod == log.barcode && !p.kategori.equals("Dolap", ignoreCase = true)) ||
                 (p.urunAdi.equals(log.productName, ignoreCase = true) && !p.kategori.equals("Dolap", ignoreCase = true))
             }

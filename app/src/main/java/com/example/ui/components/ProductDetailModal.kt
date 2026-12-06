@@ -231,7 +231,7 @@ fun ProductDetailModal(
                     val adetselShape = RoundedCornerShape(8.dp)
                     Box(
                         modifier = Modifier
-                            .height(31.dp)
+                            .height(38.dp)
                             .clip(adetselShape)
                             .background(TurquoiseDark)
                             .clickable(
@@ -240,7 +240,7 @@ fun ProductDetailModal(
                             ) {
                                 showAddToAdetselDialog = true
                             }
-                            .padding(horizontal = 7.dp)
+                            .padding(horizontal = 8.dp)
                             .testTag("detail_add_to_adetsel_button"),
                         contentAlignment = Alignment.Center
                     ) {
@@ -252,12 +252,12 @@ fun ProductDetailModal(
                                 imageVector = Icons.Default.Calculate,
                                 contentDescription = "Sayıma Ekle",
                                 tint = Color.White,
-                                modifier = Modifier.size(13.dp)
+                                modifier = Modifier.size(14.dp)
                             )
                             Text(
                                 text = "Sayıma Ekle",
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 11.sp,
+                                fontSize = 11.5.sp,
                                 color = Color.White,
                                 maxLines = 1
                             )
@@ -268,14 +268,14 @@ fun ProductDetailModal(
                     val editShape = RoundedCornerShape(8.dp)
                     Box(
                         modifier = Modifier
-                            .height(31.dp)
+                            .height(38.dp)
                             .clip(editShape)
                             .border(BorderStroke(1.2.dp, TurquoiseDark), editShape)
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = ripple(bounded = true, color = TurquoiseDark)
                             ) { onEditClick(currentProduct) }
-                            .padding(horizontal = 7.dp)
+                            .padding(horizontal = 8.dp)
                             .testTag("detail_edit_product_button"),
                         contentAlignment = Alignment.Center
                     ) {
@@ -287,12 +287,12 @@ fun ProductDetailModal(
                                 imageVector = Icons.Default.Edit,
                                 contentDescription = "Düzenle",
                                 tint = TurquoiseDark,
-                                modifier = Modifier.size(13.dp)
+                                modifier = Modifier.size(14.dp)
                             )
                             Text(
                                 text = "Düzenle",
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 11.sp,
+                                fontSize = 11.5.sp,
                                 color = TurquoiseDark,
                                 maxLines = 1
                             )
@@ -302,11 +302,11 @@ fun ProductDetailModal(
                     // Kapat Butonu
                     Box(
                         modifier = Modifier
-                            .size(28.dp)
+                            .size(48.dp)
                             .clip(CircleShape)
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
-                                indication = ripple(bounded = true, radius = 14.dp)
+                                indication = ripple(bounded = true, radius = 24.dp)
                             ) { dismissSheet() }
                             .testTag("close_detail_modal_button"),
                         contentAlignment = Alignment.Center
@@ -315,7 +315,7 @@ fun ProductDetailModal(
                             imageVector = Icons.Default.Close,
                             contentDescription = "Kapat",
                             tint = Slate700,
-                            modifier = Modifier.size(17.dp)
+                            modifier = Modifier.size(19.dp)
                         )
                     }
                 }
@@ -579,18 +579,25 @@ private fun AddToAdetselQuantityDialog(
 
                     Box(
                         modifier = Modifier
-                            .size(32.dp)
+                            .size(48.dp)
                             .clip(CircleShape)
-                            .background(Color(0xFFF1F5F9))
                             .clickable { onDismiss() },
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Kapat",
-                            tint = Slate700,
-                            modifier = Modifier.size(18.dp)
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFFF1F5F9)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Kapat",
+                                tint = Slate700,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
 

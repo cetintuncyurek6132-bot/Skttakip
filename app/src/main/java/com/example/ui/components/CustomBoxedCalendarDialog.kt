@@ -67,6 +67,7 @@ import java.util.Locale
 @Composable
 fun CustomBoxedCalendarDialog(
     initialDateMillis: Long,
+    title: String = "SON KULLANMA TARİHİ",
     onDismissRequest: () -> Unit,
     onDateSelected: (Long) -> Unit
 ) {
@@ -118,7 +119,7 @@ fun CustomBoxedCalendarDialog(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "SON KULLANMA TARİHİ",
+                            text = title,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = MaterialTheme.colorScheme.primary,
@@ -135,7 +136,7 @@ fun CustomBoxedCalendarDialog(
 
                     IconButton(
                         onClick = onDismissRequest,
-                        modifier = Modifier.size(32.dp)
+                        modifier = Modifier.size(48.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
@@ -169,7 +170,7 @@ fun CustomBoxedCalendarDialog(
                                     add(Calendar.MONTH, -1)
                                 }
                             },
-                            modifier = Modifier.size(38.dp)
+                            modifier = Modifier.size(48.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.ChevronLeft,
@@ -194,7 +195,7 @@ fun CustomBoxedCalendarDialog(
                                     add(Calendar.MONTH, 1)
                                 }
                             },
-                            modifier = Modifier.size(38.dp)
+                            modifier = Modifier.size(48.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.ChevronRight,

@@ -84,6 +84,7 @@ import com.example.ui.theme.Slate900
 import com.example.ui.theme.TurquoiseDark
 import com.example.ui.theme.TurquoisePrimary
 import com.example.util.ProductImageGenerator
+import kotlinx.coroutines.launch
 
 enum class ShareCategory {
     TODAY_EXACT,
@@ -103,7 +104,9 @@ fun WhatsAppShareModal(
 
     var selectedCategory by remember { mutableStateOf(ShareCategory.TODAY_EXACT) }
     var isPreviewMode by remember { mutableStateOf(false) }
+    var isGeneratingBitmaps by remember { mutableStateOf(false) }
     var generatedBitmaps by remember { mutableStateOf<List<Bitmap>>(emptyList()) }
+    val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
 
     // 4 Kategori Filtre Listeleri:
     // a) "Bugün Son Olan": getRemainingDays() == 0
@@ -196,9 +199,9 @@ fun WhatsAppShareModal(
                 }
 
                 IconButton(
-                    onClick = onDismiss,
+                    onClick = dismissSheet,
                     modifier = Modifier
-                        .size(36.dp)
+                        .size(48.dp)
                         .testTag("close_share_modal_button")
                 ) {
                     Icon(
@@ -605,15 +608,23 @@ fun WhatsAppShareModal(
                 Button(
                     onClick = {
                         val chosenProducts = currentCategoryProducts.filter { selectedProductIds.contains(it.id) }
-                        if (chosenProducts.isNotEmpty()) {
-                            generatedBitmaps = ProductImageGenerator.createCleanWhatsAppShareBitmaps(
-                                productList = chosenProducts,
-                                todayMidnight = todayMidnight
-                            )
-                            isPreviewMode = true
+                        if (chosenProducts.isNotEmpty() && !isGeneratingBitmaps) {
+                            isGeneratingBitmaps = true
+                            coroutineScope.launch {
+                                val bitmaps = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                                    ProductImageGenerator.createCleanWhatsAppShareBitmaps(
+                                        productList = chosenProducts,
+                                        todayMidnight = todayMidnight
+                                    )
+                                }
+                                generatedBitmaps.forEach { if (!it.isRecycled) it.recycle() }
+                                generatedBitmaps = bitmaps
+                                isGeneratingBitmaps = false
+                                isPreviewMode = true
+                            }
                         }
                     },
-                    enabled = selectedProductIds.isNotEmpty(),
+                    enabled = selectedProductIds.isNotEmpty() && !isGeneratingBitmaps,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 4.dp, vertical = 4.dp)
@@ -625,19 +636,34 @@ fun WhatsAppShareModal(
                     ),
                     shape = RoundedCornerShape(16.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Visibility,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Önizle (${selectedProductIds.size} Ürün)",
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 14.5.sp,
-                        color = Color.White
-                    )
+                    if (isGeneratingBitmaps) {
+                        androidx.compose.material3.CircularProgressIndicator(
+                            color = Color.White,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Hazırlanıyor...",
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 14.5.sp,
+                            color = Color.White
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.Visibility,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Önizle (${selectedProductIds.size} Ürün)",
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 14.5.sp,
+                            color = Color.White
+                        )
+                    }
                 }
             } else {
                 // =============================================================

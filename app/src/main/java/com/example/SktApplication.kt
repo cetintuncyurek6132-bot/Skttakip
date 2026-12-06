@@ -58,8 +58,8 @@ class SktApplication : Application() {
             val isMainThread = Looper.myLooper() == Looper.getMainLooper()
 
             if (!isMainThread) {
-                // Background thread error: log and swallow to avoid app crash
-                Log.w(TAG, "Suppressed background thread crash to keep UI active. Thread: ${thread.name}")
+                Log.e(TAG, "Uncaught exception on background thread '${thread.name}'; delegating to default handler.", throwable)
+                defaultHandler?.uncaughtException(thread, throwable)
                 return@setDefaultUncaughtExceptionHandler
             }
 

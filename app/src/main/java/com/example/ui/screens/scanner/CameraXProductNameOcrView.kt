@@ -3,6 +3,7 @@ package com.example.ui.screens.scanner
 import android.annotation.SuppressLint
 import android.util.Size
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
@@ -14,8 +15,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
@@ -33,6 +36,7 @@ import java.util.concurrent.Executors
 fun CameraXProductNameOcrView(
     isFlashOn: Boolean,
     isLocked: Boolean,
+    onTap: (() -> Unit)? = null,
     onParsedResult: (String) -> Unit
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -44,6 +48,23 @@ fun CameraXProductNameOcrView(
     val previewViewRef = remember { mutableStateOf<PreviewView?>(null) }
     val previewUseCaseRef = remember { mutableStateOf<Preview?>(null) }
     val imageAnalysisRef = remember { mutableStateOf<ImageAnalysis?>(null) }
+    val currentOnTap by rememberUpdatedState(onTap)
+    val currentIsLocked by rememberUpdatedState(isLocked)
+
+    fun triggerAutoFocus(pointX: Float? = null, pointY: Float? = null) {
+        val pv = previewViewRef.value ?: return
+        val cam = cameraRef.value ?: return
+        try {
+            val w = pv.width.toFloat().takeIf { it > 0f } ?: return
+            val h = pv.height.toFloat().takeIf { it > 0f } ?: return
+            val point = pv.meteringPointFactory.createPoint(pointX ?: (w / 2f), pointY ?: (h / 2f))
+            val action = FocusMeteringAction.Builder(
+                point,
+                FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE
+            ).setAutoCancelDuration(2, java.util.concurrent.TimeUnit.SECONDS).build()
+            cam.cameraControl.startFocusAndMetering(action)
+        } catch (_: Exception) {}
+    }
 
     fun rebindCamera() {
         val provider = cameraProviderRef.value ?: return
@@ -124,6 +145,14 @@ fun CameraXProductNameOcrView(
                 scaleType = PreviewView.ScaleType.FILL_CENTER
             }
             previewViewRef.value = previewView
+            previewView.setOnTouchListener { v, event ->
+                if (event.action == android.view.MotionEvent.ACTION_UP) {
+                    triggerAutoFocus(event.x, event.y)
+                    currentOnTap?.invoke()
+                    v.performClick()
+                }
+                true
+            }
             val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
 
             cameraProviderFuture.addListener({
@@ -153,7 +182,7 @@ fun CameraXProductNameOcrView(
                     val minFrameIntervalMs = 200L
 
                     imageAnalysis.setAnalyzer(executor) { imageProxy ->
-                        if (isLocked) {
+                        if (currentIsLocked) {
                             imageProxy.close()
                             return@setAnalyzer
                         }

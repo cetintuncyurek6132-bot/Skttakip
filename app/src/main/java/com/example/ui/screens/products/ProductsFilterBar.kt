@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
@@ -32,6 +34,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.ProductFilter
 import com.example.ui.ProductGroupFilter
+import com.example.ui.theme.CriticalOrange
+import com.example.ui.theme.ExpiredRed
+import com.example.ui.theme.SoonYellowDark
 import com.example.ui.theme.TurquoiseDark
 import com.example.ui.theme.TurquoisePrimary
 import java.text.SimpleDateFormat
@@ -55,11 +60,13 @@ fun FilterChipBadge(
         shape = RoundedCornerShape(10.dp),
         color = if (selected) selectedColor else unselectedContainerColor,
         border = if (selected) null else BorderStroke(1.dp, unselectedBorderColor),
-        modifier = modifier.height(34.dp)
+        modifier = modifier
+            .defaultMinSize(minHeight = 38.dp)
+            .height(38.dp)
     ) {
         Row(
             modifier = Modifier
-                .padding(horizontal = 10.dp)
+                .padding(horizontal = 11.dp)
                 .fillMaxHeight(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
@@ -139,8 +146,9 @@ fun ProductsFilterBar(
                                 contentDescription = "Tarih Filtresini Temizle",
                                 tint = Color.White,
                                 modifier = Modifier
-                                    .size(15.dp)
+                                    .size(18.dp)
                                     .clickable { onClearDateRange() }
+                                    .padding(2.dp)
                             )
                         }
                     } else null,
@@ -151,22 +159,58 @@ fun ProductsFilterBar(
 
             // 2. "Tümü (X)"
             item {
-                val isAllSelected = selectedFilter == ProductFilter.ALL && !hasDateFilter
+                val isAllSelected = selectedFilter == ProductFilter.ALL &&
+                    selectedGroupFilter == ProductGroupFilter.ALL &&
+                    !hasDateFilter
                 val allLabel = if (totalProductCount > 0) "Tümü ($totalProductCount)" else "Tümü"
 
                 FilterChipBadge(
                     selected = isAllSelected,
                     onClick = {
                         onFilterSelect(ProductFilter.ALL)
+                        if (selectedGroupFilter != ProductGroupFilter.ALL) {
+                            onGroupFilterSelect(ProductGroupFilter.ALL)
+                        }
                         if (hasDateFilter) onClearDateRange()
                     },
                     selectedColor = TurquoisePrimary,
                     selectedContentColor = Color.White,
                     label = allLabel,
-                    modifier = Modifier
-                        .testTag("filter_chip_all")
-                        .testTag("filter_chip_TÜMÜ")
+                    modifier = Modifier.testTag("filter_chip_all")
                 )
+            }
+
+            // Dashboard / Bildirim yönlendirmesi ile aktif olan özel durum filtresi rozeti
+            if (selectedFilter == ProductFilter.EXPIRED ||
+                selectedFilter == ProductFilter.CRITICAL ||
+                selectedFilter == ProductFilter.SOON ||
+                selectedFilter == ProductFilter.HIGH_STOCK
+            ) {
+                item {
+                    val (activeLabel, activeColor) = when (selectedFilter) {
+                        ProductFilter.EXPIRED -> "Süresi Geçen" to ExpiredRed
+                        ProductFilter.CRITICAL -> "Kritik (1-7 Gün)" to CriticalOrange
+                        ProductFilter.SOON -> "Yakın (8-15 Gün)" to SoonYellowDark
+                        ProductFilter.HIGH_STOCK -> "Yüksek Stok" to Color(0xFF4338CA)
+                        else -> "" to TurquoisePrimary
+                    }
+                    FilterChipBadge(
+                        selected = true,
+                        onClick = { onFilterSelect(ProductFilter.ALL) },
+                        selectedColor = activeColor,
+                        selectedContentColor = Color.White,
+                        trailingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Clear,
+                                contentDescription = "Durum Filtresini Kaldır",
+                                tint = Color.White,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        },
+                        label = activeLabel,
+                        modifier = Modifier.testTag("filter_chip_active_status")
+                    )
+                }
             }
 
             // 3. "Önemli"
@@ -175,8 +219,12 @@ fun ProductsFilterBar(
 
                 FilterChipBadge(
                     selected = isImportantSelected,
-                    onClick = { onFilterSelect(ProductFilter.IMPORTANT) },
-                    selectedColor = Color(0xFFD97706), // Kehribar / Sarı renk tonu
+                    onClick = {
+                        onFilterSelect(
+                            if (isImportantSelected) ProductFilter.ALL else ProductFilter.IMPORTANT
+                        )
+                    },
+                    selectedColor = Color(0xFFD97706),
                     selectedContentColor = Color.White,
                     icon = {
                         Icon(
@@ -187,9 +235,7 @@ fun ProductsFilterBar(
                         )
                     },
                     label = "Önemli",
-                    modifier = Modifier
-                        .testTag("filter_chip_important")
-                        .testTag("filter_chip_ÖNEMLİ")
+                    modifier = Modifier.testTag("filter_chip_important")
                 )
             }
 
@@ -199,8 +245,12 @@ fun ProductsFilterBar(
 
                 FilterChipBadge(
                     selected = isUrgentSelected,
-                    onClick = { onFilterSelect(ProductFilter.URGENT_0_TO_7) },
-                    selectedColor = Color(0xFFDC2626), // Kırmızı / Turuncu dikkat çekici container
+                    onClick = {
+                        onFilterSelect(
+                            if (isUrgentSelected) ProductFilter.ALL else ProductFilter.URGENT_0_TO_7
+                        )
+                    },
+                    selectedColor = Color(0xFFDC2626),
                     selectedContentColor = Color.White,
                     icon = {
                         Icon(
@@ -211,11 +261,53 @@ fun ProductsFilterBar(
                         )
                     },
                     label = "Acil (Son 7 Gün)",
-                    modifier = Modifier
-                        .testTag("filter_chip_last_2_days")
-                        .testTag("filter_chip_urgent")
-                        .testTag("filter_chip_Acil (Son 7 Gün)")
-                        .testTag("filter_chip_Son 2 Gün")
+                    modifier = Modifier.testTag("filter_chip_urgent")
+                )
+            }
+
+            // 5. Reyon / Grup Filtreleri (Dolap / Gıda)
+            item {
+                val isDolap = selectedGroupFilter == ProductGroupFilter.DOLAP
+                FilterChipBadge(
+                    selected = isDolap,
+                    onClick = { onGroupFilterSelect(ProductGroupFilter.DOLAP) },
+                    selectedColor = Color(0xFF0284C7),
+                    selectedContentColor = Color.White,
+                    label = "Dolap",
+                    modifier = Modifier.testTag("filter_chip_group_dolap")
+                )
+            }
+
+            item {
+                val isGida = selectedGroupFilter == ProductGroupFilter.GIDA
+                FilterChipBadge(
+                    selected = isGida,
+                    onClick = { onGroupFilterSelect(ProductGroupFilter.GIDA) },
+                    selectedColor = Color(0xFF15803D),
+                    selectedContentColor = Color.White,
+                    label = "Gıda",
+                    modifier = Modifier.testTag("filter_chip_group_gida")
+                )
+            }
+
+            // 6. Hızlı Etiket / QR Düzeltme
+            item {
+                FilterChipBadge(
+                    selected = false,
+                    onClick = onOpenQrFixMode,
+                    selectedColor = TurquoiseDark,
+                    unselectedContainerColor = TurquoisePrimary.copy(alpha = 0.12f),
+                    unselectedBorderColor = TurquoisePrimary.copy(alpha = 0.45f),
+                    icon = {
+                        Icon(
+                            imageVector = Icons.Default.QrCodeScanner,
+                            contentDescription = "Etiket / QR",
+                            tint = TurquoiseDark,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    },
+                    label = "Etiket / QR",
+                    modifier = Modifier.testTag("filter_chip_qr_fix")
                 )
             }
         }

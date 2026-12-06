@@ -149,13 +149,8 @@ fun SktTopAppBar(
     val isImeVisible = WindowInsets.isImeVisible
 
     var isSearchExpanded by remember { mutableStateOf(false) }
+    var quickDialogQuery by remember { mutableStateOf("") }
     val focusRequester = remember { FocusRequester() }
-
-    LaunchedEffect(searchQuery) {
-        if (searchQuery.isNotEmpty()) {
-            isSearchExpanded = true
-        }
-    }
 
     LaunchedEffect(isImeVisible) {
         if (!isImeVisible && searchQuery.isEmpty()) {
@@ -518,9 +513,12 @@ fun SktTopAppBar(
 
     GlobalSearchDialog(
         isOpen = isSearchExpanded,
-        onDismiss = { isSearchExpanded = false },
-        searchQuery = searchQuery,
-        onSearchQueryChange = onSearchQueryChange,
+        onDismiss = {
+            isSearchExpanded = false
+            quickDialogQuery = ""
+        },
+        searchQuery = quickDialogQuery,
+        onSearchQueryChange = { quickDialogQuery = it },
         allProducts = allProducts,
         onProductClick = onProductClick,
         onAddNewProductClick = onAddNewProductClick

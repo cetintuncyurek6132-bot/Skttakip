@@ -82,7 +82,7 @@ fun AddSktModal(
     onSaveSkt: (product: Product, sktTarihi: Long, stokAdedi: Int) -> Unit
 ) {
     var stokAdedi by remember(product, isEditMode) {
-        mutableStateOf(if (isEditMode && product.stokAdedi > 0) product.stokAdedi.toString() else "1")
+        mutableStateOf(if (isEditMode) product.stokAdedi.coerceAtLeast(0).toString() else "1")
     }
     val initialDateMillis = remember(product, isEditMode) {
         if (isEditMode && product.sktTarihi > 0L) product.sktTarihi else System.currentTimeMillis()
@@ -96,7 +96,7 @@ fun AddSktModal(
     var lastSavedAdetStr by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(product, isEditMode) {
-        stokAdedi = if (isEditMode && product.stokAdedi > 0) product.stokAdedi.toString() else "1"
+        stokAdedi = if (isEditMode) product.stokAdedi.coerceAtLeast(0).toString() else "1"
         selectedDateMillis = if (isEditMode && product.sktTarihi > 0L) {
             product.sktTarihi
         } else {
@@ -167,7 +167,7 @@ fun AddSktModal(
             IconButton(
                 onClick = onDismiss,
                 modifier = Modifier
-                    .size(36.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
             ) {
                 Icon(
@@ -388,7 +388,8 @@ fun AddSktModal(
                                             indication = ripple(bounded = true, color = TurquoiseDark)
                                         ) {
                                             val current = stokAdedi.toIntOrNull() ?: 0
-                                            if (current > 1) stokAdedi = (current - 1).toString()
+                                            val minStock = if (isEditMode) 0 else 1
+                                            if (current > minStock) stokAdedi = (current - 1).toString()
                                         },
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -535,7 +536,11 @@ fun AddSktModal(
                             (lastSavedDateMillis == selectedDateMillis) &&
                             (lastSavedAdetStr == stokAdedi)
                     if (!isAlreadyCommitted) {
-                        val count = stokAdedi.toIntOrNull()?.coerceAtLeast(1) ?: 1
+                        val count = if (isEditMode) {
+                            stokAdedi.toIntOrNull()?.coerceAtLeast(0) ?: 0
+                        } else {
+                            stokAdedi.toIntOrNull()?.coerceAtLeast(1) ?: 1
+                        }
                         onSaveSkt(product, selectedDateMillis, count)
                         val msg = if (isEditMode) "SKT güncellendi ($count adet)" else "Kaydedildi"
                         Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()

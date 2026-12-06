@@ -321,15 +321,26 @@ class AdetselSayimManager(
                 } else {
                     existingKayit.urunAdi
                 }
+                val keepDone = existingKayit.yapildiMi
+                val newFark = if (keepDone) safeQty - existingKayit.beklenenAdet else 0
+                val newSonuc = if (keepDone) {
+                    when {
+                        newFark == 0 -> "TAM"
+                        newFark < 0 -> "EKSIK"
+                        else -> "FAZLA"
+                    }
+                } else {
+                    ""
+                }
                 val updated = existingKayit.copy(
                     urunAdi = healedName,
                     barkod = existingKayit.barkod.ifBlank { resolvedProduct.barkod },
                     urunKodu = existingKayit.urunKodu.ifBlank { resolvedProduct.urunKodu },
-                    yapildiMi = false,
-                    sayimSonucu = "",
+                    yapildiMi = keepDone,
+                    sayimSonucu = newSonuc,
                     sayilanAdet = safeQty,
-                    farkAdet = 0,
-                    beklenenAdet = 0,
+                    farkAdet = newFark,
+                    beklenenAdet = if (keepDone) existingKayit.beklenenAdet else 0,
                     notlar = if (notlar.isNotBlank()) notlar else existingKayit.notlar,
                     islemTarihi = System.currentTimeMillis()
                 )

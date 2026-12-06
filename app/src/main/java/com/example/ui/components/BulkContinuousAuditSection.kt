@@ -69,6 +69,7 @@ import com.example.ui.theme.Slate900
 import com.example.ui.theme.TurquoiseDark
 import com.example.ui.theme.TurquoisePrimary
 import com.example.ui.viewmodel.BulkContinuousAuditInput
+import com.example.ui.viewmodel.parseTurkishDecimalInput
 import java.text.DecimalFormat
 
 private data class BulkContinuousRowSpec(
@@ -131,7 +132,7 @@ fun BulkContinuousAuditSection(
 
     var periodText by remember { mutableStateOf("") }
     var notesText by remember { mutableStateOf("") }
-    var showValidationError by remember { mutableStateOf(false) }
+    var validationErrorMessage by remember { mutableStateOf<String?>(null) }
     var showMonthYearPicker by remember { mutableStateOf(false) }
 
     if (showMonthYearPicker) {
@@ -140,6 +141,7 @@ fun BulkContinuousAuditSection(
             onDismissRequest = { showMonthYearPicker = false },
             onMonthYearSelected = { chosenPeriod ->
                 periodText = chosenPeriod
+                validationErrorMessage = null
                 showMonthYearPicker = false
             }
         )
@@ -175,13 +177,12 @@ fun BulkContinuousAuditSection(
     }
 
     val totalLiveRevenue = rowSpecs.sumOf { spec ->
-        val raw = revenueInputs[spec.key].orEmpty().replace(',', '.').trim()
-        raw.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
+        parseTurkishDecimalInput(revenueInputs[spec.key].orEmpty(), allowThreeDigitThousandsDots = true)
+            .coerceAtLeast(0.0)
     }
     val totalLiveFire = rowSpecs.sumOf { spec ->
-        val revRaw = revenueInputs[spec.key].orEmpty().replace(',', '.').trim()
-        if (revRaw.isBlank()) 0.0
-        else fireInputs[spec.key].orEmpty().replace(',', '.').trim().toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
+        parseTurkishDecimalInput(fireInputs[spec.key].orEmpty(), allowThreeDigitThousandsDots = true)
+            .coerceAtLeast(0.0)
     }
     val liveGeneralRatio = if (totalLiveRevenue > 0.0) {
         (totalLiveFire / totalLiveRevenue) * 100.0
@@ -239,19 +240,26 @@ fun BulkContinuousAuditSection(
 
             Box(
                 modifier = Modifier
-                    .size(34.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFFF1F5F9))
                     .clickable { onDismiss() }
                     .testTag("bulk_continuous_close_button"),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = Icons.Default.Close,
-                    contentDescription = "Kapat",
-                    tint = Slate700,
-                    modifier = Modifier.size(18.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFFF1F5F9)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Kapat",
+                        tint = Slate700,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
         }
 
@@ -349,8 +357,8 @@ fun BulkContinuousAuditSection(
             rowSpecs.forEach { spec ->
                 val revText = revenueInputs[spec.key].orEmpty()
                 val fireText = fireInputs[spec.key].orEmpty()
-                val parsedRev = revText.replace(',', '.').trim().toDoubleOrNull() ?: 0.0
-                val parsedFire = fireText.replace(',', '.').trim().toDoubleOrNull() ?: 0.0
+                val parsedRev = parseTurkishDecimalInput(revText, allowThreeDigitThousandsDots = true).coerceAtLeast(0.0)
+                val parsedFire = parseTurkishDecimalInput(fireText, allowThreeDigitThousandsDots = true).coerceAtLeast(0.0)
                 val rowRatio = if (parsedRev > 0.0) (parsedFire / parsedRev) * 100.0 else null
 
                 Surface(
@@ -465,7 +473,7 @@ fun BulkContinuousAuditSection(
                                     value = revText,
                                     onValueChange = { input ->
                                         revenueInputs[spec.key] = input.filter { it.isDigit() || it == '.' || it == ',' }
-                                        showValidationError = false
+                                        validationErrorMessage = null
                                     },
                                     placeholder = {
                                         Text(
@@ -500,6 +508,7 @@ fun BulkContinuousAuditSection(
                                     value = fireText,
                                     onValueChange = { input ->
                                         fireInputs[spec.key] = input.filter { it.isDigit() || it == '.' || it == ',' }
+                                        validationErrorMessage = null
                                     },
                                     placeholder = {
                                         Text(
@@ -669,7 +678,7 @@ fun BulkContinuousAuditSection(
             )
         }
 
-        if (showValidationError) {
+        validationErrorMessage?.let { errorMsg ->
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
@@ -677,7 +686,7 @@ fun BulkContinuousAuditSection(
                 border = BorderStroke(1.dp, ExpiredRedBorder)
             ) {
                 Text(
-                    text = "Lütfen kaydetmek için en az bir kategorinin Ciro kutusunu doldurun.",
+                    text = errorMsg,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     color = ExpiredRedDark,
@@ -699,35 +708,39 @@ fun BulkContinuousAuditSection(
         ) {
             Button(
                 onClick = {
+                    val cleanPeriod = periodText.trim()
+                    if (cleanPeriod.isBlank()) {
+                        validationErrorMessage = "Lütfen kaydetmek için önce Dönem seçin."
+                        return@Button
+                    }
                     val entries = rowSpecs.mapNotNull { spec ->
                         val rawRev = revenueInputs[spec.key].orEmpty().trim()
-                        if (rawRev.isEmpty()) {
+                        val rawFire = fireInputs[spec.key].orEmpty().trim()
+                        if (rawRev.isEmpty() && rawFire.isEmpty()) {
                             null
                         } else {
-                            val parsedRev = rawRev.replace(',', '.').toDoubleOrNull()?.coerceAtLeast(0.0)
-                            if (parsedRev == null) {
-                                null
-                            } else {
-                                val rawFire = fireInputs[spec.key].orEmpty().trim()
-                                val parsedFire = rawFire.replace(',', '.').toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
-                                val rawTarget = targetInputs[spec.key].orEmpty().trim()
-                                val parsedTarget = rawTarget.replace(',', '.').toDoubleOrNull()?.takeIf { it > 0.0 }
-                                    ?: initialCategoryTargetRatios[spec.key]?.takeIf { it > 0.0 }
-                                    ?: 1.0
-                                BulkContinuousAuditInput(
-                                    category = spec.key,
-                                    revenue = parsedRev,
-                                    fireCost = parsedFire,
-                                    targetRatio = parsedTarget
-                                )
-                            }
+                            val parsedRev = parseTurkishDecimalInput(rawRev, allowThreeDigitThousandsDots = true)
+                                .coerceAtLeast(0.0)
+                            val parsedFire = parseTurkishDecimalInput(rawFire, allowThreeDigitThousandsDots = true)
+                                .coerceAtLeast(0.0)
+                            val parsedTarget = parseTurkishDecimalInput(
+                                targetInputs[spec.key].orEmpty(),
+                                allowThreeDigitThousandsDots = false
+                            ).takeIf { it > 0.0 }
+                                ?: initialCategoryTargetRatios[spec.key]?.takeIf { it > 0.0 }
+                                ?: 1.0
+                            BulkContinuousAuditInput(
+                                category = spec.key,
+                                revenue = parsedRev,
+                                fireCost = parsedFire,
+                                targetRatio = parsedTarget
+                            )
                         }
                     }
                     if (entries.isEmpty()) {
-                        showValidationError = true
+                        validationErrorMessage = "Lütfen kaydetmek için en az bir kategorinin Ciro veya Fire kutusunu doldurun."
                     } else {
-                        onSaveBulk(periodText.trim(), notesText.trim(), entries)
-                        onDismiss()
+                        onSaveBulk(cleanPeriod, notesText.trim(), entries)
                     }
                 },
                 modifier = Modifier

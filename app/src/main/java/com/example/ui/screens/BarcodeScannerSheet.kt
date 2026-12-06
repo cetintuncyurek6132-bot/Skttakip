@@ -201,13 +201,21 @@ fun BarcodeScannerSheet(
 
     // Debounce manual search input to prevent UI lag/freezing while typing
     LaunchedEffect(manualBarcode) {
-        if (manualBarcode.isBlank()) {
+        val trimmedManual = manualBarcode.trim()
+        if (trimmedManual.isBlank()) {
             if (activeBarcode.isNotBlank()) {
                 activeBarcode = ""
             }
         } else {
             kotlinx.coroutines.delay(350)
-            activeBarcode = manualBarcode.trim()
+            val currentQr = parseShelfQrPayload(activeBarcode)
+            val matchesCurrentQr = currentQr.isShelfQr && (
+                currentQr.barcode.equals(trimmedManual, ignoreCase = true) ||
+                currentQr.productCode?.equals(trimmedManual, ignoreCase = true) == true
+            )
+            if (!matchesCurrentQr) {
+                activeBarcode = trimmedManual
+            }
         }
     }
 
@@ -257,6 +265,9 @@ fun BarcodeScannerSheet(
                     isBatterySaverMode = isBatterySaverMode,
                     isPaused = isCameraAnalysisPaused,
                     requireCloseDistance = false,
+                    onZoomChange = { updatedZoom ->
+                        zoomRatio = updatedZoom
+                    },
                     onDistanceStateChanged = { tooFar ->
                         isBarcodeTooFar = if (isFixQrMode) false else tooFar
                     },
@@ -296,6 +307,7 @@ fun BarcodeScannerSheet(
                                 val realBarcode = shelfData.barcode.ifBlank { trimmedBar }
                                 val pCode = shelfData.productCode
                                 val matchedProd = products.firstOrNull { p ->
+                                    if (p.isDeleted) return@firstOrNull false
                                     val pBar = p.barkod.trim()
                                     val pCodeStr = p.urunKodu.trim()
                                     (realBarcode.isNotBlank() && !realBarcode.startsWith("NO_BARCODE_") && pBar.equals(realBarcode, ignoreCase = true)) ||
@@ -399,11 +411,12 @@ fun BarcodeScannerSheet(
                             selectedProductOverride = null
                             resumeCooldownUntil = now + 1200L
 
-                            val matchedProd = products.findMatchingProducts(cleanBarcode).firstOrNull { p ->
+                            val activeProducts = products.filter { !it.isDeleted }
+                            val matchedProd = activeProducts.findMatchingProducts(cleanBarcode).firstOrNull { p ->
                                 p.urunAdi.isNotBlank() && !p.urunAdi.equals("İSİMSİZ ÜRÜN", ignoreCase = true)
-                            } ?: products.findMatchingProducts(trimmedBar).firstOrNull { p ->
+                            } ?: activeProducts.findMatchingProducts(trimmedBar).firstOrNull { p ->
                                 p.urunAdi.isNotBlank() && !p.urunAdi.equals("İSİMSİZ ÜRÜN", ignoreCase = true)
-                            } ?: products.firstOrNull { p ->
+                            } ?: activeProducts.firstOrNull { p ->
                                 val pBar = p.barkod.trim()
                                 val pCodeStr = p.urunKodu.trim()
                                 (cleanBarcode.isNotBlank() && !cleanBarcode.startsWith("NO_BARCODE_") && pBar.equals(cleanBarcode, ignoreCase = true)) ||
@@ -647,6 +660,7 @@ fun BarcodeScannerSheet(
                 isFlashOn = isFlashOn,
                 onCloseClick = safeDismiss,
                 onModeChange = { isFixMode ->
+                    if (openMode == ScannerOpenMode.ADETSEL_SAYIM && isFixMode) return@ScannerTopControls
                     val targetPage = if (isFixMode) 1 else 0
                     coroutineScope.launch {
                         if (pagerState.currentPage != targetPage || pagerState.targetPage != targetPage) {
@@ -687,6 +701,7 @@ fun BarcodeScannerSheet(
 
             HorizontalPager(
                 state = pagerState,
+                userScrollEnabled = openMode != ScannerOpenMode.ADETSEL_SAYIM,
                 modifier = bottomModifier,
                 verticalAlignment = Alignment.Bottom,
                 flingBehavior = androidx.compose.foundation.pager.PagerDefaults.flingBehavior(state = pagerState),

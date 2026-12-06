@@ -100,6 +100,7 @@ import com.example.ui.screens.adetsel.AdetselSharePreviewModal
 import com.example.ui.screens.adetsel.CompactYapilacakCard
 import com.example.ui.screens.adetsel.CompactYapildiCard
 import com.example.ui.screens.adetsel.barcodeEqualsNormalized
+import com.example.ui.screens.adetsel.deduplicateYapilacakRecords
 import com.example.ui.screens.adetsel.findDatabaseProductsForAdetselSearch
 import com.example.ui.screens.adetsel.findStrictProductMatchByBarcodeOrCode
 import com.example.ui.screens.adetsel.normalizeBarcodeToken
@@ -286,14 +287,7 @@ fun AdetselScreen(
     }
 
     val distinctYapilacakList = remember(yapilacakList) {
-        yapilacakList.distinctBy { item ->
-            when {
-                item.barkod.isNotBlank() -> "B:${item.barkod.trim()}_${item.productId}"
-                item.urunKodu.isNotBlank() -> "K:${item.urunKodu.trim()}_${item.productId}"
-                item.productId > 0 -> "P:${item.productId}"
-                else -> "N:${item.urunAdi.trim().lowercase(ADETSEL_TR_LOCALE)}_${item.id}"
-            }
-        }
+        deduplicateYapilacakRecords(yapilacakList)
     }
 
     val existingYapilacakKeys = remember(distinctYapilacakList) {
@@ -440,8 +434,10 @@ fun AdetselScreen(
     candidateProductToAdd?.let { product ->
         val systemStock = remember(product, allProducts) {
             val matchingStock = allProducts.filter {
-                (it.barkod.isNotBlank() && it.barkod == product.barkod) ||
-                (it.urunKodu.isNotBlank() && it.urunKodu == product.urunKodu)
+                !it.isDeleted && (
+                    (it.barkod.isNotBlank() && !it.barkod.startsWith("NO_BARCODE_") && barcodeEqualsNormalized(it.barkod, product.barkod)) ||
+                    (it.urunKodu.isNotBlank() && barcodeEqualsNormalized(it.urunKodu, product.urunKodu))
+                )
             }.sumOf { it.stokAdedi }
             if (matchingStock > 0) matchingStock else product.stokAdedi
         }

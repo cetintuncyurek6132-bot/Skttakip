@@ -289,7 +289,7 @@ fun AnalyticsScreen(
     var selectedTabIndex by rememberSaveable { mutableIntStateOf(0) } // 0 = Ciro (varsayılan), 1 = Fire
 
     // Zaman filtresi (7, 30, 60 gün)
-    var selectedDays by remember { mutableIntStateOf(30) }
+    var selectedDays by rememberSaveable { mutableIntStateOf(30) }
     val todayMidnight by rememberTodayMidnight()
 
     val fireSummary = remember(products, stockLogs, selectedDays, todayMidnight) {
@@ -952,6 +952,7 @@ fun AnalyticsScreen(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp)
                                         .clip(RoundedCornerShape(10.dp))
                                         .clickable {
                                             val matchedProduct = findMatchingProduct(item.barcode, item.name)
@@ -1076,6 +1077,7 @@ fun AnalyticsScreen(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp)
                                         .clip(RoundedCornerShape(10.dp))
                                         .clickable {
                                             val matchedProduct = findMatchingProduct(item.barcode, item.name)

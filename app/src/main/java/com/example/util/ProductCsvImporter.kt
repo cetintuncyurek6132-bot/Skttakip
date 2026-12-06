@@ -75,6 +75,56 @@ object ProductCsvImporter {
         }
     }
 
+    internal fun splitDelimitedLine(line: String, delimiter: Char): List<String> {
+        val result = mutableListOf<String>()
+        val current = StringBuilder()
+        var inQuotes = false
+        var i = 0
+        while (i < line.length) {
+            val ch = line[i]
+            when {
+                ch == '"' -> {
+                    if (inQuotes && i + 1 < line.length && line[i + 1] == '"') {
+                        current.append('"')
+                        i++
+                    } else {
+                        inQuotes = !inQuotes
+                    }
+                }
+                ch == delimiter && !inQuotes -> {
+                    result.add(cleanField(current.toString()))
+                    current.clear()
+                }
+                else -> current.append(ch)
+            }
+            i++
+        }
+        result.add(cleanField(current.toString()))
+        return result
+    }
+
+    internal fun parsePriceInput(raw: String): Double? {
+        val cleaned = raw
+            .replace("₺", "")
+            .replace("TL", "", ignoreCase = true)
+            .trim()
+        if (cleaned.isEmpty() || !Regex("^\\d+(?:[.,]\\d+)*$").matches(cleaned)) return null
+        val parsed = com.example.ui.viewmodel.parseTurkishDecimalInput(cleaned)
+        return parsed.takeIf { it >= 0.0 && it.isFinite() }
+    }
+
+    private fun isHeaderRow(parts: List<String>): Boolean {
+        val trLocale = java.util.Locale.forLanguageTag("tr-TR")
+        val headerTokens = setOf(
+            "sıra", "sira", "no", "barkod", "barcode", "ürün kodu", "urun kodu", "malzeme",
+            "ürün adı", "urun adi", "kategori", "reyon", "fiyat", "skt", "skt tarihi", "stok", "stok adet"
+        )
+        val matchCount = parts.count { it.trim().lowercase(trLocale) in headerTokens }
+        if (matchCount >= 2) return true
+        val first = parts.firstOrNull()?.trim()?.lowercase(trLocale).orEmpty()
+        return first == "barkod" || first == "barcode" || first == "sıra"
+    }
+
     fun parseLinesWithStats(lines: List<String>, existingKeys: Set<String>): CsvParseResult {
         val batchKeys = mutableSetOf<String>()
         val productsToInsert = mutableListOf<Product>()
@@ -82,38 +132,46 @@ object ProductCsvImporter {
         var duplicateCount = 0
 
         for (rawLine in lines) {
-            val line = rawLine.trim()
-            val lowerLine = line.lowercase(java.util.Locale.forLanguageTag("tr-TR"))
+            val line = rawLine.removePrefix("\uFEFF").trim()
             if (line.isEmpty() || line.startsWith("#")) continue
-            if (lowerLine.contains("barkod") ||
-                lowerLine.contains("ürün adı") || lowerLine.contains("urun adi") ||
-                lowerLine.contains("ürün kodu") || lowerLine.contains("urun kodu")
-            ) {
-                // Header row - automatically skip
-                continue
-            }
             if (isGarbageText(line)) {
                 skippedCount++
                 continue
             }
 
-            val delimiter = if (line.contains(";")) ";" else ","
-            val parts = line.split(delimiter).map { it.trim().removeSurrounding("\"").trim() }
+            val delimiter = when {
+                line.contains(';') -> ';'
+                line.contains('\t') -> '\t'
+                else -> ','
+            }
+            val parts = splitDelimitedLine(line, delimiter)
+            if (isHeaderRow(parts)) {
+                continue
+            }
             if (parts.size < 2) {
                 skippedCount++
                 continue
             }
 
-            // Standard 5-Column Format: Barkod;ÜrünKodu;ÜrünAdı;Fiyat;Kategori
-            val resolvedProduct = if (parts.size >= 5) {
+            // Standard 5-Column Format: Barkod;ÜrünKodu;ÜrünAdı;Fiyat;Kategori (skip if shifted/reyon-prefixed)
+            val looksLikeStandard5Col = parts.size >= 5 &&
+                !ProductDataHealer.isReyonOrRowNumber(parts[0]) &&
+                !ProductDataHealer.is13DigitEan(parts[1]) &&
+                ProductDataHealer.isProductName(parts[2])
+
+            val resolvedProduct = if (looksLikeStandard5Col) {
                 val rawBarkod = parts[0]
                 val urunKodu = parts[1]
                 val urunAdi = parts[2]
-
-                // Price parsing: clean "TL", "₺", change comma to dot
-                val rawPrice = parts[3].replace("₺", "").replace("TL", "", ignoreCase = true).replace(',', '.').trim()
-                val parsedPrice = rawPrice.toDoubleOrNull()?.takeIf { it >= 0.0 }
-                val finalCategory = CategoryClassifier.classifyCategory(urunAdi)
+                val parsedPrice = parsePriceInput(parts[3])
+                val explicitCategory = parts.getOrNull(4)?.trim().orEmpty()
+                val finalCategory = if (explicitCategory.equals("Dolap", ignoreCase = true) ||
+                    explicitCategory.equals("Gıda", ignoreCase = true)
+                ) {
+                    explicitCategory
+                } else {
+                    CategoryClassifier.classifyCategory(urunAdi)
+                }
 
                 val rawProd = Product(
                     barkod = rawBarkod.ifEmpty { urunKodu },
@@ -126,7 +184,7 @@ object ProductCsvImporter {
                 )
                 ProductDataHealer.autoHealProduct(rawProd)
             } else {
-                // Try smart parsing (immune to shifted columns and extra reyon IDs)
+                // Try smart parsing (immune to shifted columns, Sıra No prefixes, and extra reyon IDs)
                 val smartProduct = ProductDataHealer.smartParseProductRow(parts)
                 if (smartProduct != null) {
                     smartProduct
@@ -134,10 +192,7 @@ object ProductCsvImporter {
                     val rawBarkod = parts[0]
                     val urunKodu = parts[1]
                     val urunAdi = parts[2]
-                    val rawPrice = if (parts.size >= 4) {
-                        parts[3].replace("₺", "").replace("TL", "", ignoreCase = true).replace(',', '.').trim()
-                    } else ""
-                    val parsedPrice = rawPrice.toDoubleOrNull()?.takeIf { it >= 0.0 }
+                    val parsedPrice = if (parts.size >= 4) parsePriceInput(parts[3]) else null
                     val finalCategory = CategoryClassifier.classifyCategory(urunAdi)
 
                     val rawProd = Product(

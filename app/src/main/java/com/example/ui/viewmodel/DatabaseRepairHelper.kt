@@ -41,8 +41,11 @@ object DatabaseRepairHelper {
                 val healed = ProductDataHealer.autoHealProduct(p)
                 var isModified = (healed.barkod != p.barkod || healed.urunKodu != p.urunKodu || healed.urunAdi != p.urunAdi || healed.kategori != p.kategori)
                 val trimmedName = healed.urunAdi.trim().replace("\\s+".toRegex(), " ")
-                val cleanBarcode = healed.barkod.trim().filter { it.isDigit() }
-                val cleanUrunKodu = healed.urunKodu.trim().filter { it.isLetterOrDigit() }
+                val rawTrimmedBarcode = healed.barkod.trim()
+                val isSyntheticBarcode = rawTrimmedBarcode.startsWith("NO_BARCODE_", ignoreCase = true)
+                val digitsOnlyBarcode = rawTrimmedBarcode.filter { it.isDigit() }
+                val cleanBarcode = if (!isSyntheticBarcode && digitsOnlyBarcode.length >= 6) digitsOnlyBarcode else rawTrimmedBarcode
+                val cleanUrunKodu = healed.urunKodu.trim().filter { it.isLetterOrDigit() || it == '-' || it == '_' }
                 var newStok = healed.stokAdedi
 
                 if (trimmedName != healed.urunAdi) {
@@ -69,7 +72,7 @@ object DatabaseRepairHelper {
                 }
 
                 val trLocale = java.util.Locale.forLanguageTag("tr-TR")
-                val effectiveBarcode = if (cleanBarcode.isNotEmpty()) cleanBarcode else healed.barkod.trim()
+                val effectiveBarcode = if (cleanBarcode.isNotEmpty()) cleanBarcode else rawTrimmedBarcode
                 val identifier = if (effectiveBarcode.isNotEmpty()) effectiveBarcode else trimmedName.lowercase(trLocale)
                 val formattedSkt = if (finalSkt > 0L) healed.getFormattedSkt() else "SKT_YOK"
 

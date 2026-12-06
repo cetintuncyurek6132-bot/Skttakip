@@ -24,8 +24,10 @@ object ShelfQrParser {
         val dd = rawDate6.substring(4, 6).toIntOrNull() ?: return null
 
         val year = 2000 + yy
-        if (mm in 1..12 && dd in 1..31) {
+        return try {
+            java.time.LocalDate.of(year, mm, dd)
             val cal = Calendar.getInstance(TimeZone.getDefault()).apply {
+                isLenient = false
                 set(Calendar.YEAR, year)
                 set(Calendar.MONTH, mm - 1)
                 set(Calendar.DAY_OF_MONTH, dd)
@@ -35,9 +37,10 @@ object ShelfQrParser {
                 set(Calendar.MILLISECOND, 999)
             }
             val formatted = String.format(Locale.getDefault(), "%02d/%02d/%04d", dd, mm, year)
-            return Pair(cal.timeInMillis, formatted)
+            Pair(cal.timeInMillis, formatted)
+        } catch (_: Exception) {
+            null
         }
-        return null
     }
 
     fun parse(rawInput: String): ShelfQrData {
@@ -192,8 +195,8 @@ object ShelfQrParser {
             }
         }
 
-        // 4. Delimited formats (Pipe, Semicolon, Tab, Asterisk, Slash, Comma)
-        val delimiters = listOf("|", ";", "\t", "*", "/", ",")
+        // 4. Delimited formats (Pipe, Semicolon, Tab, Asterisk) — do NOT split on '/' or ',' so dates and decimal prices stay intact
+        val delimiters = listOf("|", ";", "\t", "*")
         for (delim in delimiters) {
             if (trimmed.contains(delim)) {
                 val parts = trimmed.split(delim).map { it.trim() }.filter { it.isNotEmpty() }
@@ -260,8 +263,8 @@ object ShelfQrParser {
                     val opDigits = op.filter { it.isDigit() }
                     val parsedOpPrice = op.replace(',', '.').toDoubleOrNull()
 
-                    // Check if it's a store prefix (e.g. D724, M101, A101, SOK)
-                    if (op.matches(Regex("^[A-Za-z]{1,4}[0-9]{0,5}$")) && detectedStoreCode == null && op.length in 2..6) {
+                    // Check if it's a store prefix (e.g. D724, M101, A101) — require both letter(s) and at least 2 digits
+                    if (op.matches(Regex("^[A-Za-z]{1,4}[0-9]{2,5}$")) && detectedStoreCode == null && op.length in 3..7) {
                         detectedStoreCode = op
                     }
                     // Check if it's a valid price (e.g. 79, 79.90, 79,90, 129.50) - max 4 digits if integer, 1..9999 TL

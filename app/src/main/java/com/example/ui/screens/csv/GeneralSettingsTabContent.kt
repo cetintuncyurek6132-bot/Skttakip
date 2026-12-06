@@ -244,7 +244,7 @@ fun GeneralSettingsTabContent(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(46.dp),
+                        .height(48.dp),
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
@@ -275,8 +275,9 @@ fun GeneralSettingsTabContent(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
+                        val cleanLatestVer = AppUpdateChecker.sanitizeVersionName(latestVersionName)
                         Text(
-                            text = if (hasUpdateAvailable) "Güncellemeyi Yükle (v$latestVersionName)" else "Güncellemeleri Denetle",
+                            text = if (hasUpdateAvailable) "Güncellemeyi Yükle (v$cleanLatestVer)" else "Güncellemeleri Denetle",
                             fontSize = 13.5.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
@@ -636,7 +637,7 @@ fun GeneralSettingsTabContent(
                 Button(
                     onClick = { showFontPickerDialog = true },
                     modifier = Modifier
-                        .height(36.dp)
+                        .heightIn(min = 48.dp)
                         .testTag("change_app_font_button"),
                     shape = RoundedCornerShape(10.dp),
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
@@ -744,12 +745,16 @@ fun GeneralSettingsTabContent(
     // GÜNCELLEME İNDİRME DİYALOĞU
     // ========================================================
     if (updateInfoDialog != null) {
+        val cleanDialogVer = AppUpdateChecker.sanitizeVersionName(updateInfoDialog?.latestVersionName.orEmpty())
         com.example.ui.components.AppUpdateDialog(
             updateInfo = updateInfoDialog!!,
             isDownloading = downloadProgressInfo.isDownloading,
             downloadProgress = downloadProgressInfo.progress,
             downloadedBytes = downloadProgressInfo.downloadedBytes,
             totalBytes = downloadProgressInfo.totalBytes,
+            isDownloadCompleted = downloadProgressInfo.isCompleted &&
+                (downloadProgressInfo.versionName.isBlank() ||
+                    downloadProgressInfo.versionName.equals(cleanDialogVer, ignoreCase = true)),
             onConfirmUpdate = {
                 val downloadUrl = updateInfoDialog?.downloadUrl.orEmpty()
                 if (downloadUrl.isNotBlank()) {
@@ -839,6 +844,7 @@ fun FontPickerDialog(
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
                             .testTag("font_option_$fontOption")
                     ) {
                         Row(
@@ -880,7 +886,7 @@ fun FontPickerDialog(
                             } else {
                                 RadioButton(
                                     selected = isSelected,
-                                    onClick = { onSelectFont(fontOption) },
+                                    onClick = null,
                                     enabled = !isDownloading,
                                     colors = RadioButtonDefaults.colors(
                                         selectedColor = TurquoisePrimary,
@@ -1014,7 +1020,7 @@ private fun ToneSelectionDialog(
 
                 IconButton(
                     onClick = onDismiss,
-                    modifier = Modifier.size(32.dp)
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
@@ -1085,7 +1091,7 @@ private fun ToneSelectionDialog(
                     onClick = onDismiss,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(46.dp),
+                        .height(48.dp),
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = TurquoisePrimary)
                 ) {
@@ -1115,7 +1121,9 @@ private fun ToneOptionItem(
             1.dp,
             if (isSelected) TurquoisePrimary else Color(0xFFE2E8F0)
         ),
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
     ) {
         Row(
             modifier = Modifier
@@ -1159,7 +1167,7 @@ private fun ToneOptionItem(
 
                 RadioButton(
                     selected = isSelected,
-                    onClick = onClick,
+                    onClick = null,
                     colors = RadioButtonDefaults.colors(
                         selectedColor = TurquoisePrimary,
                         unselectedColor = Slate400

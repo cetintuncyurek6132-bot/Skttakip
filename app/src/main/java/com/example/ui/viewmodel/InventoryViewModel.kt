@@ -766,6 +766,7 @@ class InventoryViewModel(
                 ProductFilter.EXPIRED -> prod.sktTarihi > 0L && prod.stokAdedi > 0 && prod.getExpiryStatus(todayMidnight) == ExpiryStatus.EXPIRED
                 ProductFilter.CRITICAL -> prod.sktTarihi > 0L && prod.stokAdedi > 0 && prod.getExpiryStatus(todayMidnight) == ExpiryStatus.CRITICAL
                 ProductFilter.SOON -> prod.sktTarihi > 0L && prod.stokAdedi > 0 && prod.getExpiryStatus(todayMidnight) == ExpiryStatus.SOON
+                ProductFilter.HIGH_STOCK -> prod.sktTarihi > 0L && prod.stokAdedi >= 10 && prod.getRemainingDays(todayMidnight) in 0L..30L
             }
             if (!matchesFilter) continue
 
@@ -860,6 +861,26 @@ class InventoryViewModel(
         _addSktProduct.value = null
     }
 
+    private fun isSameProductIdentity(a: Product, b: Product): Boolean {
+        if (a.id != 0 && a.id == b.id) return true
+        val aBar = a.barkod.trim()
+        val bBar = b.barkod.trim()
+        if (aBar.isNotBlank() && bBar.isNotBlank() &&
+            !aBar.startsWith("NO_BARCODE_") && !bBar.startsWith("NO_BARCODE_")
+        ) {
+            if (aBar.equals(bBar, ignoreCase = true)) return true
+            val aDigits = aBar.filter { it.isDigit() }.trimStart('0')
+            val bDigits = bBar.filter { it.isDigit() }.trimStart('0')
+            if (aDigits.isNotEmpty() && aDigits == bDigits) return true
+        }
+        val aCode = a.urunKodu.trim()
+        val bCode = b.urunKodu.trim()
+        if (aCode.isNotBlank() && bCode.isNotBlank() && aCode.equals(bCode, ignoreCase = true)) {
+            return true
+        }
+        return a.urunAdi.isNotBlank() && a.urunAdi.trim().equals(b.urunAdi.trim(), ignoreCase = true)
+    }
+
     fun saveProduct(
         barkod: String,
         urunKodu: String,
@@ -868,18 +889,19 @@ class InventoryViewModel(
         sktTarihi: Long,
         stokAdedi: Int,
         fiyat: Double? = null,
-        isImportant: Boolean = false
+        isImportant: Boolean = false,
+        onSaved: (Product) -> Unit = {}
     ) {
         viewModelScope.launch(Dispatchers.IO) {
             val finalBarkod = barkod.trim().ifBlank {
                 if (urunKodu.isNotBlank()) "2500$urunKodu" else "869${(100000000..999999999).random()}"
             }
             val finalSkt = if (sktTarihi > 0L) sktTarihi else 0L
-            val finalStok = if (sktTarihi > 0L) (if (stokAdedi > 0) stokAdedi else 1) else 0
+            val finalStok = if (sktTarihi > 0L) (if (stokAdedi >= 0) stokAdedi else 0) else 0
             val userCategory = kategori.trim()
             val cleanCategory = if (userCategory.equals("Dolap", ignoreCase = true) ||
                                     userCategory.equals("Gıda", ignoreCase = true)) {
-                userCategory  // Kullanıcı seçimi
+                userCategory
             } else {
                 com.example.util.CategoryClassifier.classifyCategory(urunAdi)
             }
@@ -887,17 +909,24 @@ class InventoryViewModel(
 
             val trLocale = java.util.Locale.forLanguageTag("tr-TR")
             val savedProduct: Product = if (currentEditing != null) {
+                val resolvedSkt = if (sktTarihi > 0L) sktTarihi else currentEditing.sktTarihi
+                val resolvedStok = if (resolvedSkt > 0L) stokAdedi.coerceAtLeast(0) else 0
                 val productToSave = currentEditing.copy(
                     barkod = finalBarkod,
                     urunKodu = urunKodu.trim(),
                     urunAdi = urunAdi.uppercase(trLocale).trim(),
                     kategori = cleanCategory,
-                    sktTarihi = if (sktTarihi > 0L) sktTarihi else currentEditing.sktTarihi,
-                    stokAdedi = if (stokAdedi > 0) stokAdedi else currentEditing.sktTarihi.let { if (it > 0L) currentEditing.stokAdedi else 0 },
+                    sktTarihi = resolvedSkt,
+                    stokAdedi = resolvedStok,
                     fiyat = fiyat,
                     isImportant = isImportant
                 )
-                repository.insertOrUpdateProduct(productToSave)
+                val persistedId = repository.insertOrUpdateProduct(productToSave)
+                val finalSaved = if (productToSave.id == 0 && persistedId > 0L) {
+                    productToSave.copy(id = persistedId.toInt())
+                } else {
+                    productToSave
+                }
 
                 // Sync sibling items of same barcode / urunKodu / product name
                 val oldBarkod = currentEditing.barkod.trim()
@@ -914,19 +943,18 @@ class InventoryViewModel(
                 }
 
                 siblings.forEach { sibling ->
-                    val siblingCat = cleanCategory  // Kullanıcının seçtiği kategori tüm kardeşlere uygulanır
                     val updatedSibling = sibling.copy(
                         barkod = finalBarkod,
                         urunKodu = urunKodu.trim().ifBlank { sibling.urunKodu },
                         urunAdi = urunAdi.uppercase(trLocale).trim().ifBlank { sibling.urunAdi },
-                        kategori = siblingCat,
-                        fiyat = fiyat ?: sibling.fiyat,
+                        kategori = cleanCategory,
+                        fiyat = fiyat,
                         isImportant = isImportant
                     )
                     repository.insertOrUpdateProduct(updatedSibling)
                 }
 
-                productToSave
+                finalSaved
             } else {
                 val existingList = if (finalBarkod.isNotBlank()) {
                     repository.getProductsByBarcode(finalBarkod)
@@ -959,23 +987,21 @@ class InventoryViewModel(
                         fiyat = fiyat,
                         isImportant = isImportant
                     )
-                    repository.insertOrUpdateProduct(productToSave)
-                    productToSave
+                    val persistedId = repository.insertOrUpdateProduct(productToSave)
+                    if (persistedId > 0L) productToSave.copy(id = persistedId.toInt()) else productToSave
                 }
             }
 
             if (finalSkt > 0L) {
-                val daysRemaining = if (finalSkt > 0L) {
-                    val tempProduct = Product(
-                        barkod = finalBarkod,
-                        urunKodu = urunKodu,
-                        urunAdi = urunAdi,
-                        kategori = cleanCategory,
-                        sktTarihi = finalSkt,
-                        stokAdedi = finalStok
-                    )
-                    tempProduct.getRemainingDays(getTodayMidnightMillis()).toInt()
-                } else 0
+                val tempProduct = Product(
+                    barkod = finalBarkod,
+                    urunKodu = urunKodu,
+                    urunAdi = urunAdi,
+                    kategori = cleanCategory,
+                    sktTarihi = finalSkt,
+                    stokAdedi = finalStok
+                )
+                val daysRemaining = tempProduct.getRemainingDays(getTodayMidnightMillis()).toInt()
                 repository.insertStockLog(
                     StockLog(
                         barcode = finalBarkod,
@@ -993,6 +1019,7 @@ class InventoryViewModel(
                 _detailProduct.value = savedProduct
             }
             withContext(Dispatchers.Main) {
+                onSaved(savedProduct)
                 closeAddEditModal()
             }
         }
@@ -1000,10 +1027,10 @@ class InventoryViewModel(
 
     fun updateProductPrice(product: Product, newPrice: Double?) {
         viewModelScope.launch {
-            val matches = if (product.barkod.isNotBlank()) {
+            val matches = if (product.barkod.isNotBlank() && !product.barkod.startsWith("NO_BARCODE_")) {
                 repository.getProductsByBarcode(product.barkod)
             } else {
-                allProducts.value.filter { it.urunAdi.equals(product.urunAdi, ignoreCase = true) }
+                allProducts.value.filter { isSameProductIdentity(it, product) }
             }
             if (matches.isNotEmpty()) {
                 matches.forEach { p ->
@@ -1012,8 +1039,9 @@ class InventoryViewModel(
             } else {
                 repository.insertOrUpdateProduct(product.copy(fiyat = newPrice))
             }
-            if (_detailProduct.value?.id == product.id || (_detailProduct.value != null && _detailProduct.value?.barkod == product.barkod && product.barkod.isNotBlank())) {
-                _detailProduct.value = _detailProduct.value?.copy(fiyat = newPrice)
+            val currentDetail = _detailProduct.value
+            if (currentDetail != null && isSameProductIdentity(currentDetail, product)) {
+                _detailProduct.value = currentDetail.copy(fiyat = newPrice)
             }
         }
     }
@@ -1035,13 +1063,10 @@ class InventoryViewModel(
         onSuccess: () -> Unit = {}
     ) {
         viewModelScope.launch {
-            val existingList = if (existingProduct.barkod.isNotBlank()) {
+            val existingList = if (existingProduct.barkod.isNotBlank() && !existingProduct.barkod.startsWith("NO_BARCODE_")) {
                 repository.getProductsByBarcode(existingProduct.barkod)
             } else {
-                allProducts.value.filter {
-                    it.urunAdi.equals(existingProduct.urunAdi, ignoreCase = true) ||
-                    (existingProduct.urunKodu.isNotBlank() && it.urunKodu == existingProduct.urunKodu)
-                }
+                allProducts.value.filter { isSameProductIdentity(it, existingProduct) }
             }
 
             val sameDayMatch = existingList.find { isSameCalendarDay(it.sktTarihi, newSktTarihi) }
@@ -1069,15 +1094,13 @@ class InventoryViewModel(
                     sktTarihi = newSktTarihi,
                     stokAdedi = newStokAdedi
                 )
-                repository.insertOrUpdateProduct(newProd)
-                newProd
+                val insertedId = repository.insertOrUpdateProduct(newProd)
+                if (insertedId > 0L) newProd.copy(id = insertedId.toInt()) else newProd
             }
 
             if (newSktTarihi > 0L) {
-                val daysRemaining = if (newSktTarihi > 0L) {
-                    existingProduct.copy(sktTarihi = newSktTarihi)
-                        .getRemainingDays(getTodayMidnightMillis()).toInt()
-                } else 0
+                val daysRemaining = existingProduct.copy(sktTarihi = newSktTarihi)
+                    .getRemainingDays(getTodayMidnightMillis()).toInt()
                 repository.insertStockLog(
                     StockLog(
                         barcode = existingProduct.barkod,
@@ -1091,7 +1114,8 @@ class InventoryViewModel(
                 )
             }
 
-            if (_detailProduct.value?.barkod == existingProduct.barkod) {
+            val currentDetail = _detailProduct.value
+            if (currentDetail != null && isSameProductIdentity(currentDetail, existingProduct)) {
                 _detailProduct.value = savedProduct
             }
             onSuccess()
@@ -1105,17 +1129,38 @@ class InventoryViewModel(
         onSuccess: () -> Unit = {}
     ) {
         viewModelScope.launch {
-            val updatedProduct = item.copy(
-                sktTarihi = newSktTarihi,
-                stokAdedi = newStokAdedi
-            )
-            repository.insertOrUpdateProduct(updatedProduct)
+            val siblings = if (item.barkod.isNotBlank() && !item.barkod.startsWith("NO_BARCODE_")) {
+                repository.getProductsByBarcode(item.barkod)
+            } else {
+                allProducts.value.filter { isSameProductIdentity(it, item) }
+            }
+            val duplicateSameDay = if (newSktTarihi > 0L) {
+                siblings.firstOrNull {
+                    it.id != item.id && !it.isDeleted && it.sktTarihi > 0L && isSameCalendarDay(it.sktTarihi, newSktTarihi)
+                }
+            } else null
+
+            val finalSavedProduct = if (duplicateSameDay != null) {
+                val merged = duplicateSameDay.copy(
+                    stokAdedi = duplicateSameDay.stokAdedi + newStokAdedi.coerceAtLeast(0),
+                    sonKontrolTarihi = System.currentTimeMillis()
+                )
+                repository.insertOrUpdateProduct(merged)
+                repository.deleteProduct(item)
+                merged
+            } else {
+                val updatedProduct = item.copy(
+                    sktTarihi = newSktTarihi,
+                    stokAdedi = newStokAdedi.coerceAtLeast(0),
+                    sonKontrolTarihi = System.currentTimeMillis()
+                )
+                repository.insertOrUpdateProduct(updatedProduct)
+                updatedProduct
+            }
 
             if (newSktTarihi > 0L) {
-                val daysRemaining = if (newSktTarihi > 0L) {
-                    item.copy(sktTarihi = newSktTarihi)
-                        .getRemainingDays(getTodayMidnightMillis()).toInt()
-                } else 0
+                val daysRemaining = item.copy(sktTarihi = newSktTarihi)
+                    .getRemainingDays(getTodayMidnightMillis()).toInt()
                 repository.insertStockLog(
                     StockLog(
                         barcode = item.barkod,
@@ -1129,8 +1174,9 @@ class InventoryViewModel(
                 )
             }
 
-            if (_detailProduct.value?.barkod == item.barkod) {
-                _detailProduct.value = updatedProduct
+            val currentDetail = _detailProduct.value
+            if (currentDetail != null && isSameProductIdentity(currentDetail, item)) {
+                _detailProduct.value = finalSavedProduct
             }
             onSuccess()
         }
@@ -1364,6 +1410,32 @@ class InventoryViewModel(
             }
         }
         return parseResult
+    }
+
+    fun importCsvLinesAsync(
+        lines: List<String>,
+        onLoadingChange: ((Boolean, String) -> Unit)? = null,
+        onComplete: (com.example.util.CsvParseResult) -> Unit
+    ) {
+        viewModelScope.launch {
+            onLoadingChange?.invoke(true, "Ürün listesi işleniyor...")
+            val parseResult = try {
+                kotlinx.coroutines.withContext(Dispatchers.IO) {
+                    val trLocale = java.util.Locale.forLanguageTag("tr-TR")
+                    val existingKeys = repository.getProductListDirect().map {
+                        "${it.barkod.trim().lowercase(trLocale)}_${it.urunKodu.trim().lowercase(trLocale)}_${it.urunAdi.trim().lowercase(trLocale)}"
+                    }.toSet()
+                    val parsed = ProductCsvImporter.parseLinesWithStats(lines, existingKeys)
+                    if (parsed.productsToInsert.isNotEmpty()) {
+                        repository.insertProductsBatch(parsed.productsToInsert)
+                    }
+                    parsed
+                }
+            } finally {
+                onLoadingChange?.invoke(false, "")
+            }
+            onComplete(parseResult)
+        }
     }
 
     fun fixProductBarcodeAndPriceFromQr(

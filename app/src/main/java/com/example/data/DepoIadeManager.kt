@@ -11,6 +11,9 @@ import androidx.compose.runtime.Immutable
 import androidx.core.app.NotificationCompat
 import com.example.MainActivity
 import com.example.R
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -76,6 +79,9 @@ object DepoIadeManager {
     private const val KEY_RECORDS_JSON = "depo_iade_records_v2"
     private const val NOTIFICATION_CHANNEL_ID = "depo_iade_channel"
 
+    private val _recordsVersion = MutableStateFlow(0L)
+    val recordsVersion: StateFlow<Long> = _recordsVersion.asStateFlow()
+
     fun getTodayDateString(): String {
         return com.example.util.SafeDateFormatter.nowNumericDate()
     }
@@ -97,12 +103,18 @@ object DepoIadeManager {
             }
             val fileName = "irsaliye_${System.currentTimeMillis()}.jpg"
             val destFile = File(dir, fileName)
-            context.contentResolver.openInputStream(uri)?.use { input ->
+            val copied = context.contentResolver.openInputStream(uri)?.use { input ->
                 FileOutputStream(destFile).use { output ->
                     input.copyTo(output)
                 }
+                true
+            } ?: false
+            if (!copied || !destFile.exists() || destFile.length() == 0L) {
+                if (destFile.exists()) destFile.delete()
+                null
+            } else {
+                destFile.absolutePath
             }
-            destFile.absolutePath
         } catch (e: Exception) {
             e.printStackTrace()
             null
@@ -245,6 +257,23 @@ object DepoIadeManager {
             jsonArray.put(obj)
         }
         prefs.edit().putString(KEY_RECORDS_JSON, jsonArray.toString()).apply()
+        _recordsVersion.value = _recordsVersion.value + 1L
+    }
+
+    fun getDueReminderRecords(context: Context, referenceMillis: Long = System.currentTimeMillis()): List<DepoIadeKaydi> {
+        val endOfToday = Calendar.getInstance().apply {
+            timeInMillis = referenceMillis
+            set(Calendar.HOUR_OF_DAY, 23)
+            set(Calendar.MINUTE, 59)
+            set(Calendar.SECOND, 59)
+            set(Calendar.MILLISECOND, 999)
+        }.timeInMillis
+        return loadRecords(context).filter { kayit ->
+            !kayit.isArchived &&
+                kayit.durum == IadeDurumu.DEVAM_EDIYOR &&
+                kayit.hatirlatmaTarihiMillis != null &&
+                kayit.hatirlatmaTarihiMillis <= endOfToday
+        }
     }
 
     fun calculateStats(records: List<DepoIadeKaydi>): TakipStats {
@@ -291,7 +320,7 @@ object DepoIadeManager {
             )
 
             val notification = NotificationCompat.Builder(context, NOTIFICATION_CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_launcher_foreground)
+                .setSmallIcon(R.drawable.ic_notification_skt)
                 .setContentTitle("${kayit.urunAdi} için kontrol zamanı geldi (${kayit.durum.displayName}).")
                 .setContentText("Durum: ${kayit.durum.displayName} (${kayit.redNedeni}) kontrol zamanı.")
                 .setStyle(

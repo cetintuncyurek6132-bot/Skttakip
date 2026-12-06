@@ -24,14 +24,19 @@ object ProductReportImageRenderer {
         productList: List<Product>
     ): Bitmap? {
         if (productList.isEmpty()) return null
+        val renderList = productList.take(120)
 
         val width = 1080
         val headerHeight = 220
         val itemHeight = 185
         val footerHeight = 100
-        val totalHeight = headerHeight + (productList.size * itemHeight) + footerHeight
+        val totalHeight = headerHeight + (renderList.size * itemHeight) + footerHeight
 
-        val bitmap = Bitmap.createBitmap(width, totalHeight, Bitmap.Config.ARGB_8888)
+        val bitmap = try {
+            Bitmap.createBitmap(width, totalHeight, Bitmap.Config.ARGB_8888)
+        } catch (_: OutOfMemoryError) {
+            return null
+        }
         val canvas = Canvas(bitmap)
         canvas.drawColor(Color.parseColor("#F8FAFC"))
 
@@ -83,7 +88,7 @@ object ProductReportImageRenderer {
 
         var currentY = headerHeight.toFloat() + 15f
 
-        productList.forEachIndexed { index, p ->
+        renderList.forEachIndexed { index, p ->
             val cardTop = currentY
             val cardBottom = currentY + itemHeight - 16f
             val cardLeft = 24f

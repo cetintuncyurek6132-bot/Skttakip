@@ -51,7 +51,7 @@ fun ScannerProductDetailsSection(
         var matchingProducts by remember { mutableStateOf<List<Product>>(emptyList()) }
         var isSearching by remember { mutableStateOf(false) }
 
-        LaunchedEffect(activeBarcode) {
+        LaunchedEffect(activeBarcode, products) {
             val query = searchBarcode.trim()
             if (query.isBlank()) {
                 matchingProducts = emptyList()
@@ -60,11 +60,12 @@ fun ScannerProductDetailsSection(
             }
             isSearching = true
             val results = withContext(Dispatchers.Default) {
-                val byClean = products.findMatchingProducts(query)
+                val activeList = products.filter { !it.isDeleted }
+                val byClean = activeList.findMatchingProducts(query)
                 if (byClean.isNotEmpty()) {
                     byClean
                 } else if (activeBarcode.isNotBlank() && activeBarcode.trim() != query) {
-                    products.findMatchingProducts(activeBarcode.trim())
+                    activeList.findMatchingProducts(activeBarcode.trim())
                 } else {
                     emptyList()
                 }
@@ -148,8 +149,27 @@ fun ScannerProductDetailsSection(
         when {
             // 1) A matching product is found in the database
             foundProduct != null -> {
-                val sameProductSktList = remember(foundProduct.barkod, matchingProducts) {
-                    matchingProducts.filter { it.barkod == foundProduct.barkod }
+                val sameProductSktList = remember(foundProduct, matchingProducts) {
+                    val fBar = foundProduct.barkod.trim()
+                    val fBarDigits = fBar.filter { it.isDigit() }.trimStart('0')
+                    val fCode = foundProduct.urunKodu.trim()
+                    val isRealFBar = fBar.isNotBlank() && !fBar.startsWith("NO_BARCODE_")
+                    matchingProducts.filter { item ->
+                        if (item.isDeleted) return@filter false
+                        val iBar = item.barkod.trim()
+                        val iBarDigits = iBar.filter { it.isDigit() }.trimStart('0')
+                        val iCode = item.urunKodu.trim()
+                        val isRealIBar = iBar.isNotBlank() && !iBar.startsWith("NO_BARCODE_")
+                        val barMatch = isRealFBar && isRealIBar && (
+                            iBar.equals(fBar, ignoreCase = true) ||
+                            (fBarDigits.isNotEmpty() && iBarDigits == fBarDigits)
+                        )
+                        val codeMatch = fCode.isNotBlank() && iCode.isNotBlank() && iCode.equals(fCode, ignoreCase = true)
+                        val scaleMatch = fBarDigits.length == 13 && iBarDigits.length == 13 &&
+                            fBarDigits.take(2) in setOf("20", "21", "22", "23", "24", "27", "28", "29") &&
+                            fBarDigits.take(7) == iBarDigits.take(7)
+                        barMatch || codeMatch || scaleMatch || item.id == foundProduct.id
+                    }
                 }
                 val parsedActiveQr = remember(activeBarcode) { parseShelfQrPayload(activeBarcode) }
                 ProductDetailPreviewCard(

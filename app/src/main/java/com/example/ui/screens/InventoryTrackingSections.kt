@@ -93,6 +93,7 @@ import com.example.ui.theme.TurquoisePrimary
 import com.example.ui.viewmodel.CombinedInventorySummary
 import com.example.ui.viewmodel.isContinuousAuditCategory
 import com.example.ui.viewmodel.normalizeInventoryCategoryKey
+import com.example.ui.viewmodel.parseTurkishDecimalInput
 import java.text.DecimalFormat
 import java.util.Calendar
 import java.util.concurrent.TimeUnit
@@ -642,7 +643,7 @@ fun InventoryTrackingTabRow(
                     selected = isSelected,
                     onClick = { onTabSelected(index) },
                     modifier = Modifier
-                        .height(40.dp)
+                        .height(48.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(animatedBgColor)
                         .testTag("inventory_tracking_tab_$index")
@@ -713,6 +714,7 @@ fun PeriodicCategoryCardsRow(
                 when {
                     latestAudit == null -> "%-"
                     currentRatioVal != null -> "%${ratioFormatter.format(currentRatioVal)}"
+                    latestAudit.fireCost > 0.0 -> "Ciro Yok"
                     else -> "%0"
                 }
             }
@@ -1028,6 +1030,7 @@ fun ContinuousCategoryCardsRow(
                 when {
                     latestAudit == null -> "%-"
                     currentRatioVal != null -> "%${ratioFormatter.format(currentRatioVal)}"
+                    latestAudit.fireCost > 0.0 -> "Ciro Yok"
                     else -> "%0"
                 }
             }
@@ -1338,18 +1341,19 @@ fun ContinuousInventoryTotalCard(
     val generalRatio = remember(totalRevenue, totalFire) {
         if (totalRevenue > 0.0) (totalFire / totalRevenue) * 100.0 else null
     }
-    val isOverTarget = generalRatio != null && generalRatio > continuousTargetRatio
+    val hasZeroRevWithFire = totalRevenue <= 0.0 && totalFire > 0.0
+    val isOverTarget = hasZeroRevWithFire || (generalRatio != null && generalRatio > continuousTargetRatio)
 
     val cardBg = Color.White
     val cardBorder = Slate200
     val accentColor = when {
-        generalRatio == null -> TurquoiseDark
+        generalRatio == null && !hasZeroRevWithFire -> TurquoiseDark
         isOverTarget -> ExpiredRedDark
         else -> NormalGreenDark
     }
     val ratioBoxBg = Slate50
     val ratioBoxBorder = when {
-        generalRatio == null -> Slate200
+        generalRatio == null && !hasZeroRevWithFire -> Slate200
         isOverTarget -> ExpiredRedBorder.copy(alpha = 0.7f)
         else -> NormalGreenBorder.copy(alpha = 0.7f)
     }
@@ -1558,10 +1562,10 @@ fun ContinuousInventoryTotalCard(
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         AutoSizeMetricText(
-                            text = if (generalRatio != null) {
-                                "%${ratioFormatter.format(generalRatio)}"
-                            } else {
-                                "%-"
+                            text = when {
+                                generalRatio != null -> "%${ratioFormatter.format(generalRatio)}"
+                                hasZeroRevWithFire -> "Ciro Yok"
+                                else -> "%-"
                             },
                             maxFontSize = 22.sp,
                             minFontSize = 12.sp,
@@ -1978,7 +1982,11 @@ fun SmartCategoryAnalysisCard(
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
-                            text = "%${ratioFormatter.format(currentRatio)}",
+                            text = if (revenue <= 0.0 && fireCost > 0.0) {
+                                "Ciro Yok"
+                            } else {
+                                "%${ratioFormatter.format(currentRatio)}"
+                            },
                             fontSize = 13.5.sp,
                             fontWeight = FontWeight.Black,
                             color = accentColor,
@@ -2190,8 +2198,11 @@ fun TargetRatioEditDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    val parsed = inputText.replace(',', '.').trim().toDoubleOrNull()
-                    if (parsed == null || parsed <= 0.0) {
+                    val parsed = parseTurkishDecimalInput(
+                        raw = inputText,
+                        allowThreeDigitThousandsDots = false
+                    )
+                    if (parsed <= 0.0) {
                         showError = true
                     } else {
                         onSave(parsed)

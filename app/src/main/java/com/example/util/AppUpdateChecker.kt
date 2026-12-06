@@ -30,6 +30,7 @@ import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
 import java.net.URL
 import java.net.UnknownHostException
+import java.util.Collections
 import java.util.concurrent.TimeoutException
 
 data class AppUpdateInfo(
@@ -49,7 +50,8 @@ data class DownloadProgressInfo(
     val totalBytes: Long = 0L,
     val isCompleted: Boolean = false,
     val downloadedFile: File? = null,
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    val versionName: String = ""
 )
 
 object AppUpdateChecker {
@@ -63,12 +65,41 @@ object AppUpdateChecker {
     private const val PREFS_NAME = "skt_app_update_prefs"
     private const val KEY_DOWNLOAD_ID = "active_download_id"
     private const val KEY_DOWNLOAD_VERSION = "active_download_version"
+    private const val KEY_AUTO_INSTALL = "active_download_auto_install"
 
     private val _downloadProgressState = MutableStateFlow(DownloadProgressInfo())
     val downloadProgressState: StateFlow<DownloadProgressInfo> = _downloadProgressState.asStateFlow()
 
     private var progressTrackingJob: Job? = null
     private val scope = CoroutineScope(Dispatchers.IO)
+    private val autoInstalledDownloadIds: MutableSet<Long> =
+        Collections.synchronizedSet(mutableSetOf())
+
+    internal fun claimAutoInstallSlot(
+        downloadId: Long,
+        autoInstallEnabled: Boolean,
+        fileExists: Boolean
+    ): Boolean {
+        if (!autoInstallEnabled || !fileExists || downloadId <= 0L) return false
+        return autoInstalledDownloadIds.add(downloadId)
+    }
+
+    internal fun clearAutoInstallSlot(downloadId: Long) {
+        autoInstalledDownloadIds.remove(downloadId)
+    }
+
+    private fun triggerAutoInstallOnce(
+        appContext: Context,
+        downloadId: Long,
+        autoInstallEnabled: Boolean,
+        targetFile: File
+    ): Boolean {
+        if (!claimAutoInstallSlot(downloadId, autoInstallEnabled, targetFile.exists())) {
+            return false
+        }
+        installApk(appContext, targetFile)
+        return true
+    }
 
     /**
      * Bayt boyutunu okunabilir MB/KB metnine çevirir.
@@ -82,6 +113,15 @@ object AppUpdateChecker {
             val kb = bytes.toDouble() / 1024.0
             String.format(java.util.Locale.US, "%.0f KB", kb)
         }
+    }
+
+    fun sanitizeVersionName(raw: String): String {
+        return raw.trim()
+            .replace(Regex("(?i)(beta|sürüm|surum|:)"), "")
+            .trim()
+            .removePrefix("v")
+            .removePrefix("V")
+            .trim('-', '_', ' ')
     }
 
     /**
@@ -111,7 +151,7 @@ object AppUpdateChecker {
                     val json = JSONObject(responseBody)
 
                     val rawTagName = json.optString("tag_name", "")
-                    val cleanTagName = rawTagName.trim().replace(Regex("(?i)beta|v|sürüm"), "").trim()
+                    val cleanTagName = sanitizeVersionName(rawTagName)
                     val rawReleaseNotes = json.optString("body", "")
                     val releaseNotes = ReleaseNotesTranslator.formatAsBulletsString(rawReleaseNotes, cleanTagName)
 
@@ -134,8 +174,16 @@ object AppUpdateChecker {
                         }
                     }
 
-                    val currentVersion = BuildConfig.VERSION_NAME.trim().replace(Regex("(?i)beta|v|sürüm"), "").trim()
+                    val currentVersion = sanitizeVersionName(BuildConfig.VERSION_NAME)
                     val isNewer = isVersionNewer(cleanTagName, currentVersion)
+
+                    val currentState = _downloadProgressState.value
+                    if (!currentState.isDownloading && currentState.isCompleted &&
+                        currentState.versionName.isNotBlank() &&
+                        !currentState.versionName.equals(cleanTagName, ignoreCase = true)
+                    ) {
+                        _downloadProgressState.value = DownloadProgressInfo()
+                    }
 
                     Log.d(TAG, "Mevcut: $currentVersion | GitHub: $cleanTagName | Güncelleme Var mı: $isNewer | Boyut: $apkSizeFormatted | URL: $downloadUrl")
 
@@ -219,8 +267,8 @@ object AppUpdateChecker {
      * Major, minor ve patch bileşenlerini sayısal olarak kıyaslar.
      */
     fun isVersionNewer(remoteVersion: String, currentVersion: String): Boolean {
-        val cleanRemote = remoteVersion.trim().replace("beta", "", ignoreCase = true).removePrefix("v").removePrefix("V").trim()
-        val cleanCurrent = currentVersion.trim().replace("beta", "", ignoreCase = true).removePrefix("v").removePrefix("V").trim()
+        val cleanRemote = sanitizeVersionName(remoteVersion)
+        val cleanCurrent = sanitizeVersionName(currentVersion)
 
         if (cleanRemote.isBlank()) return false
         if (cleanRemote.equals(cleanCurrent, ignoreCase = true)) return false
@@ -255,7 +303,12 @@ object AppUpdateChecker {
      * Android DownloadManager servisini kullanarak APK indirme işlemini başlatır.
      * Uygulama arka plana alınsa dahi indirme kesilmez ve sistem bildiriminde gösterilir.
      */
-    fun startDownloadWithManager(context: Context, downloadUrl: String, versionName: String = ""): Long {
+    fun startDownloadWithManager(
+        context: Context,
+        downloadUrl: String,
+        versionName: String = "",
+        autoInstallOnComplete: Boolean = true
+    ): Long {
         try {
             val downloadManager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
 
@@ -265,7 +318,7 @@ object AppUpdateChecker {
                 targetFile.delete()
             }
 
-            val cleanVer = versionName.replace(Regex("(?i)beta|v|sürüm"), "").trim()
+            val cleanVer = sanitizeVersionName(versionName)
             val title = if (cleanVer.isNotBlank()) "SKT Takip Güncellemesi (v$cleanVer)" else "SKT Takip Güncellemesi"
 
             val request = DownloadManager.Request(Uri.parse(downloadUrl)).apply {
@@ -279,22 +332,25 @@ object AppUpdateChecker {
             }
 
             val downloadId = downloadManager.enqueue(request)
+            clearAutoInstallSlot(downloadId)
 
             // SharedPreferences'a aktif indirme ID'sini kaydet
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
                 .putLong(KEY_DOWNLOAD_ID, downloadId)
                 .putString(KEY_DOWNLOAD_VERSION, cleanVer)
+                .putBoolean(KEY_AUTO_INSTALL, autoInstallOnComplete)
                 .apply()
 
             _downloadProgressState.value = DownloadProgressInfo(
                 isDownloading = true,
                 progress = 0,
                 downloadedBytes = 0L,
-                totalBytes = 0L
+                totalBytes = 0L,
+                versionName = cleanVer
             )
 
-            startProgressTracking(context, downloadId)
+            startProgressTracking(context, downloadId, cleanVer, autoInstallOnComplete)
             return downloadId
         } catch (e: Exception) {
             Log.e(TAG, "DownloadManager başlatma hatası: ${e.message}", e)
@@ -309,7 +365,12 @@ object AppUpdateChecker {
     /**
      * Devam eden veya yeni başlatılan indirmenin durumunu ve ilerlemesini periyodik olarak sorgular.
      */
-    fun startProgressTracking(context: Context, downloadId: Long) {
+    fun startProgressTracking(
+        context: Context,
+        downloadId: Long,
+        versionName: String = "",
+        autoInstallOnComplete: Boolean = true
+    ) {
         progressTrackingJob?.cancel()
         val appContext = context.applicationContext
 
@@ -341,7 +402,8 @@ object AppUpdateChecker {
                                     isDownloading = true,
                                     progress = percent,
                                     downloadedBytes = downloaded,
-                                    totalBytes = total
+                                    totalBytes = total,
+                                    versionName = versionName
                                 )
                             }
                             DownloadManager.STATUS_SUCCESSFUL -> {
@@ -352,12 +414,16 @@ object AppUpdateChecker {
                                     downloadedBytes = total,
                                     totalBytes = total,
                                     isCompleted = true,
-                                    downloadedFile = targetFile
+                                    downloadedFile = targetFile,
+                                    versionName = versionName
                                 )
-                                // Otomatik kurulumu tetikle
-                                if (targetFile.exists()) {
-                                    installApk(appContext, targetFile)
-                                }
+                                // Otomatik kurulumu yalnızca bir kez tetikle
+                                triggerAutoInstallOnce(
+                                    appContext = appContext,
+                                    downloadId = downloadId,
+                                    autoInstallEnabled = autoInstallOnComplete,
+                                    targetFile = targetFile
+                                )
                                 break
                             }
                             DownloadManager.STATUS_FAILED -> {
@@ -394,6 +460,19 @@ object AppUpdateChecker {
             return _downloadProgressState.value
         }
 
+        val savedVersion = prefs.getString(KEY_DOWNLOAD_VERSION, "").orEmpty()
+        val savedAutoInstall = prefs.getBoolean(KEY_AUTO_INSTALL, true)
+        val currentVersion = sanitizeVersionName(BuildConfig.VERSION_NAME)
+        if (savedVersion.isNotBlank() && !isVersionNewer(savedVersion, currentVersion)) {
+            prefs.edit()
+                .remove(KEY_DOWNLOAD_ID)
+                .remove(KEY_DOWNLOAD_VERSION)
+                .remove(KEY_AUTO_INSTALL)
+                .apply()
+            _downloadProgressState.value = DownloadProgressInfo()
+            return _downloadProgressState.value
+        }
+
         try {
             val downloadManager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
             val query = DownloadManager.Query().setFilterById(downloadId)
@@ -414,20 +493,38 @@ object AppUpdateChecker {
                             isDownloading = true,
                             progress = percent,
                             downloadedBytes = downloaded,
-                            totalBytes = total
+                            totalBytes = total,
+                            versionName = savedVersion
                         )
-                        startProgressTracking(context, downloadId)
+                        startProgressTracking(context, downloadId, savedVersion, savedAutoInstall)
                     } else if (status == DownloadManager.STATUS_SUCCESSFUL) {
                         val targetFile = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "skt-takip-update.apk")
-                        _downloadProgressState.value = DownloadProgressInfo(
-                            isDownloading = false,
-                            progress = 100,
-                            downloadedBytes = total,
-                            totalBytes = total,
-                            isCompleted = true,
-                            downloadedFile = targetFile
-                        )
+                        if (targetFile.exists()) {
+                            _downloadProgressState.value = DownloadProgressInfo(
+                                isDownloading = false,
+                                progress = 100,
+                                downloadedBytes = total,
+                                totalBytes = total,
+                                isCompleted = true,
+                                downloadedFile = targetFile,
+                                versionName = savedVersion
+                            )
+                        } else {
+                            prefs.edit()
+                                .remove(KEY_DOWNLOAD_ID)
+                                .remove(KEY_DOWNLOAD_VERSION)
+                                .remove(KEY_AUTO_INSTALL)
+                                .apply()
+                            _downloadProgressState.value = DownloadProgressInfo()
+                        }
                     }
+                } else {
+                    prefs.edit()
+                        .remove(KEY_DOWNLOAD_ID)
+                        .remove(KEY_DOWNLOAD_VERSION)
+                        .remove(KEY_AUTO_INSTALL)
+                        .apply()
+                    _downloadProgressState.value = DownloadProgressInfo()
                 }
             }
         } catch (e: Exception) {
@@ -441,6 +538,12 @@ object AppUpdateChecker {
      */
     fun handleDownloadComplete(context: Context, downloadId: Long) {
         val appContext = context.applicationContext
+        val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val expectedId = prefs.getLong(KEY_DOWNLOAD_ID, -1L)
+        if (expectedId == -1L || downloadId != expectedId) {
+            Log.w(TAG, "Beklenmeyen DownloadManager ID yoksayıldı: $downloadId (beklenen: $expectedId)")
+            return
+        }
         try {
             val downloadManager = appContext.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
             val query = DownloadManager.Query().setFilterById(downloadId)
@@ -451,15 +554,21 @@ object AppUpdateChecker {
                     val status = if (statusIndex >= 0) c.getInt(statusIndex) else -1
                     if (status == DownloadManager.STATUS_SUCCESSFUL) {
                         val targetFile = File(appContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "skt-takip-update.apk")
+                        val savedVer = prefs.getString(KEY_DOWNLOAD_VERSION, "").orEmpty()
+                        val shouldAutoInstall = prefs.getBoolean(KEY_AUTO_INSTALL, true)
                         _downloadProgressState.value = DownloadProgressInfo(
                             isDownloading = false,
                             progress = 100,
                             isCompleted = true,
-                            downloadedFile = targetFile
+                            downloadedFile = targetFile,
+                            versionName = savedVer
                         )
-                        if (targetFile.exists()) {
-                            installApk(appContext, targetFile)
-                        }
+                        triggerAutoInstallOnce(
+                            appContext = appContext,
+                            downloadId = downloadId,
+                            autoInstallEnabled = shouldAutoInstall,
+                            targetFile = targetFile
+                        )
                     }
                 }
             }
@@ -475,10 +584,17 @@ object AppUpdateChecker {
     suspend fun downloadApk(
         context: Context,
         downloadUrl: String,
+        versionName: String = "",
+        autoInstallOnComplete: Boolean = true,
         onProgress: (percent: Int, downloadedBytes: Long, totalBytes: Long) -> Unit
     ): Result<File> = withContext(Dispatchers.IO) {
         val targetFile = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "skt-takip-update.apk")
-        val downloadId = startDownloadWithManager(context, downloadUrl)
+        val downloadId = startDownloadWithManager(
+            context = context,
+            downloadUrl = downloadUrl,
+            versionName = versionName,
+            autoInstallOnComplete = autoInstallOnComplete
+        )
         if (downloadId == -1L) {
             return@withContext Result.failure(Exception("DownloadManager başlatılamadı"))
         }

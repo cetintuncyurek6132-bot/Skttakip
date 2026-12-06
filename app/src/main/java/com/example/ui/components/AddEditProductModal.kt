@@ -92,7 +92,6 @@ fun AddEditProductModal(
         kategori: String,
         sktTarihi: Long,
         stokAdedi: Int,
-        isNewSkt: Boolean,
         fiyat: Double?,
         isImportant: Boolean
     ) -> Unit,
@@ -270,7 +269,7 @@ fun AddEditProductModal(
             IconButton(
                 onClick = onDismiss,
                 modifier = Modifier
-                    .size(36.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
             ) {
                 Icon(
@@ -607,7 +606,6 @@ fun AddEditProductModal(
                                 finalHealed.kategori,
                                 finalHealed.sktTarihi,
                                 finalHealed.stokAdedi,
-                                false,
                                 finalHealed.fiyat,
                                 finalHealed.isImportant
                             )

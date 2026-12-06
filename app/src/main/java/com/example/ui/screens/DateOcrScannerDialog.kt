@@ -206,7 +206,7 @@ fun DateOcrScannerDialog(
                             onClick = onDismiss,
                             shape = CircleShape,
                             color = Color.Black.copy(alpha = 0.6f),
-                            modifier = Modifier.size(44.dp)
+                            modifier = Modifier.size(48.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
@@ -254,7 +254,7 @@ fun DateOcrScannerDialog(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .padding(end = 16.dp, bottom = 52.dp)
-                            .size(46.dp)
+                            .size(48.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
@@ -285,7 +285,7 @@ fun DateOcrScannerDialog(
                     }
                 }
 
-                // Bottom 30% section: Quick test dates
+                // Bottom section: OCR scanning guidance & cancel action
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -293,104 +293,57 @@ fun DateOcrScannerDialog(
                         .background(MaterialTheme.colorScheme.surface)
                         .padding(16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
+                    verticalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(
-                        text = "⚡ Kamerada okunamazsa örnek bir SKT Tarihi seçin:",
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        border = BorderStroke(1.dp, TurquoisePrimary.copy(alpha = 0.3f)),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        TestDateChip(
-                            label = "15/08/2026",
-                            onClick = {
-                                selectTestDate(15, 7, 2026, onDateDetected) // 0-indexed month
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.DateRange,
+                                contentDescription = null,
+                                tint = TurquoisePrimary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Tarih Okuma İpucu",
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "SKT tarihini (GG/AA/YYYY veya AA.YYYY) çerçeve içine ortalayın. Yansımalı ambalajlarda flaşı kullanabilirsiniz.",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontSize = 11.5.sp,
+                                    lineHeight = 15.sp
+                                )
                             }
-                        )
-                        TestDateChip(
-                            label = "10/11/2026",
-                            onClick = {
-                                selectTestDate(10, 10, 2026, onDateDetected)
-                            }
-                        )
-                        TestDateChip(
-                            label = "01/03/2027",
-                            onClick = {
-                                selectTestDate(1, 2, 2027, onDateDetected)
-                            }
-                        )
-                        TestDateChip(
-                            label = "25/12/2025",
-                            onClick = {
-                                selectTestDate(25, 11, 2025, onDateDetected)
-                            }
-                        )
+                        }
                     }
-                    Spacer(modifier = Modifier.height(16.dp))
+
                     Button(
                         onClick = onDismiss,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                     ) {
-                        Text("VAZGEÇ / KAPAT", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
+                        Text("KAPAT", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
                     }
                 }
             }
         }
     }
-}
-
-@Composable
-private fun TestDateChip(
-    label: String,
-    onClick: () -> Unit
-) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        border = BorderStroke(1.5.dp, TurquoisePrimary)
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = Icons.Default.DateRange,
-                contentDescription = null,
-                tint = TurquoisePrimary,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = label,
-                color = MaterialTheme.colorScheme.onSurface,
-                fontWeight = FontWeight.Black,
-                fontSize = 13.sp
-            )
-        }
-    }
-}
-
-private fun selectTestDate(day: Int, month0: Int, year: Int, onDateDetected: (Long, String) -> Unit) {
-    val cal = Calendar.getInstance().apply {
-        set(Calendar.YEAR, year)
-        set(Calendar.MONTH, month0)
-        set(Calendar.DAY_OF_MONTH, day)
-        set(Calendar.HOUR_OF_DAY, 12)
-        set(Calendar.MINUTE, 0)
-        set(Calendar.SECOND, 0)
-        set(Calendar.MILLISECOND, 0)
-    }
-    val formatted = String.format("%02d/%02d/%04d", day, month0 + 1, year)
-    onDateDetected(cal.timeInMillis, formatted)
 }
 
 @Composable
@@ -401,7 +354,7 @@ private fun CameraXDateOcrView(
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
-    var hasFound by remember { mutableStateOf(false) }
+    val hasFound = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
     val executor = remember { Executors.newSingleThreadExecutor() }
     val cameraProviderRef = remember { mutableStateOf<ProcessCameraProvider?>(null) }
     val cameraRef = remember { mutableStateOf<androidx.camera.core.Camera?>(null) }
@@ -411,7 +364,7 @@ private fun CameraXDateOcrView(
     val imageAnalysisRef = remember { mutableStateOf<ImageAnalysis?>(null) }
 
     fun rebindCamera() {
-        if (hasFound) return
+        if (hasFound.get()) return
         val provider = cameraProviderRef.value ?: return
         val preview = previewUseCaseRef.value ?: return
         val analysis = imageAnalysisRef.value ?: return
@@ -521,7 +474,7 @@ private fun CameraXDateOcrView(
                     val minFrameIntervalMs = 250L // Throttles OCR processing to ~4 FPS to prevent rate limit and buffer overrun
 
                     imageAnalysis.setAnalyzer(executor) { imageProxy ->
-                        if (!hasFound) {
+                        if (!hasFound.get()) {
                             val currentTime = System.currentTimeMillis()
                             val lastAnalyzed = lastAnalyzedTimeRef.get()
                             if (currentTime - lastAnalyzed < minFrameIntervalMs) {
@@ -531,14 +484,15 @@ private fun CameraXDateOcrView(
                             lastAnalyzedTimeRef.set(currentTime)
 
                             processImageForDate(recognizer, imageProxy, onTextUpdate) { millis, dateStr ->
-                                hasFound = true
-                                try {
-                                    imageAnalysis.clearAnalyzer()
-                                    cameraProvider.unbindAll()
-                                } catch (e: Exception) {
-                                    e.printStackTrace()
+                                if (hasFound.compareAndSet(false, true)) {
+                                    try {
+                                        imageAnalysis.clearAnalyzer()
+                                        cameraProvider.unbindAll()
+                                    } catch (e: Exception) {
+                                        e.printStackTrace()
+                                    }
+                                    onDateFound(millis, dateStr)
                                 }
-                                onDateFound(millis, dateStr)
                             }
                         } else {
                             imageProxy.close()
@@ -633,17 +587,22 @@ private fun buildDateResult(day: Int, month: Int, rawYear: Int): Pair<Long, Stri
         year += 2000
     }
     if (day in 1..31 && month in 1..12 && year in 2020..2040) {
-        val cal = Calendar.getInstance().apply {
-            set(Calendar.YEAR, year)
-            set(Calendar.MONTH, month - 1)
-            set(Calendar.DAY_OF_MONTH, day)
-            set(Calendar.HOUR_OF_DAY, 12)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
+        return try {
+            val validDate = java.time.LocalDate.of(year, month, day)
+            val cal = Calendar.getInstance().apply {
+                set(Calendar.YEAR, validDate.year)
+                set(Calendar.MONTH, validDate.monthValue - 1)
+                set(Calendar.DAY_OF_MONTH, validDate.dayOfMonth)
+                set(Calendar.HOUR_OF_DAY, 12)
+                set(Calendar.MINUTE, 0)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+            }
+            val formatted = String.format(Locale.US, "%02d/%02d/%04d", validDate.dayOfMonth, validDate.monthValue, validDate.year)
+            Pair(cal.timeInMillis, formatted)
+        } catch (_: Exception) {
+            null
         }
-        val formatted = String.format(Locale.US, "%02d/%02d/%04d", day, month, year)
-        return Pair(cal.timeInMillis, formatted)
     }
     return null
 }

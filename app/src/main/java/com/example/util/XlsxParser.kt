@@ -144,8 +144,9 @@ object XlsxParser {
                                         if (idx != null && idx in sharedStrings.indices) sharedStrings[idx] else ""
                                     }
                                     "b" -> if (cellRaw == "1") "true" else "false"
+                                    "inlineStr", "str", "e" -> cellRaw
                                     else -> cleanNumericString(cellRaw)
-                                }
+                                }.replace(";", ",")
                                 rowCells[colIdx] = formattedVal
                             } else if (tagName.equals("row", ignoreCase = true)) {
                                 if (rowCells.isNotEmpty()) {

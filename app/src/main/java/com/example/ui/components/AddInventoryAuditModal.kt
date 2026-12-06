@@ -84,6 +84,7 @@ import com.example.ui.theme.TurquoiseDark
 import com.example.ui.theme.TurquoisePrimary
 import com.example.ui.viewmodel.BulkContinuousAuditInput
 import com.example.ui.viewmodel.normalizeInventoryCategoryKey
+import com.example.ui.viewmodel.parseTurkishDecimalInput
 import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
 import java.text.SimpleDateFormat
@@ -106,25 +107,6 @@ private fun formatEditableNumber(value: Double): String {
     } else {
         value.toString()
     }
-}
-
-internal fun parseTurkishDecimalInput(
-    raw: String,
-    allowThreeDigitThousandsDots: Boolean = true
-): Double {
-    val trimmed = raw.trim()
-    if (trimmed.isEmpty()) return 0.0
-    val normalized = when {
-        trimmed.contains('.') && trimmed.contains(',') ->
-            trimmed.replace(".", "").replace(',', '.')
-        trimmed.count { it == '.' } > 1 ->
-            trimmed.replace(".", "")
-        allowThreeDigitThousandsDots && Regex("^\\d{1,3}(\\.\\d{3})+$").matches(trimmed) ->
-            trimmed.replace(".", "")
-        else ->
-            trimmed.replace(',', '.')
-    }
-    return normalized.toDoubleOrNull() ?: 0.0
 }
 
 private fun formatContinuousCategoryHeaderName(rawCategory: String): String {
@@ -377,6 +359,7 @@ fun AddInventoryAuditModal(
     if (showCalendarDialog && !effectiveWeeklyUpdate && !isContinuousInventory && !effectiveBulkMode) {
         CustomBoxedCalendarDialog(
             initialDateMillis = selectedDateMillis,
+            title = "ENVANTER TARİHİ",
             onDismissRequest = { showCalendarDialog = false },
             onDateSelected = { pickedMillis ->
                 selectedDateMillis = pickedMillis

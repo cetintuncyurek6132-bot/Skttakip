@@ -64,6 +64,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -77,6 +78,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.Product
 import com.example.data.findMatchingProducts
+import com.example.data.parseShelfQrPayload
 import com.example.ui.screens.scanner.CameraXBarcodeView
 import com.example.ui.screens.scanner.CornerBracketsViewfinder
 import com.example.ui.screens.scanner.ScannerFilterMode
@@ -127,9 +129,11 @@ fun QuickSearchScannerSheet(
 
     var isFlashOn by remember { mutableStateOf(false) }
     var manualQuery by remember { mutableStateOf("") }
+    var isSearchFieldFocused by remember { mutableStateOf(false) }
     var lastScannedBarcode by remember { mutableStateOf("") }
     var scannedProduct by remember { mutableStateOf<Product?>(null) }
     var isProductNotFound by remember { mutableStateOf(false) }
+    val activeProducts = remember(allProducts) { allProducts.filter { !it.isDeleted } }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -154,7 +158,7 @@ fun QuickSearchScannerSheet(
         }
 
         lastScannedBarcode = clean
-        val matched = allProducts.findMatchingProducts(clean).firstOrNull()
+        val matched = activeProducts.findMatchingProducts(clean).firstOrNull()
         if (matched != null) {
             scannedProduct = matched
             isProductNotFound = false
@@ -276,14 +280,22 @@ fun QuickSearchScannerSheet(
                             isFlashOn = isFlashOn,
                             zoomRatio = 1.0f,
                             filterMode = ScannerFilterMode.ALL,
-                            isPaused = false,
+                            isPaused = manualQuery.isNotBlank() || isSearchFieldFocused,
                             requireCloseDistance = false,
                             onBarcodeScanned = { barcode ->
-                                val clean = barcode.trim()
-                                if (clean.isNotBlank() && clean != lastScannedBarcode) {
+                                val rawClean = barcode.trim()
+                                if (rawClean.isBlank()) return@CameraXBarcodeView
+                                val shelfData = parseShelfQrPayload(rawClean)
+                                val displayCode = if (shelfData.isShelfQr && shelfData.barcode.isNotBlank()) {
+                                    shelfData.barcode
+                                } else {
+                                    shelfData.barcode.ifBlank { rawClean }
+                                }
+                                if (displayCode != lastScannedBarcode) {
                                     manualQuery = ""
-                                    lastScannedBarcode = clean
-                                    val matched = allProducts.findMatchingProducts(clean).firstOrNull()
+                                    lastScannedBarcode = displayCode
+                                    val matched = activeProducts.findMatchingProducts(rawClean).firstOrNull()
+                                        ?: activeProducts.findMatchingProducts(displayCode).firstOrNull()
                                     if (matched != null) {
                                         scannedProduct = matched
                                         isProductNotFound = false
@@ -500,6 +512,7 @@ fun QuickSearchScannerSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 52.dp)
+                    .onFocusChanged { isSearchFieldFocused = it.isFocused }
                     .testTag("quick_search_manual_input")
             )
 
@@ -549,18 +562,44 @@ private fun QuickSearchFoundProductCard(
     allProducts: List<Product>,
     onClick: () -> Unit
 ) {
-    val totalStock = remember(allProducts, product) {
-        allProducts
-            .filter { it.barkod.isNotBlank() && it.barkod == product.barkod }
-            .sumOf { it.stokAdedi }
-            .let { if (it > 0) it else product.stokAdedi }
+    val siblingBatches = remember(allProducts, product) {
+        val pBar = product.barkod.trim()
+        val pBarDigits = pBar.filter { it.isDigit() }.trimStart('0')
+        val pCode = product.urunKodu.trim()
+        val isRealPBar = pBar.isNotBlank() && !pBar.startsWith("NO_BARCODE_")
+        allProducts.filter { item ->
+            if (item.isDeleted) return@filter false
+            val iBar = item.barkod.trim()
+            val iBarDigits = iBar.filter { it.isDigit() }.trimStart('0')
+            val iCode = item.urunKodu.trim()
+            val isRealIBar = iBar.isNotBlank() && !iBar.startsWith("NO_BARCODE_")
+            val barMatch = isRealPBar && isRealIBar && (
+                iBar.equals(pBar, ignoreCase = true) ||
+                (pBarDigits.isNotEmpty() && iBarDigits == pBarDigits)
+            )
+            val codeMatch = pCode.isNotBlank() && iCode.isNotBlank() && iCode.equals(pCode, ignoreCase = true)
+            barMatch || codeMatch || item.id == product.id
+        }
     }
 
-    val earliestSkt = remember(allProducts, product) {
-        allProducts
-            .filter { it.barkod.isNotBlank() && it.barkod == product.barkod && it.sktTarihi > 0 }
+    val totalStock = remember(siblingBatches, product) {
+        if (siblingBatches.isNotEmpty()) {
+            siblingBatches.sumOf { it.stokAdedi.coerceAtLeast(0) }
+        } else {
+            product.stokAdedi.coerceAtLeast(0)
+        }
+    }
+
+    val earliestSkt = remember(siblingBatches, product) {
+        siblingBatches
+            .filter { it.sktTarihi > 0 && it.stokAdedi > 0 }
             .minByOrNull { it.sktTarihi }
-            ?.getFormattedSkt() ?: product.getFormattedSkt()
+            ?.getFormattedSkt()
+            ?: siblingBatches
+                .filter { it.sktTarihi > 0 }
+                .minByOrNull { it.sktTarihi }
+                ?.getFormattedSkt()
+            ?: product.getFormattedSkt()
     }
 
     Surface(

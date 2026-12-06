@@ -1,5 +1,6 @@
 package com.example.ui.screens.takip
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -43,6 +44,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,6 +73,8 @@ import com.example.ui.theme.Slate800
 import com.example.ui.theme.Slate900
 import com.example.ui.theme.TurquoiseDark
 import com.example.ui.theme.TurquoisePrimary
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -101,7 +106,7 @@ fun TakipDetailSheet(
 
     AppBottomSheetWrapper(
         onDismissRequest = onDismiss
-    ) { _ ->
+    ) { dismissSheet ->
         // 1. ÜST BAŞLIK VE KAPAT BUTONU
         Row(
             modifier = Modifier
@@ -118,7 +123,7 @@ fun TakipDetailSheet(
                     fontSize = 18.sp
                 )
             )
-            IconButton(onClick = onDismiss) {
+            IconButton(onClick = dismissSheet) {
                 Icon(Icons.Default.Close, contentDescription = "Kapat", tint = Slate500)
             }
         }
@@ -366,47 +371,50 @@ fun TakipDetailSheet(
 
             // İrsaliye / Belge Görseli (Varsa Büyütülebilir Net Önizleme)
             if (record.hasGorsel && !record.irsaliyeGorselPath.isNullOrBlank()) {
-                val file = remember(record.irsaliyeGorselPath) { File(record.irsaliyeGorselPath) }
-                if (file.exists()) {
-                    val bitmap = remember(record.irsaliyeGorselPath) {
+                val bitmap by produceState<Bitmap?>(initialValue = null, record.irsaliyeGorselPath) {
+                    value = withContext(Dispatchers.IO) {
+                        val path = record.irsaliyeGorselPath
+                        val file = File(path)
+                        if (!file.exists()) return@withContext null
                         try {
                             val options = BitmapFactory.Options().apply { inSampleSize = 2 }
                             BitmapFactory.decodeFile(file.absolutePath, options)
-                        } catch (e: Exception) {
+                        } catch (_: Exception) {
                             null
                         }
                     }
+                }
 
-                    if (bitmap != null) {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
-                                text = "İrsaliye / Belge Görseli",
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    color = Slate700
-                                )
+                if (bitmap != null) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "İrsaliye / Belge Görseli",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                color = Slate700
                             )
+                        )
 
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(200.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(Slate100)
-                                    .clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = ripple(bounded = true)
-                                    ) {
-                                        onImageClick(record.irsaliyeGorselPath)
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Image(
-                                    bitmap = bitmap.asImageBitmap(),
-                                    contentDescription = "İrsaliye Belgesi",
-                                    modifier = Modifier.fillMaxWidth(),
-                                    contentScale = ContentScale.Fit
-                                )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(200.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Slate100)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = ripple(bounded = true)
+                                ) {
+                                    onImageClick(record.irsaliyeGorselPath)
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Image(
+                                bitmap = bitmap!!.asImageBitmap(),
+                                contentDescription = "İrsaliye Belgesi",
+                                modifier = Modifier.fillMaxWidth(),
+                                contentScale = ContentScale.Fit
+                            )
 
                                 Surface(
                                     color = Color.Black.copy(alpha = 0.6f),
@@ -434,7 +442,6 @@ fun TakipDetailSheet(
                                         )
                                     }
                                 }
-                            }
                         }
                     }
                 }
@@ -450,11 +457,11 @@ fun TakipDetailSheet(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 OutlinedButton(
-                    onClick = onDismiss,
+                    onClick = dismissSheet,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .weight(1f)
-                        .height(44.dp)
+                        .height(48.dp)
                 ) {
                     Text("Kapat", fontSize = 13.sp, color = Slate700)
                 }
@@ -469,7 +476,7 @@ fun TakipDetailSheet(
                     contentPadding = PaddingValues(horizontal = 12.dp),
                     modifier = Modifier
                         .weight(1f)
-                        .height(44.dp)
+                        .height(48.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Share,
@@ -487,7 +494,7 @@ fun TakipDetailSheet(
                     contentPadding = PaddingValues(horizontal = 12.dp),
                     modifier = Modifier
                         .weight(1.1f)
-                        .height(44.dp)
+                        .height(48.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Edit,

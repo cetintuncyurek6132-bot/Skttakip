@@ -87,8 +87,9 @@ fun ProductListItemCard(
         } else {
             when {
                 daysLeft < 0 -> ExpiredRedDark
-                daysLeft in 0..5 -> ExpiredRed
-                daysLeft in 6..15 -> CriticalOrange
+                daysLeft == 0L -> ExpiredRed
+                daysLeft in 1..7 -> CriticalOrange
+                daysLeft in 8..15 -> SoonYellowDark
                 daysLeft in 16..30 -> WarningBlue
                 else -> NormalGreen
             }
@@ -107,9 +108,9 @@ fun ProductListItemCard(
         if (!hasSkt) {
             Slate500
         } else when {
-            daysLeft < 0 -> ExpiredRedDark
-            daysLeft in 0..5 -> ExpiredRedDark
-            daysLeft in 6..15 -> CriticalOrangeDark
+            daysLeft <= 0 -> ExpiredRedDark
+            daysLeft in 1..7 -> CriticalOrangeDark
+            daysLeft in 8..15 -> SoonYellowDark
             daysLeft in 16..30 -> WarningBlueDark
             else -> NormalGreenDark
         }
@@ -371,15 +372,19 @@ fun GroupedProductListItemCard(
     todayMidnight: Long = com.example.util.getTodayMidnight()
 ) {
     if (productList.isEmpty()) return
-    val mainProduct = productList.first()
-    val validBatches = remember(productList) {
-        productList.filter { it.sktTarihi > 0L && it.stokAdedi > 0 }
+    val activeProducts = remember(productList) {
+        productList.filter { !it.isDeleted }
     }
-    val sortedList = remember(productList, validBatches) {
+    if (activeProducts.isEmpty()) return
+    val mainProduct = activeProducts.first()
+    val validBatches = remember(activeProducts) {
+        activeProducts.filter { it.sktTarihi > 0L && it.stokAdedi > 0 }
+    }
+    val sortedList = remember(activeProducts, validBatches) {
         if (validBatches.isNotEmpty()) {
             validBatches.sortedBy { it.sktTarihi }
         } else {
-            productList.sortedBy { if (it.sktTarihi > 0L) it.sktTarihi else Long.MAX_VALUE }
+            activeProducts.sortedBy { if (it.sktTarihi > 0L) it.sktTarihi else Long.MAX_VALUE }
         }
     }
     val nearestWithSkt = sortedList.firstOrNull { it.sktTarihi > 0L && it.stokAdedi > 0 }
@@ -392,10 +397,10 @@ fun GroupedProductListItemCard(
     val status = remember(nearestWithSkt.sktTarihi, nearestWithSkt.stokAdedi, todayMidnight) {
         if (hasSkt) nearestWithSkt.getExpiryStatus(todayMidnight) else ExpiryStatus.NORMAL
     }
-    val activeBatches = remember(productList) { productList.filter { it.stokAdedi > 0 } }
+    val activeBatches = remember(activeProducts) { activeProducts.filter { it.stokAdedi > 0 } }
     val totalStock = remember(activeBatches) { activeBatches.sumOf { it.stokAdedi } }
-    val partyCount = remember(validBatches, activeBatches, productList) {
-        if (validBatches.isNotEmpty()) validBatches.size else if (activeBatches.isNotEmpty()) activeBatches.size else productList.size
+    val partyCount = remember(validBatches, activeBatches, activeProducts) {
+        if (validBatches.isNotEmpty()) validBatches.size else if (activeBatches.isNotEmpty()) activeBatches.size else activeProducts.size
     }
 
     val squareBg: Color = remember(hasSkt, daysLeft) {
@@ -404,8 +409,9 @@ fun GroupedProductListItemCard(
         } else {
             when {
                 daysLeft < 0 -> ExpiredRedDark
-                daysLeft in 0..5 -> ExpiredRed
-                daysLeft in 6..15 -> CriticalOrange
+                daysLeft == 0L -> ExpiredRed
+                daysLeft in 1..7 -> CriticalOrange
+                daysLeft in 8..15 -> SoonYellowDark
                 daysLeft in 16..30 -> WarningBlue
                 else -> NormalGreen
             }
@@ -712,7 +718,7 @@ fun GroupedProductListItemCard(
                             itemStatus == ExpiryStatus.SOON -> arrayOf(
                                 SoonYellowContainer,
                                 SoonYellowBorder,
-                                SoonYellow,
+                                SoonYellowDark,
                                 Color.White,
                                 "$itemDaysLeft GÜN KALDI"
                             )
