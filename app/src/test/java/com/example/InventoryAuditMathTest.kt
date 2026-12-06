@@ -260,4 +260,56 @@ class InventoryAuditMathTest {
         )
         assertTrue(overTarget.isOverTarget)
     }
+
+    @Test
+    fun mixedCustomAndLockedWeeklyDates_fallsBackToUpdatedAtKeepingNewestLast() {
+        val startNov16 = millisFor(2026, 11, 16)
+        val midNov30 = millisFor(2026, 11, 30)
+        val dec6 = millisFor(2026, 12, 6)
+
+        val r1 = InventoryAuditEntity(
+            id = 1,
+            category = "GIDA",
+            auditDateMillis = startNov16,
+            revenue = 100_000.0,
+            fireCost = 800.0,
+            createdAt = startNov16,
+            updatedAt = startNov16
+        )
+        val r2 = InventoryAuditEntity(
+            id = 2,
+            category = "GIDA",
+            auditDateMillis = midNov30,
+            revenue = 150_000.0,
+            fireCost = 1_200.0,
+            createdAt = midNov30,
+            updatedAt = midNov30
+        )
+        // Weekly entry locks auditDateMillis back to Nov 16 while updating on Dec 6
+        val r3 = InventoryAuditEntity(
+            id = 3,
+            category = "GIDA",
+            auditDateMillis = startNov16,
+            revenue = 210_000.0,
+            fireCost = 1_500.0,
+            createdAt = dec6,
+            updatedAt = dec6
+        )
+
+        val records = listOf(r1, r2, r3)
+        val useAuditDate = shouldUseAuditDateDirectly(records, testZone)
+        assertFalse(useAuditDate)
+
+        val sorted = records.sortedWith(com.example.ui.viewmodel.chronologicalAuditComparator(useAuditDate))
+        assertEquals(3, sorted.last().id)
+
+        val (dailyAvg, days) = calculateDailyAverageSales(
+            previousRecord = sorted[1],
+            currentRecord = sorted[2],
+            useAuditDateDirectly = useAuditDate,
+            zoneId = testZone
+        )
+        assertEquals(6L, days)
+        assertEquals(10_000.0, dailyAvg, 0.001)
+    }
 }

@@ -49,19 +49,28 @@ fun shouldUseAuditDateDirectly(
     zoneId: ZoneId = ZoneId.systemDefault()
 ): Boolean {
     if (audits.isEmpty()) return true
+    val resolveUpdateDate = { audit: InventoryAuditEntity ->
+        val updateTs = when {
+            audit.updatedAt > 0L -> audit.updatedAt
+            audit.createdAt > 0L -> audit.createdAt
+            else -> audit.auditDateMillis
+        }
+        millisToLocalDate(updateTs, zoneId)
+    }
+    val hasLockedAuditDate = audits
+        .groupBy { millisToLocalDate(it.auditDateMillis, zoneId) }
+        .values
+        .any { sameAuditDayGroup ->
+            sameAuditDayGroup.map(resolveUpdateDate).distinct().size > 1
+        }
+    if (hasLockedAuditDate) return false
+
     val distinctAuditDays = audits
         .map { millisToLocalDate(it.auditDateMillis, zoneId) }
         .distinct()
         .size
     val distinctUpdateDays = audits
-        .map {
-            val updateTs = when {
-                it.updatedAt > 0L -> it.updatedAt
-                it.createdAt > 0L -> it.createdAt
-                else -> it.auditDateMillis
-            }
-            millisToLocalDate(updateTs, zoneId)
-        }
+        .map(resolveUpdateDate)
         .distinct()
         .size
     return distinctAuditDays > 1 && distinctAuditDays >= distinctUpdateDays

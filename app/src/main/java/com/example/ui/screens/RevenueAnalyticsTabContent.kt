@@ -94,11 +94,13 @@ import com.example.ui.viewmodel.PERIODIC_AUDIT_CATEGORIES
 import com.example.ui.viewmodel.calculateCalendarDaysBetween
 import com.example.ui.viewmodel.calculateDailyAverageSales
 import com.example.ui.viewmodel.chronologicalAuditComparator
+import com.example.ui.viewmodel.millisToLocalDate
 import com.example.ui.viewmodel.normalizeInventoryCategoryKey
 import com.example.ui.viewmodel.resolveAuditRecordTimestamp
 import com.example.ui.viewmodel.shouldUseAuditDateDirectly
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
+import java.time.ZoneId
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
@@ -115,19 +117,20 @@ private val GidaDisiLineColor = Color(0xFFF97316)   // Turuncu
 private val PositiveDiffColor = Color(0xFF15803D)   // Yeşil (Pozitif Gelişim)
 private val NegativeDiffColor = Color(0xFFDC2626)   // Kırmızı (0 veya Negatif)
 
-private enum class RevenueChartMode {
+internal enum class RevenueChartMode {
     TOTAL_REVENUE,
     DAILY_SALES
 }
 
-private data class CategoryRevenueKpi(
+internal data class CategoryRevenueKpi(
     val latestRevenue: Double,
-    val dailyDiff: Double?, // (Son Ciro - Önceki Ciro) / gecenGun
+    val dailyDiff: Double?, // (Son Ciro - Önceki Ciro) / gecenGun (veya tek kayıt için ciro / geçen gün)
     val daysBetween: Long,
-    val recordCount: Int
+    val recordCount: Int,
+    val isSingleRecordBaseline: Boolean = false
 )
 
-private data class RevenueTimelineSlot(
+internal data class RevenueTimelineSlot(
     val timestampMillis: Long,
     val shortLabel: String,
     val fullDateLabel: String,
@@ -136,7 +139,7 @@ private data class RevenueTimelineSlot(
     val gidaDisiRevenue: Double?
 )
 
-private data class RevenueChartDataset(
+internal data class RevenueChartDataset(
     val totalSlots: List<RevenueTimelineSlot>,
     val dailySlots: List<RevenueTimelineSlot>,
     val historyItems: List<RevenueHistoryItem>,
@@ -158,19 +161,51 @@ private fun normalizeToDayStartMillis(millis: Long): Long {
     return cal.timeInMillis
 }
 
-private fun computeCategoryKpi(
+private fun resolveSingleOrResetElapsedDays(
+    audit: InventoryAuditEntity,
+    zoneId: ZoneId
+): Long {
+    val updateTs = when {
+        audit.updatedAt > 0L -> audit.updatedAt
+        audit.createdAt > 0L -> audit.createdAt
+        else -> audit.auditDateMillis
+    }
+    return if (audit.auditDateMillis > 0L && updateTs > 0L &&
+        millisToLocalDate(audit.auditDateMillis, zoneId).isBefore(millisToLocalDate(updateTs, zoneId))
+    ) {
+        calculateCalendarDaysBetween(audit.auditDateMillis, updateTs, zoneId)
+    } else {
+        1L
+    }
+}
+
+private fun isNewPeriodCycleReset(
+    previousRecord: InventoryAuditEntity,
+    currentRecord: InventoryAuditEntity,
+    zoneId: ZoneId
+): Boolean {
+    val prevRev = previousRecord.revenue.coerceAtLeast(0.0)
+    val currRev = currentRecord.revenue.coerceAtLeast(0.0)
+    if (currRev <= 0.0 || currRev >= prevRev) return false
+    if (previousRecord.auditDateMillis <= 0L || currentRecord.auditDateMillis <= 0L) return false
+    return millisToLocalDate(currentRecord.auditDateMillis, zoneId)
+        .isAfter(millisToLocalDate(previousRecord.auditDateMillis, zoneId))
+}
+
+internal fun computeCategoryKpi(
     chronologicalAudits: List<InventoryAuditEntity>,
-    useAuditDateDirectly: Boolean
+    useAuditDateDirectly: Boolean,
+    zoneId: ZoneId = ZoneId.systemDefault()
 ): CategoryRevenueKpi {
     if (chronologicalAudits.isEmpty()) {
         return CategoryRevenueKpi(
             latestRevenue = 0.0,
             dailyDiff = null,
             daysBetween = 1L,
-            recordCount = 0
+            recordCount = 0,
+            isSingleRecordBaseline = false
         )
     }
-    // En yeniden en eskiye bakıldığında ilk kayıt en güncel toplam cirodur (sumOf kullanılmaz).
     val latest = chronologicalAudits.last()
     val latestRev = latest.revenue.coerceAtLeast(0.0)
     val previous = if (chronologicalAudits.size >= 2) {
@@ -178,24 +213,266 @@ private fun computeCategoryKpi(
     } else {
         null
     }
-    val (dailyAvg, days) = if (previous != null) {
-        calculateDailyAverageSales(
-            previousRecord = previous,
-            currentRecord = latest,
-            useAuditDateDirectly = useAuditDateDirectly
+    if (previous == null) {
+        val elapsedDays = resolveSingleOrResetElapsedDays(latest, zoneId)
+        val dailyAvg = if (latestRev > 0.0) latestRev / elapsedDays.toDouble() else null
+        return CategoryRevenueKpi(
+            latestRevenue = latestRev,
+            dailyDiff = dailyAvg,
+            daysBetween = elapsedDays,
+            recordCount = 1,
+            isSingleRecordBaseline = true
         )
-    } else {
-        null to 1L
     }
+    if (isNewPeriodCycleReset(previous, latest, zoneId)) {
+        val elapsedDays = resolveSingleOrResetElapsedDays(latest, zoneId)
+        return CategoryRevenueKpi(
+            latestRevenue = latestRev,
+            dailyDiff = latestRev / elapsedDays.toDouble(),
+            daysBetween = elapsedDays,
+            recordCount = chronologicalAudits.size,
+            isSingleRecordBaseline = true
+        )
+    }
+    val (dailyAvg, days) = calculateDailyAverageSales(
+        previousRecord = previous,
+        currentRecord = latest,
+        useAuditDateDirectly = useAuditDateDirectly,
+        zoneId = zoneId
+    )
     return CategoryRevenueKpi(
         latestRevenue = latestRev,
         dailyDiff = dailyAvg,
         daysBetween = days,
-        recordCount = chronologicalAudits.size
+        recordCount = chronologicalAudits.size,
+        isSingleRecordBaseline = false
     )
 }
 
-private fun calculateNiceMaxAxis(rawMax: Double): Double {
+internal fun buildRevenueChartDataset(
+    revenueAudits: List<InventoryAuditEntity>,
+    zoneId: ZoneId = ZoneId.systemDefault(),
+    locale: Locale = Locale.forLanguageTag("tr-TR")
+): RevenueChartDataset {
+    val shortDateFormat = SimpleDateFormat("dd MMM", locale)
+    val fullDateFormat = SimpleDateFormat("dd MMM yyyy", locale)
+
+    // SADECE GIDA, DOLAP ve GIDA DIŞI kayıtları (Sürekli Envanter kategorileri kesinlikle hariç)
+    val strictPeriodic = revenueAudits.filter {
+        normalizeInventoryCategoryKey(it.category) in PERIODIC_AUDIT_CATEGORIES
+    }
+
+    val rawGida = strictPeriodic.filter { normalizeInventoryCategoryKey(it.category) == "GIDA" }
+    val rawDolap = strictPeriodic.filter { normalizeInventoryCategoryKey(it.category) == "DOLAP" }
+    val rawGidaDisi = strictPeriodic.filter { normalizeInventoryCategoryKey(it.category) == "GIDA DIŞI" }
+
+    val useAuditDateGida = shouldUseAuditDateDirectly(rawGida, zoneId)
+    val useAuditDateDolap = shouldUseAuditDateDirectly(rawDolap, zoneId)
+    val useAuditDateGidaDisi = shouldUseAuditDateDirectly(rawGidaDisi, zoneId)
+
+    val gidaAudits = rawGida.sortedWith(chronologicalAuditComparator(useAuditDateGida))
+    val dolapAudits = rawDolap.sortedWith(chronologicalAuditComparator(useAuditDateDolap))
+    val gidaDisiAudits = rawGidaDisi.sortedWith(chronologicalAuditComparator(useAuditDateGidaDisi))
+
+    val gidaKpi = computeCategoryKpi(gidaAudits, useAuditDateGida, zoneId)
+    val dolapKpi = computeCategoryKpi(dolapAudits, useAuditDateDolap, zoneId)
+    val gidaDisiKpi = computeCategoryKpi(gidaDisiAudits, useAuditDateGidaDisi, zoneId)
+
+    data class SlotKey(val dayMillis: Long, val seqIndex: Int)
+
+    val totalSlotMap = linkedMapOf<SlotKey, Triple<Long, MutableMap<String, Double>, Long>>()
+    val dailySlotMap = linkedMapOf<SlotKey, Triple<Long, MutableMap<String, Double>, Long>>()
+
+    fun computeIntervalDailySales(
+        items: List<InventoryAuditEntity>,
+        idx: Int,
+        audit: InventoryAuditEntity,
+        useAuditDateDirectly: Boolean
+    ): Double? {
+        val currentRev = audit.revenue.coerceAtLeast(0.0)
+        if (idx == 0) {
+            return if (items.size == 1 && currentRev > 0.0) {
+                val days = resolveSingleOrResetElapsedDays(audit, zoneId)
+                currentRev / days.toDouble()
+            } else {
+                null
+            }
+        }
+        val prevRecord = items[idx - 1]
+        if (isNewPeriodCycleReset(prevRecord, audit, zoneId)) {
+            val days = resolveSingleOrResetElapsedDays(audit, zoneId)
+            return currentRev / days.toDouble()
+        }
+        val (dailyAvg, _) = calculateDailyAverageSales(
+            previousRecord = prevRecord,
+            currentRecord = audit,
+            useAuditDateDirectly = useAuditDateDirectly,
+            zoneId = zoneId
+        )
+        return dailyAvg
+    }
+
+    fun addSeriesToSlots(
+        categoryKey: String,
+        items: List<InventoryAuditEntity>,
+        useAuditDateDirectly: Boolean
+    ) {
+        val perDayCounter = mutableMapOf<Long, Int>()
+        items.forEachIndexed { idx, audit ->
+            val ts = resolveAuditRecordTimestamp(audit, useAuditDateDirectly)
+            val dayStart = normalizeToDayStartMillis(ts)
+            val seq = perDayCounter[dayStart] ?: 0
+            perDayCounter[dayStart] = seq + 1
+
+            val key = SlotKey(dayStart, seq)
+            val currentRev = audit.revenue.coerceAtLeast(0.0)
+            val dailyDelta = computeIntervalDailySales(items, idx, audit, useAuditDateDirectly)
+
+            val totalEntry = totalSlotMap.getOrPut(key) {
+                Triple(dayStart, mutableMapOf(), ts)
+            }
+            totalEntry.second[categoryKey] = currentRev
+
+            if (dailyDelta != null) {
+                val dailyEntry = dailySlotMap.getOrPut(key) {
+                    Triple(dayStart, mutableMapOf(), ts)
+                }
+                dailyEntry.second[categoryKey] = dailyDelta.coerceAtLeast(0.0)
+            }
+        }
+    }
+
+    addSeriesToSlots("GIDA", gidaAudits, useAuditDateGida)
+    addSeriesToSlots("DOLAP", dolapAudits, useAuditDateDolap)
+    addSeriesToSlots("GIDA DIŞI", gidaDisiAudits, useAuditDateGidaDisi)
+
+    val orderedTotalKeys = totalSlotMap.keys.sortedWith(
+        compareBy<SlotKey> { it.dayMillis }.thenBy { it.seqIndex }
+    )
+    val orderedDailyKeys = dailySlotMap.keys.sortedWith(
+        compareBy<SlotKey> { it.dayMillis }.thenBy { it.seqIndex }
+    )
+
+    var maxTotalRevenue = 0.0
+    var maxDailySales = 0.0
+
+    val totalSlots = orderedTotalKeys.map { key ->
+        val (_, catValues, ts) = totalSlotMap.getValue(key)
+        val gVal = catValues["GIDA"]
+        val dVal = catValues["DOLAP"]
+        val gdVal = catValues["GIDA DIŞI"]
+        listOfNotNull(gVal, dVal, gdVal).forEach { v ->
+            if (v > maxTotalRevenue) maxTotalRevenue = v
+        }
+        val dateObj = Date(ts)
+        val baseShort = shortDateFormat.format(dateObj)
+        val baseFull = fullDateFormat.format(dateObj)
+        val hasMultiOnSameDay = orderedTotalKeys.count { it.dayMillis == key.dayMillis } > 1
+        RevenueTimelineSlot(
+            timestampMillis = ts,
+            shortLabel = if (hasMultiOnSameDay) "$baseShort #${key.seqIndex + 1}" else baseShort,
+            fullDateLabel = if (hasMultiOnSameDay) "$baseFull (${key.seqIndex + 1}. kayıt)" else baseFull,
+            gidaRevenue = gVal,
+            dolapRevenue = dVal,
+            gidaDisiRevenue = gdVal
+        )
+    }
+
+    val dailySlots = orderedDailyKeys.map { key ->
+        val (_, catValues, ts) = dailySlotMap.getValue(key)
+        val gVal = catValues["GIDA"]
+        val dVal = catValues["DOLAP"]
+        val gdVal = catValues["GIDA DIŞI"]
+        listOfNotNull(gVal, dVal, gdVal).forEach { v ->
+            if (v > maxDailySales) maxDailySales = v
+        }
+        val dateObj = Date(ts)
+        val baseShort = shortDateFormat.format(dateObj)
+        val baseFull = fullDateFormat.format(dateObj)
+        val hasMultiOnSameDay = orderedDailyKeys.count { it.dayMillis == key.dayMillis } > 1
+        RevenueTimelineSlot(
+            timestampMillis = ts,
+            shortLabel = if (hasMultiOnSameDay) "$baseShort #${key.seqIndex + 1}" else baseShort,
+            fullDateLabel = if (hasMultiOnSameDay) "$baseFull (${key.seqIndex + 1}. kayıt)" else baseFull,
+            gidaRevenue = gVal,
+            dolapRevenue = dVal,
+            gidaDisiRevenue = gdVal
+        )
+    }
+
+    val historyItems = buildList {
+        fun appendCategoryHistory(
+            categoryKey: String,
+            categoryLabel: String,
+            categoryColor: Color,
+            categoryBgColor: Color,
+            items: List<InventoryAuditEntity>,
+            useAuditDateDirectly: Boolean
+        ) {
+            items.forEachIndexed { idx, audit ->
+                val ts = resolveAuditRecordTimestamp(audit, useAuditDateDirectly)
+                val currentRev = audit.revenue.coerceAtLeast(0.0)
+                val dailyDelta = computeIntervalDailySales(items, idx, audit, useAuditDateDirectly)
+                add(
+                    RevenueHistoryItem(
+                        audit = audit,
+                        categoryKey = categoryKey,
+                        categoryLabel = categoryLabel,
+                        categoryColor = categoryColor,
+                        categoryBgColor = categoryBgColor,
+                        timestampMillis = ts,
+                        formattedDate = fullDateFormat.format(Date(ts)),
+                        totalRevenue = currentRev,
+                        dailySales = dailyDelta
+                    )
+                )
+            }
+        }
+
+        appendCategoryHistory(
+            categoryKey = "GIDA",
+            categoryLabel = "Gıda",
+            categoryColor = GidaLineColor,
+            categoryBgColor = Color(0xFFDCFCE7),
+            items = gidaAudits,
+            useAuditDateDirectly = useAuditDateGida
+        )
+        appendCategoryHistory(
+            categoryKey = "DOLAP",
+            categoryLabel = "Dolap",
+            categoryColor = DolapLineColor,
+            categoryBgColor = Color(0xFFDBEAFE),
+            items = dolapAudits,
+            useAuditDateDirectly = useAuditDateDolap
+        )
+        appendCategoryHistory(
+            categoryKey = "GIDA DIŞI",
+            categoryLabel = "Gıda Dışı",
+            categoryColor = GidaDisiLineColor,
+            categoryBgColor = Color(0xFFFFEDD5),
+            items = gidaDisiAudits,
+            useAuditDateDirectly = useAuditDateGidaDisi
+        )
+    }.sortedWith(
+        compareByDescending<RevenueHistoryItem> { it.timestampMillis }
+            .thenByDescending { it.audit.updatedAt }
+            .thenByDescending { it.audit.createdAt }
+            .thenByDescending { it.audit.id }
+    )
+
+    return RevenueChartDataset(
+        totalSlots = totalSlots,
+        dailySlots = dailySlots,
+        historyItems = historyItems,
+        gidaKpi = gidaKpi,
+        dolapKpi = dolapKpi,
+        gidaDisiKpi = gidaDisiKpi,
+        totalMaxAxisValue = calculateNiceMaxAxis(maxTotalRevenue),
+        dailyMaxAxisValue = calculateNiceMaxAxis(maxDailySales)
+    )
+}
+
+internal fun calculateNiceMaxAxis(rawMax: Double): Double {
     if (rawMax <= 0.0 || rawMax.isNaN() || rawMax.isInfinite()) return 1000.0
     val padded = rawMax * 1.15
     val magnitude = 10.0.pow(floor(log10(padded)))
@@ -215,13 +492,13 @@ private fun calculateNiceMaxAxis(rawMax: Double): Double {
     return ceil(niceStep * magnitude)
 }
 
-private fun formatRevenueFullTl(amount: Double): String {
+internal fun formatRevenueFullTl(amount: Double): String {
     val safe = if (amount.isNaN() || amount.isInfinite() || amount < 0.0) 0.0 else amount
     val nf = NumberFormat.getIntegerInstance(Locale.forLanguageTag("tr-TR"))
     return "₺${nf.format(safe.roundToInt())}"
 }
 
-private fun formatSignedDiffTl(diff: Double): String {
+internal fun formatSignedDiffTl(diff: Double): String {
     val safe = if (diff.isNaN() || diff.isInfinite()) 0.0 else diff
     val nf = NumberFormat.getIntegerInstance(Locale.forLanguageTag("tr-TR"))
     val rounded = safe.roundToInt()
@@ -264,212 +541,11 @@ fun RevenueAnalyticsTabContent(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val trLocale = remember { Locale.forLanguageTag("tr-TR") }
-    val shortDateFormat = remember { SimpleDateFormat("dd MMM", trLocale) }
-    val fullDateFormat = remember { SimpleDateFormat("dd MMM yyyy", trLocale) }
     var showAllHistoryModal by rememberSaveable { mutableStateOf(false) }
     var pendingDeleteItem by remember { mutableStateOf<RevenueHistoryItem?>(null) }
 
-    // SADECE GIDA, DOLAP ve GIDA DIŞI kayıtları (Sürekli Envanter kategorileri kesinlikle hariç)
     val dataset = remember(revenueAudits) {
-        val strictPeriodic = revenueAudits.filter {
-            normalizeInventoryCategoryKey(it.category) in PERIODIC_AUDIT_CATEGORIES
-        }
-
-        val rawGida = strictPeriodic.filter { normalizeInventoryCategoryKey(it.category) == "GIDA" }
-        val rawDolap = strictPeriodic.filter { normalizeInventoryCategoryKey(it.category) == "DOLAP" }
-        val rawGidaDisi = strictPeriodic.filter { normalizeInventoryCategoryKey(it.category) == "GIDA DIŞI" }
-
-        val useAuditDateGida = shouldUseAuditDateDirectly(rawGida)
-        val useAuditDateDolap = shouldUseAuditDateDirectly(rawDolap)
-        val useAuditDateGidaDisi = shouldUseAuditDateDirectly(rawGidaDisi)
-
-        val gidaAudits = rawGida.sortedWith(chronologicalAuditComparator(useAuditDateGida))
-        val dolapAudits = rawDolap.sortedWith(chronologicalAuditComparator(useAuditDateDolap))
-        val gidaDisiAudits = rawGidaDisi.sortedWith(chronologicalAuditComparator(useAuditDateGidaDisi))
-
-        // 1 & 2) KPI Kartları: sumOf KULLANMADAN en son girilen toplam ciro ve gerçek gün farkına bölünmüş günlük ortalama satış
-        val gidaKpi = computeCategoryKpi(gidaAudits, useAuditDateGida)
-        val dolapKpi = computeCategoryKpi(dolapAudits, useAuditDateDolap)
-        val gidaDisiKpi = computeCategoryKpi(gidaDisiAudits, useAuditDateGidaDisi)
-
-        // 3) Grafik Slotları:
-        //    - Toplam Ciro: Her kaydın kendi kümülatif toplam cirosu (toplama yapmadan)
-        //    - Günlük Satış: Her kategori için ayrı ayrı (Mevcut Ciro - Önceki Ciro) / gecenGun
-        data class SlotKey(val dayMillis: Long, val seqIndex: Int)
-
-        val totalSlotMap = linkedMapOf<SlotKey, Triple<Long, MutableMap<String, Double>, Long>>()
-        val dailySlotMap = linkedMapOf<SlotKey, Triple<Long, MutableMap<String, Double>, Long>>()
-
-        fun addSeriesToSlots(
-            categoryKey: String,
-            items: List<InventoryAuditEntity>,
-            useAuditDateDirectly: Boolean
-        ) {
-            val perDayCounter = mutableMapOf<Long, Int>()
-            items.forEachIndexed { idx, audit ->
-                val ts = resolveAuditRecordTimestamp(audit, useAuditDateDirectly)
-                val dayStart = normalizeToDayStartMillis(ts)
-                val seq = perDayCounter[dayStart] ?: 0
-                perDayCounter[dayStart] = seq + 1
-
-                val key = SlotKey(dayStart, seq)
-                val currentRev = audit.revenue.coerceAtLeast(0.0)
-                val dailyDelta = if (idx == 0) {
-                    0.0
-                } else {
-                    val prevRecord = items[idx - 1]
-                    val prevTs = resolveAuditRecordTimestamp(prevRecord, useAuditDateDirectly)
-                    val gecenGun = calculateCalendarDaysBetween(prevTs, ts)
-                    val farkCiro = currentRev - prevRecord.revenue.coerceAtLeast(0.0)
-                    (farkCiro / gecenGun.toDouble()).coerceAtLeast(0.0)
-                }
-
-                val totalEntry = totalSlotMap.getOrPut(key) {
-                    Triple(dayStart, mutableMapOf(), ts)
-                }
-                totalEntry.second[categoryKey] = currentRev
-
-                val dailyEntry = dailySlotMap.getOrPut(key) {
-                    Triple(dayStart, mutableMapOf(), ts)
-                }
-                dailyEntry.second[categoryKey] = dailyDelta
-            }
-        }
-
-        addSeriesToSlots("GIDA", gidaAudits, useAuditDateGida)
-        addSeriesToSlots("DOLAP", dolapAudits, useAuditDateDolap)
-        addSeriesToSlots("GIDA DIŞI", gidaDisiAudits, useAuditDateGidaDisi)
-
-        val orderedKeys = totalSlotMap.keys.sortedWith(
-            compareBy<SlotKey> { it.dayMillis }.thenBy { it.seqIndex }
-        )
-
-        var maxTotalRevenue = 0.0
-        var maxDailySales = 0.0
-
-        val totalSlots = orderedKeys.map { key ->
-            val (_, catValues, ts) = totalSlotMap.getValue(key)
-            val gVal = catValues["GIDA"]
-            val dVal = catValues["DOLAP"]
-            val gdVal = catValues["GIDA DIŞI"]
-            listOfNotNull(gVal, dVal, gdVal).forEach { v ->
-                if (v > maxTotalRevenue) maxTotalRevenue = v
-            }
-            val dateObj = Date(ts)
-            val baseShort = shortDateFormat.format(dateObj)
-            val baseFull = fullDateFormat.format(dateObj)
-            val hasMultiOnSameDay = orderedKeys.count { it.dayMillis == key.dayMillis } > 1
-            RevenueTimelineSlot(
-                timestampMillis = ts,
-                shortLabel = if (hasMultiOnSameDay) "$baseShort #${key.seqIndex + 1}" else baseShort,
-                fullDateLabel = if (hasMultiOnSameDay) "$baseFull (${key.seqIndex + 1}. kayıt)" else baseFull,
-                gidaRevenue = gVal,
-                dolapRevenue = dVal,
-                gidaDisiRevenue = gdVal
-            )
-        }
-
-        val dailySlots = orderedKeys.map { key ->
-            val (_, catValues, ts) = dailySlotMap.getValue(key)
-            val gVal = catValues["GIDA"]
-            val dVal = catValues["DOLAP"]
-            val gdVal = catValues["GIDA DIŞI"]
-            listOfNotNull(gVal, dVal, gdVal).forEach { v ->
-                if (v > maxDailySales) maxDailySales = v
-            }
-            val dateObj = Date(ts)
-            val baseShort = shortDateFormat.format(dateObj)
-            val baseFull = fullDateFormat.format(dateObj)
-            val hasMultiOnSameDay = orderedKeys.count { it.dayMillis == key.dayMillis } > 1
-            RevenueTimelineSlot(
-                timestampMillis = ts,
-                shortLabel = if (hasMultiOnSameDay) "$baseShort #${key.seqIndex + 1}" else baseShort,
-                fullDateLabel = if (hasMultiOnSameDay) "$baseFull (${key.seqIndex + 1}. kayıt)" else baseFull,
-                gidaRevenue = gVal,
-                dolapRevenue = dVal,
-                gidaDisiRevenue = gdVal
-            )
-        }
-
-        val historyItems = buildList {
-            fun appendCategoryHistory(
-                categoryKey: String,
-                categoryLabel: String,
-                categoryColor: Color,
-                categoryBgColor: Color,
-                items: List<InventoryAuditEntity>,
-                useAuditDateDirectly: Boolean
-            ) {
-                items.forEachIndexed { idx, audit ->
-                    val ts = resolveAuditRecordTimestamp(audit, useAuditDateDirectly)
-                    val currentRev = audit.revenue.coerceAtLeast(0.0)
-                    val dailyDelta = if (idx == 0) {
-                        null
-                    } else {
-                        val prevRecord = items[idx - 1]
-                        val prevTs = resolveAuditRecordTimestamp(prevRecord, useAuditDateDirectly)
-                        val gecenGun = calculateCalendarDaysBetween(prevTs, ts)
-                        val farkCiro = currentRev - prevRecord.revenue.coerceAtLeast(0.0)
-                        (farkCiro / gecenGun.toDouble()).coerceAtLeast(0.0)
-                    }
-                    add(
-                        RevenueHistoryItem(
-                            audit = audit,
-                            categoryKey = categoryKey,
-                            categoryLabel = categoryLabel,
-                            categoryColor = categoryColor,
-                            categoryBgColor = categoryBgColor,
-                            timestampMillis = ts,
-                            formattedDate = fullDateFormat.format(Date(ts)),
-                            totalRevenue = currentRev,
-                            dailySales = dailyDelta
-                        )
-                    )
-                }
-            }
-
-            appendCategoryHistory(
-                categoryKey = "GIDA",
-                categoryLabel = "Gıda",
-                categoryColor = GidaLineColor,
-                categoryBgColor = Color(0xFFDCFCE7),
-                items = gidaAudits,
-                useAuditDateDirectly = useAuditDateGida
-            )
-            appendCategoryHistory(
-                categoryKey = "DOLAP",
-                categoryLabel = "Dolap",
-                categoryColor = DolapLineColor,
-                categoryBgColor = Color(0xFFDBEAFE),
-                items = dolapAudits,
-                useAuditDateDirectly = useAuditDateDolap
-            )
-            appendCategoryHistory(
-                categoryKey = "GIDA DIŞI",
-                categoryLabel = "Gıda Dışı",
-                categoryColor = GidaDisiLineColor,
-                categoryBgColor = Color(0xFFFFEDD5),
-                items = gidaDisiAudits,
-                useAuditDateDirectly = useAuditDateGidaDisi
-            )
-        }.sortedWith(
-            compareByDescending<RevenueHistoryItem> { it.timestampMillis }
-                .thenByDescending { it.audit.updatedAt }
-                .thenByDescending { it.audit.createdAt }
-                .thenByDescending { it.audit.id }
-        )
-
-        RevenueChartDataset(
-            totalSlots = totalSlots,
-            dailySlots = dailySlots,
-            historyItems = historyItems,
-            gidaKpi = gidaKpi,
-            dolapKpi = dolapKpi,
-            gidaDisiKpi = gidaDisiKpi,
-            totalMaxAxisValue = calculateNiceMaxAxis(maxTotalRevenue),
-            dailyMaxAxisValue = calculateNiceMaxAxis(maxDailySales)
-        )
+        buildRevenueChartDataset(revenueAudits = revenueAudits)
     }
 
     var chartMode by rememberSaveable { mutableStateOf(RevenueChartMode.TOTAL_REVENUE) }
@@ -609,7 +685,8 @@ fun RevenueAnalyticsTabContent(
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
                                 color = Color(0xFFF0FDFA),
-                                border = BorderStroke(1.dp, TurquoisePrimary.copy(alpha = 0.3f))
+                                border = BorderStroke(1.dp, TurquoisePrimary.copy(alpha = 0.3f)),
+                                modifier = Modifier.testTag("revenue_summary_badge")
                             ) {
                                 Text(
                                     text = if (chartMode == RevenueChartMode.DAILY_SALES) {
@@ -722,7 +799,11 @@ fun RevenueAnalyticsTabContent(
                             }
                             Spacer(modifier = Modifier.height(12.dp))
                             Text(
-                                text = "Henüz ciro kaydı bulunmuyor",
+                                text = if (chartMode == RevenueChartMode.DAILY_SALES && dataset.totalSlots.isNotEmpty()) {
+                                    "Günlük satış hesaplanacak veri yok"
+                                } else {
+                                    "Henüz ciro kaydı bulunmuyor"
+                                },
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Slate800,
@@ -730,7 +811,11 @@ fun RevenueAnalyticsTabContent(
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "Envanter Takip ekranından Gıda, Dolap veya Gıda Dışı ciro verisi girdiğinizde grafik otomatik olarak güncellenir.",
+                                text = if (chartMode == RevenueChartMode.DAILY_SALES && dataset.totalSlots.isNotEmpty()) {
+                                    "Envanter Takip ekranından yeni haftalık ciro verisi girdikçe kayıtlar arası günlük satış hızı burada çizilir."
+                                } else {
+                                    "Envanter Takip ekranından Gıda, Dolap veya Gıda Dışı ciro verisi girdiğinizde grafik otomatik olarak güncellenir."
+                                },
                                 fontSize = 11.5.sp,
                                 color = Slate500,
                                 textAlign = TextAlign.Center,
@@ -967,18 +1052,26 @@ fun RevenueAnalyticsTabContent(
                                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
                                     Column(horizontalAlignment = Alignment.End) {
+                                        val isDailyAmount = showDailyMode && historyItem.dailySales != null
+                                        val amountText = if (isDailyAmount) {
+                                            formatSignedDiffTl(displayAmount)
+                                        } else {
+                                            formatRevenueFullTl(displayAmount)
+                                        }
+                                        val amountColor = when {
+                                            !isDailyAmount -> TurquoiseDark
+                                            displayAmount > 0.0 -> PositiveDiffColor
+                                            displayAmount < 0.0 -> NegativeDiffColor
+                                            else -> Slate700
+                                        }
                                         AutoSizeMetricText(
-                                            text = if (showDailyMode && historyItem.dailySales != null) {
-                                                "+${formatRevenueFullTl(displayAmount)}"
-                                            } else {
-                                                formatRevenueFullTl(displayAmount)
-                                            },
+                                            text = amountText,
                                             maxFontSize = 14.sp,
                                             minFontSize = 10.sp,
                                             fontWeight = FontWeight.ExtraBold,
-                                            color = TurquoiseDark
+                                            color = amountColor
                                         )
-                                        if (showDailyMode && historyItem.dailySales != null) {
+                                        if (isDailyAmount) {
                                             Text(
                                                 text = "Top: ${formatRevenueFullTl(historyItem.totalRevenue)}",
                                                 fontSize = 9.5.sp,
@@ -1202,10 +1295,11 @@ private fun RevenueCategoryKpiCard(
                     val formattedDiff = formatSignedDiffTl(dailyDiff)
 
                     Text(
-                        text = if (kpi.daysBetween > 1L) {
-                            "Günlük Ort. (${kpi.daysBetween}g)"
-                        } else {
-                            "Günlük Satış"
+                        text = when {
+                            kpi.isSingleRecordBaseline && kpi.daysBetween > 1L -> "İlk Kayıt (${kpi.daysBetween}g)"
+                            kpi.isSingleRecordBaseline -> "İlk Kayıt Ort."
+                            kpi.daysBetween > 1L -> "Günlük Ort. (${kpi.daysBetween}g)"
+                            else -> "Günlük Satış"
                         },
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Medium,

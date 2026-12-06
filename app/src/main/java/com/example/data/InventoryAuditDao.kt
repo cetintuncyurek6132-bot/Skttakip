@@ -35,9 +35,12 @@ interface InventoryAuditDao {
         """
         SELECT * FROM inventory_audits
         WHERE TRIM(category) IN (
-            'GIDA', 'Gıda', 'gıda', 'gida',
+            'GIDA', 'GİDA', 'Gıda', 'gıda', 'gida',
             'DOLAP', 'Dolap', 'dolap',
-            'GIDA DIŞI', 'Gıda Dışı', 'gıda dışı', 'GIDA DISI', 'Gida Disi', 'gida disi', 'GIDA_DIŞI', 'GIDA_DISI'
+            'GIDA DIŞI', 'GİDA DIŞI', 'Gıda Dışı', 'Gıda dışı', 'gıda dışı',
+            'GIDA DISI', 'Gida Disi', 'gida disi',
+            'GIDA_DIŞI', 'GİDA_DIŞI', 'GIDA_DISI',
+            'GIDA-DIŞI', 'GİDA-DIŞI', 'Gıda-Dışı', 'GIDA-DISI'
         )
         ORDER BY updatedAt ASC, auditDateMillis ASC, createdAt ASC, id ASC
         """

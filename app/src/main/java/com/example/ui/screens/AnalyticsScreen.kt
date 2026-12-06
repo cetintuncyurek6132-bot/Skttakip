@@ -39,26 +39,234 @@ import androidx.compose.ui.platform.testTag
 import com.example.data.InventoryAuditEntity
 import com.example.data.Product
 import com.example.data.StockLog
-import com.example.data.getTodayMidnightMillis
 import com.example.ui.theme.*
+import com.example.util.rememberTodayMidnight
 import java.text.NumberFormat
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private data class SktBarItem(
+internal data class SktBarItem(
     val title: String,
     val shortLabel: String,
     val count: Int,
     val color: Color
 )
 
-private data class RankedProductStat(
+internal data class RankedProductStat(
     val barcode: String,
     val name: String,
     val quantity: Int
 )
 
-private fun formatTurkishCurrency(amount: Double): String {
+internal data class FireAnalyticsSummary(
+    val totalSoldQty: Int,
+    val totalFiredQty: Int,
+    val prevSoldQty: Int,
+    val prevFiredQty: Int,
+    val soldTrendBadgeText: String,
+    val fireTrendBadgeText: String,
+    val totalBatchCount: Int,
+    val savedRevenue: Double,
+    val fireLossCost: Double,
+    val topSoldProducts: List<RankedProductStat>,
+    val topFiredProducts: List<RankedProductStat>
+)
+
+private fun normalizeAnalyticsBarcodeKey(rawCode: String): String {
+    val trimmed = rawCode.trim()
+    if (trimmed.isBlank() || trimmed.startsWith("NO_BARCODE_", ignoreCase = true)) return ""
+    val digits = trimmed.filter { it.isDigit() }
+    return if (digits.isNotEmpty() && digits.length == trimmed.length) {
+        digits.trimStart('0').ifEmpty { "0" }
+    } else {
+        trimmed.lowercase(Locale.ROOT)
+    }
+}
+
+internal fun resolveAnalyticsMatchingProduct(
+    products: List<Product>,
+    barcode: String,
+    productName: String
+): Product? {
+    val cleanBarcode = barcode.trim()
+    val normBarcodeKey = normalizeAnalyticsBarcodeKey(cleanBarcode)
+    val cleanName = productName.trim()
+    val activeProducts = products.filter { !it.isDeleted }
+    val pool = activeProducts.ifEmpty { products }
+
+    return pool.firstOrNull { p ->
+        normBarcodeKey.isNotEmpty() && (
+            p.barkod.trim().equals(cleanBarcode, ignoreCase = true) ||
+                p.urunKodu.trim().equals(cleanBarcode, ignoreCase = true) ||
+                normalizeAnalyticsBarcodeKey(p.barkod) == normBarcodeKey ||
+                normalizeAnalyticsBarcodeKey(p.urunKodu) == normBarcodeKey
+            )
+    } ?: pool.firstOrNull { p ->
+        cleanName.isNotBlank() && p.urunAdi.trim().equals(cleanName, ignoreCase = true)
+    } ?: pool.firstOrNull { p ->
+        cleanName.isNotBlank() && (
+            p.urunAdi.contains(cleanName, ignoreCase = true) ||
+                cleanName.contains(p.urunAdi.trim(), ignoreCase = true)
+            )
+    }
+}
+
+internal fun computeFireAnalyticsSummary(
+    products: List<Product>,
+    stockLogs: List<StockLog>,
+    selectedDays: Int,
+    todayMidnight: Long
+): FireAnalyticsSummary {
+    val cutoffTime = todayMidnight - (selectedDays * 86400000L)
+    val previousCutoffTime = cutoffTime - (selectedDays * 86400000L)
+
+    val periodLogs = stockLogs.filter { it.timestamp >= cutoffTime }
+    val previousPeriodLogs = stockLogs.filter { it.timestamp in previousCutoffTime until cutoffTime }
+
+    val totalSoldQty = periodLogs.filter { it.actionType == "SATIS" }.sumOf { maxOf(0, it.quantity) }
+    val totalFiredQty = periodLogs.filter { it.actionType == "FIRE" }.sumOf { maxOf(0, it.quantity) }
+    val prevSoldQty = previousPeriodLogs.filter { it.actionType == "SATIS" }.sumOf { maxOf(0, it.quantity) }
+    val prevFiredQty = previousPeriodLogs.filter { it.actionType == "FIRE" }.sumOf { maxOf(0, it.quantity) }
+
+    val soldTrendBadgeText = when {
+        prevSoldQty > 0 -> {
+            val pct = (((totalSoldQty - prevSoldQty).toDouble() / prevSoldQty.toDouble()) * 100.0).roundToInt()
+            when {
+                pct > 0 -> "↑ %$pct"
+                pct < 0 -> "↓ %${abs(pct)}"
+                else -> "%0"
+            }
+        }
+        totalSoldQty + totalFiredQty > 0 && totalSoldQty > 0 -> {
+            val sellRate = ((totalSoldQty.toDouble() / (totalSoldQty + totalFiredQty).toDouble()) * 100.0).roundToInt()
+            "↑ %$sellRate"
+        }
+        else -> "%0"
+    }
+
+    val fireTrendBadgeText = when {
+        prevFiredQty > 0 -> {
+            val pct = (((totalFiredQty - prevFiredQty).toDouble() / prevFiredQty.toDouble()) * 100.0).roundToInt()
+            when {
+                pct > 0 -> "↑ %$pct"
+                pct < 0 -> "↓ %${abs(pct)}"
+                else -> "%0"
+            }
+        }
+        totalSoldQty + totalFiredQty > 0 && totalFiredQty > 0 -> {
+            val fireRate = ((totalFiredQty.toDouble() / (totalSoldQty + totalFiredQty).toDouble()) * 100.0).roundToInt()
+            "%$fireRate"
+        }
+        else -> "%0"
+    }
+
+    val totalBatchCount = products
+        .filter { !it.isDeleted && it.stokAdedi > 0 && it.sktTarihi > 0L }
+        .distinctBy {
+            val key = if (it.barkod.isNotBlank() && !it.barkod.startsWith("NO_BARCODE_")) {
+                it.barkod.trim()
+            } else {
+                it.urunAdi.trim()
+            }
+            "${key}_${it.sktTarihi}"
+        }.size
+
+    val trLocale = Locale.forLanguageTag("tr-TR")
+    val priceByBarcode = HashMap<String, Double>()
+    val priceByNormalizedCode = HashMap<String, Double>()
+    val priceByName = HashMap<String, Double>()
+
+    products.forEach { prod ->
+        val price = prod.fiyat?.takeIf { it > 0.0 } ?: 0.0
+        if (price > 0.0) {
+            if (prod.barkod.isNotBlank() && !prod.barkod.startsWith("NO_BARCODE_")) {
+                priceByBarcode[prod.barkod.trim().lowercase(Locale.ROOT)] = price
+                val normKey = normalizeAnalyticsBarcodeKey(prod.barkod)
+                if (normKey.isNotEmpty()) priceByNormalizedCode[normKey] = price
+            }
+            if (prod.urunKodu.isNotBlank()) {
+                priceByBarcode[prod.urunKodu.trim().lowercase(Locale.ROOT)] = price
+                val normKey = normalizeAnalyticsBarcodeKey(prod.urunKodu)
+                if (normKey.isNotEmpty()) priceByNormalizedCode[normKey] = price
+            }
+            if (prod.urunAdi.isNotBlank()) {
+                priceByName[prod.urunAdi.trim().lowercase(trLocale)] = price
+            }
+        }
+    }
+
+    fun resolveUnitPrice(log: StockLog): Double {
+        val bKey = log.barcode.trim().lowercase(Locale.ROOT)
+        if (bKey.isNotBlank() && !bKey.startsWith("no_barcode_")) {
+            priceByBarcode[bKey]?.let { return it }
+            val normKey = normalizeAnalyticsBarcodeKey(log.barcode)
+            if (normKey.isNotEmpty()) {
+                priceByNormalizedCode[normKey]?.let { return it }
+            }
+        }
+        val nKey = log.productName.trim().lowercase(trLocale)
+        if (nKey.isNotBlank()) {
+            priceByName[nKey]?.let { return it }
+        }
+        return 0.0
+    }
+
+    var totalSaved = 0.0
+    var totalFireCost = 0.0
+    periodLogs.forEach { log ->
+        val qty = maxOf(0, log.quantity)
+        if (qty > 0) {
+            val unitPrice = resolveUnitPrice(log)
+            when (log.actionType) {
+                "SATIS" -> totalSaved += qty * unitPrice
+                "FIRE" -> totalFireCost += qty * unitPrice
+            }
+        }
+    }
+
+    fun groupAndRankLogs(actionType: String): List<RankedProductStat> {
+        return periodLogs.filter { it.actionType == actionType && it.quantity > 0 }
+            .groupBy { log ->
+                val normBarcode = normalizeAnalyticsBarcodeKey(log.barcode)
+                if (normBarcode.isNotEmpty()) {
+                    "B:$normBarcode"
+                } else {
+                    "N:${log.productName.trim().lowercase(trLocale)}"
+                }
+            }
+            .map { (_, logs) ->
+                val bestBarcode = logs.firstOrNull {
+                    it.barcode.isNotBlank() && !it.barcode.startsWith("NO_BARCODE_")
+                }?.barcode?.trim().orEmpty()
+                val bestName = logs.firstOrNull { it.productName.isNotBlank() }
+                    ?.productName?.trim().orEmpty().ifBlank { "Bilinmeyen" }
+                RankedProductStat(
+                    barcode = bestBarcode,
+                    name = bestName,
+                    quantity = logs.sumOf { maxOf(0, it.quantity) }
+                )
+            }
+            .sortedByDescending { it.quantity }
+            .take(5)
+    }
+
+    return FireAnalyticsSummary(
+        totalSoldQty = totalSoldQty,
+        totalFiredQty = totalFiredQty,
+        prevSoldQty = prevSoldQty,
+        prevFiredQty = prevFiredQty,
+        soldTrendBadgeText = soldTrendBadgeText,
+        fireTrendBadgeText = fireTrendBadgeText,
+        totalBatchCount = totalBatchCount,
+        savedRevenue = totalSaved,
+        fireLossCost = totalFireCost,
+        topSoldProducts = groupAndRankLogs("SATIS"),
+        topFiredProducts = groupAndRankLogs("FIRE")
+    )
+}
+
+internal fun formatTurkishCurrency(amount: Double): String {
     val safeAmount = if (amount.isNaN() || amount.isInfinite() || amount < 0.0) 0.0 else amount
     val nf = NumberFormat.getIntegerInstance(Locale.forLanguageTag("tr-TR"))
     return "₺${nf.format(safeAmount.roundToInt())}"
@@ -82,143 +290,30 @@ fun AnalyticsScreen(
 
     // Zaman filtresi (7, 30, 60 gün)
     var selectedDays by remember { mutableIntStateOf(30) }
-    val todayMidnight = remember { getTodayMidnightMillis() }
-    val cutoffTime = remember(selectedDays) { todayMidnight - (selectedDays * 86400000L) }
-    val previousCutoffTime = remember(selectedDays, cutoffTime) { cutoffTime - (selectedDays * 86400000L) }
+    val todayMidnight by rememberTodayMidnight()
 
-    // 1. Filtrelenmiş Loglar
-    val periodLogs = remember(stockLogs, cutoffTime) {
-        stockLogs.filter { it.timestamp >= cutoffTime }
+    val fireSummary = remember(products, stockLogs, selectedDays, todayMidnight) {
+        computeFireAnalyticsSummary(
+            products = products,
+            stockLogs = stockLogs,
+            selectedDays = selectedDays,
+            todayMidnight = todayMidnight
+        )
     }
+    val totalSoldQty = fireSummary.totalSoldQty
+    val totalFiredQty = fireSummary.totalFiredQty
+    val soldTrendBadgeText = fireSummary.soldTrendBadgeText
+    val fireTrendBadgeText = fireSummary.fireTrendBadgeText
+    val totalBatchCount = fireSummary.totalBatchCount
+    val savedRevenue = fireSummary.savedRevenue
+    val fireLossCost = fireSummary.fireLossCost
+    val topSoldProducts = fireSummary.topSoldProducts
+    val topFiredProducts = fireSummary.topFiredProducts
 
-    val previousPeriodLogs = remember(stockLogs, cutoffTime, previousCutoffTime) {
-        stockLogs.filter { it.timestamp in previousCutoffTime until cutoffTime }
-    }
-
-    // 2. Özet Veriler
-    val totalSoldQty = remember(periodLogs) {
-        periodLogs.filter { it.actionType == "SATIS" }.sumOf { it.quantity }
-    }
-    val totalFiredQty = remember(periodLogs) {
-        periodLogs.filter { it.actionType == "FIRE" }.sumOf { it.quantity }
-    }
-    val prevSoldQty = remember(previousPeriodLogs) {
-        previousPeriodLogs.filter { it.actionType == "SATIS" }.sumOf { it.quantity }
-    }
-    val prevFiredQty = remember(previousPeriodLogs) {
-        previousPeriodLogs.filter { it.actionType == "FIRE" }.sumOf { it.quantity }
-    }
-
-    // Sabit / Periyot Karşılaştırmalı Trend Oranları (Rastgele değer içermez)
-    val soldTrendBadgeText = remember(totalSoldQty, totalFiredQty, prevSoldQty) {
-        when {
-            prevSoldQty > 0 -> {
-                val pct = (((totalSoldQty - prevSoldQty).toDouble() / prevSoldQty.toDouble()) * 100.0).roundToInt()
-                val displayPct = if (pct >= 0) "+$pct" else "$pct"
-                "↑ %${kotlin.math.abs(pct).coerceAtLeast(1)}".let { if (pct >= 0) "↑ %${pct.coerceAtLeast(1)}" else "↑ %${(totalSoldQty * 100) / maxOf(1, totalSoldQty + totalFiredQty)}" }
-            }
-            totalSoldQty + totalFiredQty > 0 -> {
-                val sellRate = ((totalSoldQty.toDouble() / (totalSoldQty + totalFiredQty).toDouble()) * 100.0).roundToInt()
-                "↑ %$sellRate"
-            }
-            else -> "↑ %0"
-        }
-    }
-
-    val fireTrendBadgeText = remember(totalSoldQty, totalFiredQty, prevFiredQty) {
-        when {
-            prevFiredQty > 0 -> {
-                val pct = ((kotlin.math.abs(totalFiredQty - prevFiredQty).toDouble() / prevFiredQty.toDouble()) * 100.0).roundToInt()
-                "↓ %${pct.coerceAtLeast(1)}"
-            }
-            totalSoldQty + totalFiredQty > 0 -> {
-                val fireRate = ((totalFiredQty.toDouble() / (totalSoldQty + totalFiredQty).toDouble()) * 100.0).roundToInt()
-                "↓ %$fireRate"
-            }
-            else -> "↓ %0"
-        }
-    }
-
-    val totalBatchCount = remember(products) {
-        products.filter { !it.isDeleted && it.stokAdedi > 0 && it.sktTarihi > 0L }
-            .distinctBy {
-                val key = if (it.barkod.isNotBlank() && !it.barkod.startsWith("NO_BARCODE_")) it.barkod else it.urunAdi
-                "${key}_${it.sktTarihi}"
-            }.size
-    }
-
-    // Ürün eşleştirme yardımcısı (Barkod, Ürün Kodu veya Ürün Adı ile güvenli arama)
     val findMatchingProduct: (String, String) -> Product? = remember(products) {
         { barcode, productName ->
-            val cleanBarcode = barcode.trim()
-            val cleanName = productName.trim()
-            val activeProducts = products.filter { !it.isDeleted }
-            val pool = activeProducts.ifEmpty { products }
-
-            pool.firstOrNull { p ->
-                cleanBarcode.isNotBlank() &&
-                    !cleanBarcode.startsWith("NO_BARCODE_") &&
-                    (p.barkod.equals(cleanBarcode, ignoreCase = true) ||
-                        p.urunKodu.equals(cleanBarcode, ignoreCase = true))
-            } ?: pool.firstOrNull { p ->
-                cleanName.isNotBlank() && p.urunAdi.trim().equals(cleanName, ignoreCase = true)
-            } ?: pool.firstOrNull { p ->
-                cleanName.isNotBlank() && (
-                    p.urunAdi.contains(cleanName, ignoreCase = true) ||
-                        cleanName.contains(p.urunAdi.trim(), ignoreCase = true)
-                    )
-            }
+            resolveAnalyticsMatchingProduct(products, barcode, productName)
         }
-    }
-
-    // Finansal Ciro & Fire Maliyeti Hesaplaması (stockLogs x allProducts fiyat eşleştirmesi)
-    val (savedRevenue, fireLossCost) = remember(periodLogs, products) {
-        // Hızlı erişim için barkod ve isim fiyat haritaları
-        val priceByBarcode = HashMap<String, Double>()
-        val priceByName = HashMap<String, Double>()
-
-        products.forEach { prod ->
-            val price = prod.fiyat?.takeIf { it > 0.0 } ?: 0.0
-            if (price > 0.0) {
-                if (prod.barkod.isNotBlank() && !prod.barkod.startsWith("NO_BARCODE_")) {
-                    priceByBarcode[prod.barkod.trim().lowercase(Locale.ROOT)] = price
-                }
-                if (prod.urunKodu.isNotBlank()) {
-                    priceByBarcode[prod.urunKodu.trim().lowercase(Locale.ROOT)] = price
-                }
-                if (prod.urunAdi.isNotBlank()) {
-                    priceByName[prod.urunAdi.trim().lowercase(Locale.forLanguageTag("tr-TR"))] = price
-                }
-            }
-        }
-
-        fun resolveUnitPrice(log: StockLog): Double {
-            val bKey = log.barcode.trim().lowercase(Locale.ROOT)
-            if (bKey.isNotBlank()) {
-                priceByBarcode[bKey]?.let { return it }
-            }
-            val nKey = log.productName.trim().lowercase(Locale.forLanguageTag("tr-TR"))
-            if (nKey.isNotBlank()) {
-                priceByName[nKey]?.let { return it }
-            }
-            return 0.0
-        }
-
-        var totalSaved = 0.0
-        var totalFireCost = 0.0
-
-        periodLogs.forEach { log ->
-            val qty = maxOf(0, log.quantity)
-            if (qty > 0) {
-                val unitPrice = resolveUnitPrice(log)
-                when (log.actionType) {
-                    "SATIS" -> totalSaved += qty * unitPrice
-                    "FIRE" -> totalFireCost += qty * unitPrice
-                }
-            }
-        }
-
-        totalSaved to totalFireCost
     }
 
     // Yaklaşan SKT Dağılımı (Zaman filtrelerinden bağımsız, anlık durum)
@@ -227,7 +322,7 @@ fun AnalyticsScreen(
 
         fun countVarieties(list: List<Product>): Int {
             return list.distinctBy {
-                if (it.barkod.isNotBlank() && !it.barkod.startsWith("NO_BARCODE_")) it.barkod else it.urunAdi
+                if (it.barkod.isNotBlank() && !it.barkod.startsWith("NO_BARCODE_")) it.barkod.trim() else it.urunAdi.trim()
             }.size
         }
 
@@ -238,7 +333,7 @@ fun AnalyticsScreen(
         val days16to30 = countVarieties(activeWithSkt.filter { it.getRemainingDays(todayMidnight) in 16L..30L })
         val days30plus = countVarieties(activeWithSkt.filter {
             val d = it.getRemainingDays(todayMidnight)
-            d >= 31L && d < 9999L
+            d in 31L..9998L
         })
 
         listOf(
@@ -249,36 +344,6 @@ fun AnalyticsScreen(
             SktBarItem("16-30 Gün", "16-30 G", days16to30, Color(0xFF06B6D4)),
             SktBarItem("30+ Gün", "30+ G", days30plus, Color(0xFF10B981))
         )
-    }
-
-    // 3. En Çok Satanlar (İlk 5)
-    val topSoldProducts = remember(periodLogs) {
-        periodLogs.filter { it.actionType == "SATIS" }
-            .groupBy { it.barcode.ifBlank { it.productName } }
-            .map { (_, logs) ->
-                val first = logs.firstOrNull()
-                val name = first?.productName?.ifBlank { "Bilinmeyen" } ?: "Bilinmeyen"
-                val barcode = first?.barcode.orEmpty()
-                val qty = logs.sumOf { it.quantity }
-                RankedProductStat(barcode = barcode, name = name, quantity = qty)
-            }
-            .sortedByDescending { it.quantity }
-            .take(5)
-    }
-
-    // 4. En Çok Fire Verilenler (İlk 5)
-    val topFiredProducts = remember(periodLogs) {
-        periodLogs.filter { it.actionType == "FIRE" }
-            .groupBy { it.barcode.ifBlank { it.productName } }
-            .map { (_, logs) ->
-                val first = logs.firstOrNull()
-                val name = first?.productName?.ifBlank { "Bilinmeyen" } ?: "Bilinmeyen"
-                val barcode = first?.barcode.orEmpty()
-                val qty = logs.sumOf { it.quantity }
-                RankedProductStat(barcode = barcode, name = name, quantity = qty)
-            }
-            .sortedByDescending { it.quantity }
-            .take(5)
     }
 
     Column(modifier = Modifier.fillMaxSize().background(Slate50)) {
@@ -400,7 +465,8 @@ fun AnalyticsScreen(
                             border = BorderStroke(1.dp, if (isSelected) TurquoisePrimary else Slate200),
                             modifier = Modifier
                                 .weight(1f)
-                                .height(36.dp)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("fire_filter_${days}_days")
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Text(
@@ -465,7 +531,8 @@ fun AnalyticsScreen(
                                         fontSize = 18.sp,
                                         fontWeight = FontWeight.Black,
                                         color = Color(0xFF15803D),
-                                        maxLines = 1
+                                        maxLines = 1,
+                                        modifier = Modifier.testTag("fire_kpi_sold_qty")
                                     )
                                     Surface(
                                         color = Color(0xFF16A34A).copy(alpha = 0.14f),
@@ -476,7 +543,9 @@ fun AnalyticsScreen(
                                             fontSize = 9.5.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = Color(0xFF15803D),
-                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                            modifier = Modifier
+                                                .padding(horizontal = 4.dp, vertical = 1.dp)
+                                                .testTag("fire_sold_trend_badge")
                                         )
                                     }
                                 }
@@ -534,7 +603,8 @@ fun AnalyticsScreen(
                                         fontSize = 18.sp,
                                         fontWeight = FontWeight.Black,
                                         color = Color(0xFFB91C1C),
-                                        maxLines = 1
+                                        maxLines = 1,
+                                        modifier = Modifier.testTag("fire_kpi_fired_qty")
                                     )
                                     Surface(
                                         color = Color(0xFFDC2626).copy(alpha = 0.14f),
@@ -545,7 +615,9 @@ fun AnalyticsScreen(
                                             fontSize = 9.5.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = Color(0xFFB91C1C),
-                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                            modifier = Modifier
+                                                .padding(horizontal = 4.dp, vertical = 1.dp)
+                                                .testTag("fire_loss_trend_badge")
                                         )
                                     }
                                 }
@@ -673,7 +745,8 @@ fun AnalyticsScreen(
                                     fontWeight = FontWeight.ExtraBold,
                                     color = Color(0xFF15803D),
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.testTag("fire_saved_revenue_text")
                                 )
                                 Text(
                                     text = "Satış Cirosu",
@@ -720,7 +793,8 @@ fun AnalyticsScreen(
                                     fontWeight = FontWeight.ExtraBold,
                                     color = Color(0xFFB91C1C),
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.testTag("fire_loss_cost_text")
                                 )
                                 Text(
                                     text = "Fire Maliyeti",

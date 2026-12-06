@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -62,6 +63,7 @@ import com.example.ui.theme.TurquoiseLight
 import com.example.ui.theme.TurquoisePrimary
 import java.text.NumberFormat
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 data class RevenueHistoryItem(
@@ -80,6 +82,17 @@ private fun formatModalRevenueTl(amount: Double): String {
     val safe = if (amount.isNaN() || amount.isInfinite() || amount < 0.0) 0.0 else amount
     val nf = NumberFormat.getIntegerInstance(Locale.forLanguageTag("tr-TR"))
     return "₺${nf.format(safe.roundToInt())}"
+}
+
+private fun formatModalSignedDiffTl(diff: Double): String {
+    val safe = if (diff.isNaN() || diff.isInfinite()) 0.0 else diff
+    val nf = NumberFormat.getIntegerInstance(Locale.forLanguageTag("tr-TR"))
+    val rounded = safe.roundToInt()
+    return when {
+        rounded > 0 -> "+₺${nf.format(rounded)}"
+        rounded < 0 -> "-₺${nf.format(abs(rounded))}"
+        else -> "₺0"
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -212,17 +225,21 @@ fun AllRevenueHistoryModal(
                         1.dp,
                         if (isSelected) TurquoisePrimary else Slate200
                     ),
-                    modifier = Modifier.testTag("history_filter_$key")
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("history_filter_$key")
                 ) {
-                    Text(
-                        text = label,
-                        fontSize = 12.sp,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                        color = if (isSelected) Color.White else Slate700,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = label,
+                            fontSize = 12.sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                            color = if (isSelected) Color.White else Slate700,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                        )
+                    }
                 }
             }
         }
@@ -345,18 +362,26 @@ fun AllRevenueHistoryModal(
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Column(horizontalAlignment = Alignment.End) {
+                                    val isDailyAmount = showDailySales && item.dailySales != null
+                                    val amountText = if (isDailyAmount) {
+                                        formatModalSignedDiffTl(displayAmount)
+                                    } else {
+                                        formatModalRevenueTl(displayAmount)
+                                    }
+                                    val amountColor = when {
+                                        !isDailyAmount -> TurquoiseDark
+                                        displayAmount > 0.0 -> Color(0xFF15803D)
+                                        displayAmount < 0.0 -> Color(0xFFDC2626)
+                                        else -> Slate700
+                                    }
                                     AutoSizeMetricText(
-                                        text = if (showDailySales && item.dailySales != null) {
-                                            "+${formatModalRevenueTl(displayAmount)}"
-                                        } else {
-                                            formatModalRevenueTl(displayAmount)
-                                        },
+                                        text = amountText,
                                         maxFontSize = 14.5.sp,
                                         minFontSize = 10.sp,
                                         fontWeight = FontWeight.ExtraBold,
-                                        color = TurquoiseDark
+                                        color = amountColor
                                     )
-                                    if (showDailySales && item.dailySales != null) {
+                                    if (isDailyAmount) {
                                         Text(
                                             text = "Toplam: ${formatModalRevenueTl(item.totalRevenue)}",
                                             fontSize = 10.sp,
