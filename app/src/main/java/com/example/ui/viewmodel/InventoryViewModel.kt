@@ -507,6 +507,63 @@ class InventoryViewModel(
         }
     }
 
+    private suspend fun upsertPeriodicAuditForSameDaySnapshot(
+        category: String,
+        auditDateMillis: Long,
+        revenue: Double,
+        fireCost: Double,
+        targetRatio: Double,
+        notes: String,
+        auditPeriod: String,
+        now: Long = System.currentTimeMillis()
+    ) {
+        val normalizedCategory = normalizeInventoryCategoryKey(category)
+        val effectiveDate = if (auditDateMillis > 0L) auditDateMillis else now
+        val (todayStart, todayEnd) = getDayBoundsMillis(now)
+        val (auditDayStart, auditDayEnd) = getDayBoundsMillis(effectiveDate)
+
+        val existingSameDay = repository.getAllInventoryAuditsDirect()
+            .filter { normalizeInventoryCategoryKey(it.category) == normalizedCategory }
+            .sortedWith(
+                compareByDescending<InventoryAuditEntity> { it.updatedAt }
+                    .thenByDescending { it.createdAt }
+                    .thenByDescending { it.id }
+            )
+            .firstOrNull { existing ->
+                val existingUpdated = if (existing.updatedAt > 0L) existing.updatedAt else existing.createdAt
+                val sameUpdateDay = existingUpdated in todayStart..todayEnd
+                val sameAuditDay = existing.auditDateMillis in auditDayStart..auditDayEnd
+                sameUpdateDay && sameAuditDay
+            }
+
+        if (existingSameDay != null) {
+            val updated = existingSameDay.copy(
+                category = normalizedCategory,
+                auditDateMillis = effectiveDate,
+                revenue = revenue.coerceAtLeast(0.0),
+                fireCost = fireCost.coerceAtLeast(0.0),
+                targetRatio = targetRatio.coerceAtLeast(0.0),
+                notes = notes.trim(),
+                updatedAt = now,
+                auditPeriod = auditPeriod.trim()
+            )
+            repository.updateInventoryAudit(updated)
+        } else {
+            val audit = InventoryAuditEntity(
+                category = normalizedCategory,
+                auditDateMillis = effectiveDate,
+                revenue = revenue.coerceAtLeast(0.0),
+                fireCost = fireCost.coerceAtLeast(0.0),
+                targetRatio = targetRatio.coerceAtLeast(0.0),
+                notes = notes.trim(),
+                createdAt = now,
+                updatedAt = now,
+                auditPeriod = auditPeriod.trim()
+            )
+            repository.insertInventoryAudit(audit)
+        }
+    }
+
     fun recordInventoryAudit(
         category: String,
         notes: String = "",
@@ -531,18 +588,16 @@ class InventoryViewModel(
                     now = now
                 )
             } else {
-                val audit = InventoryAuditEntity(
-                    category = category.trim(),
+                upsertPeriodicAuditForSameDaySnapshot(
+                    category = category,
                     auditDateMillis = auditDateMillis,
-                    revenue = revenue.coerceAtLeast(0.0),
-                    fireCost = fireCost.coerceAtLeast(0.0),
-                    targetRatio = targetRatio.coerceAtLeast(0.0),
-                    notes = notes.trim(),
-                    createdAt = now,
-                    updatedAt = now,
-                    auditPeriod = auditPeriod.trim()
+                    revenue = revenue,
+                    fireCost = fireCost,
+                    targetRatio = targetRatio,
+                    notes = notes,
+                    auditPeriod = auditPeriod,
+                    now = now
                 )
-                repository.insertInventoryAudit(audit)
             }
             withContext(Dispatchers.Main) {
                 onComplete?.invoke()
@@ -600,12 +655,16 @@ class InventoryViewModel(
                     now = now
                 )
             } else {
-                val auditToSave = audit.copy(
-                    id = 0,
-                    updatedAt = now,
-                    auditPeriod = audit.auditPeriod.trim()
+                upsertPeriodicAuditForSameDaySnapshot(
+                    category = audit.category,
+                    auditDateMillis = if (audit.auditDateMillis > 0L) audit.auditDateMillis else now,
+                    revenue = audit.revenue,
+                    fireCost = audit.fireCost,
+                    targetRatio = audit.targetRatio,
+                    notes = audit.notes,
+                    auditPeriod = audit.auditPeriod,
+                    now = now
                 )
-                repository.insertInventoryAudit(auditToSave)
             }
             withContext(Dispatchers.Main) {
                 onComplete?.invoke()

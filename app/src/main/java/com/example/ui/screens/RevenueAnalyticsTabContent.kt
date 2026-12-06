@@ -163,33 +163,151 @@ private fun normalizeToDayStartMillis(millis: Long): Long {
 
 private fun resolveSingleOrResetElapsedDays(
     audit: InventoryAuditEntity,
-    zoneId: ZoneId
+    zoneId: ZoneId,
+    fallbackBaselineAudit: InventoryAuditEntity? = null,
+    useAuditDateDirectly: Boolean = true
 ): Long {
     val updateTs = when {
         audit.updatedAt > 0L -> audit.updatedAt
         audit.createdAt > 0L -> audit.createdAt
         else -> audit.auditDateMillis
     }
-    return if (audit.auditDateMillis > 0L && updateTs > 0L &&
+    if (audit.auditDateMillis > 0L && updateTs > 0L &&
         millisToLocalDate(audit.auditDateMillis, zoneId).isBefore(millisToLocalDate(updateTs, zoneId))
     ) {
-        calculateCalendarDaysBetween(audit.auditDateMillis, updateTs, zoneId)
-    } else {
-        1L
+        return calculateCalendarDaysBetween(audit.auditDateMillis, updateTs, zoneId)
     }
+    if (fallbackBaselineAudit != null) {
+        val baseTs = resolveAuditRecordTimestamp(fallbackBaselineAudit, useAuditDateDirectly)
+        val currTs = resolveAuditRecordTimestamp(audit, useAuditDateDirectly)
+        if (baseTs > 0L && currTs > 0L &&
+            millisToLocalDate(baseTs, zoneId).isBefore(millisToLocalDate(currTs, zoneId))
+        ) {
+            return calculateCalendarDaysBetween(baseTs, currTs, zoneId)
+        }
+    }
+    return 1L
 }
 
 private fun isNewPeriodCycleReset(
     previousRecord: InventoryAuditEntity,
     currentRecord: InventoryAuditEntity,
+    useAuditDateDirectly: Boolean,
     zoneId: ZoneId
 ): Boolean {
     val prevRev = previousRecord.revenue.coerceAtLeast(0.0)
     val currRev = currentRecord.revenue.coerceAtLeast(0.0)
     if (currRev <= 0.0 || currRev >= prevRev) return false
-    if (previousRecord.auditDateMillis <= 0L || currentRecord.auditDateMillis <= 0L) return false
-    return millisToLocalDate(currentRecord.auditDateMillis, zoneId)
-        .isAfter(millisToLocalDate(previousRecord.auditDateMillis, zoneId))
+    val prevMillis = resolveAuditRecordTimestamp(previousRecord, useAuditDateDirectly)
+    val currMillis = resolveAuditRecordTimestamp(currentRecord, useAuditDateDirectly)
+    if (prevMillis <= 0L || currMillis <= 0L) return false
+    return millisToLocalDate(currMillis, zoneId)
+        .isAfter(millisToLocalDate(prevMillis, zoneId))
+}
+
+private fun consolidateAuditsByCalendarDay(
+    chronologicalAudits: List<InventoryAuditEntity>,
+    useAuditDateDirectly: Boolean,
+    zoneId: ZoneId
+): List<InventoryAuditEntity> {
+    if (chronologicalAudits.size <= 1) return chronologicalAudits
+    val byDay = linkedMapOf<java.time.LocalDate, InventoryAuditEntity>()
+    chronologicalAudits.forEach { audit ->
+        val ts = resolveAuditRecordTimestamp(audit, useAuditDateDirectly)
+        val day = millisToLocalDate(ts, zoneId)
+        // Kronolojik sıralı listede aynı günün en son (en güncel) kaydı o günün kümülatif cirosu olur
+        byDay[day] = audit
+    }
+    return byDay.values.toList()
+}
+
+private data class IntervalDailyComputation(
+    val dailySales: Double?,
+    val daysBetween: Long,
+    val isBaselineFallback: Boolean = false
+)
+
+private fun computeIntervalDailyComputation(
+    items: List<InventoryAuditEntity>,
+    idx: Int,
+    useAuditDateDirectly: Boolean,
+    zoneId: ZoneId
+): IntervalDailyComputation {
+    val audit = items[idx]
+    val currentRev = audit.revenue.coerceAtLeast(0.0)
+    if (idx == 0) {
+        return if (items.size == 1 && currentRev > 0.0) {
+            val days = resolveSingleOrResetElapsedDays(
+                audit = audit,
+                zoneId = zoneId,
+                useAuditDateDirectly = useAuditDateDirectly
+            )
+            IntervalDailyComputation(
+                dailySales = currentRev / days.toDouble(),
+                daysBetween = days,
+                isBaselineFallback = true
+            )
+        } else {
+            IntervalDailyComputation(dailySales = null, daysBetween = 1L)
+        }
+    }
+
+    val immediatePrev = items[idx - 1]
+    val immediatePrevRev = immediatePrev.revenue.coerceAtLeast(0.0)
+
+    // Eğer aynı kümülatif ciro üst üste (ör. ertesi gün fire/not güncellemesi veya tekrar kayıtla)
+    // girildiyse, günlük satışı 0'a düşürmek yerine cironun gerçekten değiştiği bir önceki güne göre oranla.
+    val effectivePrev = if (currentRev > 0.0 && abs(currentRev - immediatePrevRev) < 0.01) {
+        var foundAnchor: InventoryAuditEntity? = null
+        for (j in (idx - 1) downTo 0) {
+            val candidateRev = items[j].revenue.coerceAtLeast(0.0)
+            if (abs(currentRev - candidateRev) >= 0.01) {
+                foundAnchor = items[j]
+                break
+            }
+        }
+        if (foundAnchor == null) {
+            val days = resolveSingleOrResetElapsedDays(
+                audit = audit,
+                zoneId = zoneId,
+                fallbackBaselineAudit = items.firstOrNull(),
+                useAuditDateDirectly = useAuditDateDirectly
+            )
+            return IntervalDailyComputation(
+                dailySales = currentRev / days.toDouble(),
+                daysBetween = days,
+                isBaselineFallback = true
+            )
+        }
+        foundAnchor
+    } else {
+        immediatePrev
+    }
+
+    if (isNewPeriodCycleReset(effectivePrev, audit, useAuditDateDirectly, zoneId)) {
+        val days = resolveSingleOrResetElapsedDays(
+            audit = audit,
+            zoneId = zoneId,
+            useAuditDateDirectly = useAuditDateDirectly
+        )
+        return IntervalDailyComputation(
+            dailySales = currentRev / days.toDouble(),
+            daysBetween = days,
+            isBaselineFallback = true
+        )
+    }
+
+    val (dailyAvg, days) = calculateDailyAverageSales(
+        previousRecord = effectivePrev,
+        currentRecord = audit,
+        useAuditDateDirectly = useAuditDateDirectly,
+        zoneId = zoneId
+    )
+    return IntervalDailyComputation(
+        dailySales = dailyAvg,
+        daysBetween = days,
+        isBaselineFallback = false
+    )
 }
 
 internal fun computeCategoryKpi(
@@ -206,46 +324,25 @@ internal fun computeCategoryKpi(
             isSingleRecordBaseline = false
         )
     }
-    val latest = chronologicalAudits.last()
+    val dailySeries = consolidateAuditsByCalendarDay(
+        chronologicalAudits = chronologicalAudits,
+        useAuditDateDirectly = useAuditDateDirectly,
+        zoneId = zoneId
+    )
+    val latest = dailySeries.last()
     val latestRev = latest.revenue.coerceAtLeast(0.0)
-    val previous = if (chronologicalAudits.size >= 2) {
-        chronologicalAudits[chronologicalAudits.lastIndex - 1]
-    } else {
-        null
-    }
-    if (previous == null) {
-        val elapsedDays = resolveSingleOrResetElapsedDays(latest, zoneId)
-        val dailyAvg = if (latestRev > 0.0) latestRev / elapsedDays.toDouble() else null
-        return CategoryRevenueKpi(
-            latestRevenue = latestRev,
-            dailyDiff = dailyAvg,
-            daysBetween = elapsedDays,
-            recordCount = 1,
-            isSingleRecordBaseline = true
-        )
-    }
-    if (isNewPeriodCycleReset(previous, latest, zoneId)) {
-        val elapsedDays = resolveSingleOrResetElapsedDays(latest, zoneId)
-        return CategoryRevenueKpi(
-            latestRevenue = latestRev,
-            dailyDiff = latestRev / elapsedDays.toDouble(),
-            daysBetween = elapsedDays,
-            recordCount = chronologicalAudits.size,
-            isSingleRecordBaseline = true
-        )
-    }
-    val (dailyAvg, days) = calculateDailyAverageSales(
-        previousRecord = previous,
-        currentRecord = latest,
+    val computation = computeIntervalDailyComputation(
+        items = dailySeries,
+        idx = dailySeries.lastIndex,
         useAuditDateDirectly = useAuditDateDirectly,
         zoneId = zoneId
     )
     return CategoryRevenueKpi(
         latestRevenue = latestRev,
-        dailyDiff = dailyAvg,
-        daysBetween = days,
+        dailyDiff = computation.dailySales,
+        daysBetween = computation.daysBetween,
         recordCount = chronologicalAudits.size,
-        isSingleRecordBaseline = false
+        isSingleRecordBaseline = computation.isBaselineFallback
     )
 }
 
@@ -274,6 +371,10 @@ internal fun buildRevenueChartDataset(
     val dolapAudits = rawDolap.sortedWith(chronologicalAuditComparator(useAuditDateDolap))
     val gidaDisiAudits = rawGidaDisi.sortedWith(chronologicalAuditComparator(useAuditDateGidaDisi))
 
+    val gidaDailySeries = consolidateAuditsByCalendarDay(gidaAudits, useAuditDateGida, zoneId)
+    val dolapDailySeries = consolidateAuditsByCalendarDay(dolapAudits, useAuditDateDolap, zoneId)
+    val gidaDisiDailySeries = consolidateAuditsByCalendarDay(gidaDisiAudits, useAuditDateGidaDisi, zoneId)
+
     val gidaKpi = computeCategoryKpi(gidaAudits, useAuditDateGida, zoneId)
     val dolapKpi = computeCategoryKpi(dolapAudits, useAuditDateDolap, zoneId)
     val gidaDisiKpi = computeCategoryKpi(gidaDisiAudits, useAuditDateGidaDisi, zoneId)
@@ -282,35 +383,6 @@ internal fun buildRevenueChartDataset(
 
     val totalSlotMap = linkedMapOf<SlotKey, Triple<Long, MutableMap<String, Double>, Long>>()
     val dailySlotMap = linkedMapOf<SlotKey, Triple<Long, MutableMap<String, Double>, Long>>()
-
-    fun computeIntervalDailySales(
-        items: List<InventoryAuditEntity>,
-        idx: Int,
-        audit: InventoryAuditEntity,
-        useAuditDateDirectly: Boolean
-    ): Double? {
-        val currentRev = audit.revenue.coerceAtLeast(0.0)
-        if (idx == 0) {
-            return if (items.size == 1 && currentRev > 0.0) {
-                val days = resolveSingleOrResetElapsedDays(audit, zoneId)
-                currentRev / days.toDouble()
-            } else {
-                null
-            }
-        }
-        val prevRecord = items[idx - 1]
-        if (isNewPeriodCycleReset(prevRecord, audit, zoneId)) {
-            val days = resolveSingleOrResetElapsedDays(audit, zoneId)
-            return currentRev / days.toDouble()
-        }
-        val (dailyAvg, _) = calculateDailyAverageSales(
-            previousRecord = prevRecord,
-            currentRecord = audit,
-            useAuditDateDirectly = useAuditDateDirectly,
-            zoneId = zoneId
-        )
-        return dailyAvg
-    }
 
     fun addSeriesToSlots(
         categoryKey: String,
@@ -326,7 +398,12 @@ internal fun buildRevenueChartDataset(
 
             val key = SlotKey(dayStart, seq)
             val currentRev = audit.revenue.coerceAtLeast(0.0)
-            val dailyDelta = computeIntervalDailySales(items, idx, audit, useAuditDateDirectly)
+            val dailyDelta = computeIntervalDailyComputation(
+                items = items,
+                idx = idx,
+                useAuditDateDirectly = useAuditDateDirectly,
+                zoneId = zoneId
+            ).dailySales
 
             val totalEntry = totalSlotMap.getOrPut(key) {
                 Triple(dayStart, mutableMapOf(), ts)
@@ -342,9 +419,9 @@ internal fun buildRevenueChartDataset(
         }
     }
 
-    addSeriesToSlots("GIDA", gidaAudits, useAuditDateGida)
-    addSeriesToSlots("DOLAP", dolapAudits, useAuditDateDolap)
-    addSeriesToSlots("GIDA DIŞI", gidaDisiAudits, useAuditDateGidaDisi)
+    addSeriesToSlots("GIDA", gidaDailySeries, useAuditDateGida)
+    addSeriesToSlots("DOLAP", dolapDailySeries, useAuditDateDolap)
+    addSeriesToSlots("GIDA DIŞI", gidaDisiDailySeries, useAuditDateGidaDisi)
 
     val orderedTotalKeys = totalSlotMap.keys.sortedWith(
         compareBy<SlotKey> { it.dayMillis }.thenBy { it.seqIndex }
@@ -412,7 +489,12 @@ internal fun buildRevenueChartDataset(
             items.forEachIndexed { idx, audit ->
                 val ts = resolveAuditRecordTimestamp(audit, useAuditDateDirectly)
                 val currentRev = audit.revenue.coerceAtLeast(0.0)
-                val dailyDelta = computeIntervalDailySales(items, idx, audit, useAuditDateDirectly)
+                val dailyDelta = computeIntervalDailyComputation(
+                    items = items,
+                    idx = idx,
+                    useAuditDateDirectly = useAuditDateDirectly,
+                    zoneId = zoneId
+                ).dailySales
                 add(
                     RevenueHistoryItem(
                         audit = audit,

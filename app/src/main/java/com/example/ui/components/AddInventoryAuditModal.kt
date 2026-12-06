@@ -108,6 +108,25 @@ private fun formatEditableNumber(value: Double): String {
     }
 }
 
+internal fun parseTurkishDecimalInput(
+    raw: String,
+    allowThreeDigitThousandsDots: Boolean = true
+): Double {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return 0.0
+    val normalized = when {
+        trimmed.contains('.') && trimmed.contains(',') ->
+            trimmed.replace(".", "").replace(',', '.')
+        trimmed.count { it == '.' } > 1 ->
+            trimmed.replace(".", "")
+        allowThreeDigitThousandsDots && Regex("^\\d{1,3}(\\.\\d{3})+$").matches(trimmed) ->
+            trimmed.replace(".", "")
+        else ->
+            trimmed.replace(',', '.')
+    }
+    return normalized.toDoubleOrNull() ?: 0.0
+}
+
 private fun formatContinuousCategoryHeaderName(rawCategory: String): String {
     return when (com.example.ui.viewmodel.normalizeInventoryCategoryKey(rawCategory)) {
         "ET_TAVUK" -> "Et-Tavuk"
@@ -337,13 +356,13 @@ fun AddInventoryAuditModal(
     }
 
     val parsedRevenue = remember(revenueText) {
-        revenueText.replace(',', '.').trim().toDoubleOrNull() ?: 0.0
+        parseTurkishDecimalInput(revenueText, allowThreeDigitThousandsDots = true)
     }
     val parsedFireCost = remember(fireCostText) {
-        fireCostText.replace(',', '.').trim().toDoubleOrNull() ?: 0.0
+        parseTurkishDecimalInput(fireCostText, allowThreeDigitThousandsDots = true)
     }
     val parsedTargetRatio = remember(targetRatioText) {
-        targetRatioText.replace(',', '.').trim().toDoubleOrNull() ?: 0.0
+        parseTurkishDecimalInput(targetRatioText, allowThreeDigitThousandsDots = false)
     }
 
     val showLiveFinancialBox = parsedRevenue > 0.0 && (fireCostText.isNotBlank() || parsedTargetRatio > 0.0)
@@ -1083,7 +1102,9 @@ fun AddInventoryAuditModal(
                     }
                 }
 
+                val canSubmitAudit = revenueText.isNotBlank() || fireCostText.isNotBlank()
                 Button(
+                    enabled = canSubmitAudit,
                     onClick = {
                         val effectiveDateMillis = if (isContinuousInventory) {
                             System.currentTimeMillis()

@@ -269,8 +269,8 @@ fun InventoryTrackingScreen(
                         .thenByDescending { it.createdAt }
                 )
                 val catLatest = catAudits.firstOrNull()
-                val catInitialDate = catAudits.lastOrNull()?.auditDateMillis
-                    ?: catLatest?.auditDateMillis
+                val catInitialDate = catAudits.lastOrNull { it.auditDateMillis > 0L }?.auditDateMillis
+                    ?: catLatest?.auditDateMillis?.takeIf { it > 0L }
                 editingAuditForModal = null
                 activeCategoryForAddModal = activeCat
                 isWeeklyEntryModalMode = true
@@ -342,8 +342,8 @@ fun InventoryTrackingScreen(
                     .filter { normalizeInventoryCategoryKey(it.category) == normalizedSpecKey }
                     .sortedWith(comparator)
                 val catLatest = catAudits.firstOrNull()
-                val lockedDate = catAudits.lastOrNull()?.auditDateMillis
-                    ?: catLatest?.auditDateMillis
+                val lockedDate = catAudits.lastOrNull { it.auditDateMillis > 0L }?.auditDateMillis
+                    ?: catLatest?.auditDateMillis?.takeIf { it > 0L }
                     ?: System.currentTimeMillis()
                 normalizedSpecKey to lockedDate
             }

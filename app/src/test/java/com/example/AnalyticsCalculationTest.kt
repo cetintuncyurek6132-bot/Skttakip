@@ -265,4 +265,81 @@ class AnalyticsCalculationTest {
         assertEquals("%0", equalSummary.fireTrendBadgeText)
         assertNull(resolveAnalyticsMatchingProduct(products, "NO_BARCODE_999", "Yok"))
     }
+
+    @Test
+    fun consecutiveUnchangedCumulativeSnapshot_andSameDayConsolidation_doNotDropDailySalesToZero() {
+        val nov15 = millisFor(2026, 11, 15)
+        val nov26 = millisFor(2026, 11, 26)
+        val dec5 = millisFor(2026, 12, 5, hour = 14)
+        val dec6Morning = millisFor(2026, 12, 6, hour = 10)
+        val dec6Evening = millisFor(2026, 12, 6, hour = 17)
+
+        val audits = listOf(
+            // GIDA: 15 Kas -> 26 Kas -> 05 Ara (3.320.895) -> 06 Ara (tekrar 3.320.895)
+            InventoryAuditEntity(id = 1, category = "GIDA", auditDateMillis = nov15, revenue = 2_484_895.0, createdAt = nov15, updatedAt = nov15),
+            InventoryAuditEntity(id = 2, category = "GIDA", auditDateMillis = nov15, revenue = 2_924_895.0, createdAt = nov26, updatedAt = nov26),
+            InventoryAuditEntity(id = 3, category = "GIDA", auditDateMillis = nov15, revenue = 3_320_895.0, createdAt = dec5, updatedAt = dec5),
+            InventoryAuditEntity(id = 4, category = "GIDA", auditDateMillis = nov15, revenue = 3_320_895.0, createdAt = dec6Evening, updatedAt = dec6Evening),
+            // DOLAP: aynı gün içinde iki kayıt (10:00 ve 17:00)
+            InventoryAuditEntity(id = 5, category = "DOLAP", auditDateMillis = nov15, revenue = 250_000.0, createdAt = nov26, updatedAt = nov26),
+            InventoryAuditEntity(id = 6, category = "DOLAP", auditDateMillis = nov15, revenue = 340_000.0, createdAt = dec5, updatedAt = dec5),
+            InventoryAuditEntity(id = 7, category = "DOLAP", auditDateMillis = nov15, revenue = 350_000.0, createdAt = dec6Morning, updatedAt = dec6Morning),
+            InventoryAuditEntity(id = 8, category = "DOLAP", auditDateMillis = nov15, revenue = 356_619.0, createdAt = dec6Evening, updatedAt = dec6Evening),
+            // GIDA DIŞI: iki gün üst üste aynı kümülatif ciro (05 Ara ve 06 Ara)
+            InventoryAuditEntity(id = 9, category = "GIDA DIŞI", auditDateMillis = nov15, revenue = 700_000.0, createdAt = nov26, updatedAt = nov26),
+            InventoryAuditEntity(id = 10, category = "GIDA DIŞI", auditDateMillis = nov15, revenue = 929_747.0, createdAt = dec5, updatedAt = dec5),
+            InventoryAuditEntity(id = 11, category = "GIDA DIŞI", auditDateMillis = nov15, revenue = 929_747.0, createdAt = dec6Evening, updatedAt = dec6Evening)
+        )
+
+        val dataset = buildRevenueChartDataset(audits, zoneId = testZone, locale = trLocale)
+
+        // GIDA: 26 Kas -> 06 Ara = 10 gün, (3.320.895 - 2.924.895) / 10 = 39.600 TL/gün (0 değil!)
+        assertEquals(3_320_895.0, dataset.gidaKpi.latestRevenue, 0.01)
+        assertEquals(10L, dataset.gidaKpi.daysBetween)
+        assertEquals(39_600.0, dataset.gidaKpi.dailyDiff ?: 0.0, 0.01)
+
+        // DOLAP: 06 Ara tek günde konsolide olmalı -> 356.619 - 340.000 = 16.619 TL/gün
+        assertEquals(356_619.0, dataset.dolapKpi.latestRevenue, 0.01)
+        assertEquals(1L, dataset.dolapKpi.daysBetween)
+        assertEquals(16_619.0, dataset.dolapKpi.dailyDiff ?: 0.0, 0.01)
+
+        // GIDA DIŞI: 26 Kas -> 06 Ara = 10 gün, (929.747 - 700.000) / 10 = 22.974.7 TL/gün (0 değil!)
+        assertEquals(929_747.0, dataset.gidaDisiKpi.latestRevenue, 0.01)
+        assertEquals(10L, dataset.gidaDisiKpi.daysBetween)
+        assertEquals(22_974.7, dataset.gidaDisiKpi.dailyDiff ?: 0.0, 0.01)
+
+        // Grafik son nokta (06 Ara) hiçbir kategoride 0'a çakılmamalı ve aynı gün #1/#2 çoğaltmamalı
+        val lastDailySlot = dataset.dailySlots.last()
+        assertEquals("06 Ara", lastDailySlot.shortLabel)
+        assertEquals(39_600.0, lastDailySlot.gidaRevenue ?: 0.0, 0.01)
+        assertEquals(16_619.0, lastDailySlot.dolapRevenue ?: 0.0, 0.01)
+        assertEquals(22_974.7, lastDailySlot.gidaDisiRevenue ?: 0.0, 0.01)
+    }
+
+    @Test
+    fun cycleResetWithLockedAuditDate_doesNotProduceNegativeDailySales() {
+        val nov15 = millisFor(2026, 11, 15)
+        val nov25 = millisFor(2026, 11, 25)
+        val dec6 = millisFor(2026, 12, 6)
+
+        val audits = listOf(
+            InventoryAuditEntity(id = 1, category = "GIDA", auditDateMillis = nov15, revenue = 1_000_000.0, createdAt = nov15, updatedAt = nov15),
+            InventoryAuditEntity(id = 2, category = "GIDA", auditDateMillis = nov15, revenue = 1_500_000.0, createdAt = nov25, updatedAt = nov25),
+            InventoryAuditEntity(id = 3, category = "GIDA", auditDateMillis = dec6, revenue = 42_000.0, createdAt = dec6, updatedAt = dec6)
+        )
+
+        val dataset = buildRevenueChartDataset(audits, zoneId = testZone, locale = trLocale)
+        assertEquals(42_000.0, dataset.gidaKpi.latestRevenue, 0.01)
+        assertEquals(42_000.0, dataset.gidaKpi.dailyDiff ?: 0.0, 0.01)
+        assertTrue(dataset.gidaKpi.isSingleRecordBaseline)
+    }
+
+    @Test
+    fun turkishDecimalInputParsing_handlesThousandsDotsAndCommas() {
+        assertEquals(3_320_895.0, com.example.ui.components.parseTurkishDecimalInput("3.320.895", true), 0.001)
+        assertEquals(3_320_895.5, com.example.ui.components.parseTurkishDecimalInput("3.320.895,50", true), 0.001)
+        assertEquals(500_000.0, com.example.ui.components.parseTurkishDecimalInput("500.000", true), 0.001)
+        assertEquals(1.5, com.example.ui.components.parseTurkishDecimalInput("1,5", false), 0.001)
+        assertEquals(1.25, com.example.ui.components.parseTurkishDecimalInput("1.25", false), 0.001)
+    }
 }
