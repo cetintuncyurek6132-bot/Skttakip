@@ -66,6 +66,10 @@ object AppUpdateChecker {
     private const val KEY_DOWNLOAD_ID = "active_download_id"
     private const val KEY_DOWNLOAD_VERSION = "active_download_version"
     private const val KEY_AUTO_INSTALL = "active_download_auto_install"
+    private const val KEY_SKIPPED_VERSION = "skipped_update_version"
+    private const val KEY_SNOOZED_VERSION = "snoozed_update_version"
+    private const val KEY_SNOOZED_UNTIL_MS = "snoozed_update_until_ms"
+    const val DEFAULT_SNOOZE_DURATION_MS = 24L * 60L * 60L * 1000L
 
     private val _downloadProgressState = MutableStateFlow(DownloadProgressInfo())
     val downloadProgressState: StateFlow<DownloadProgressInfo> = _downloadProgressState.asStateFlow()
@@ -124,6 +128,120 @@ object AppUpdateChecker {
             .trim('-', '_', ' ')
     }
 
+    internal fun shouldShowStartupUpdateDialog(
+        latestVersion: String,
+        skippedVersion: String,
+        snoozedVersion: String,
+        snoozedUntilMillis: Long,
+        nowMillis: Long,
+        isDownloading: Boolean
+    ): Boolean {
+        val cleanLatest = sanitizeVersionName(latestVersion)
+        if (cleanLatest.isBlank() || isDownloading) return false
+
+        val cleanSkipped = sanitizeVersionName(skippedVersion)
+        if (cleanSkipped.isNotBlank() && cleanSkipped.equals(cleanLatest, ignoreCase = true)) {
+            return false
+        }
+
+        val cleanSnoozed = sanitizeVersionName(snoozedVersion)
+        if (snoozedUntilMillis > nowMillis &&
+            (cleanSnoozed.isBlank() || cleanSnoozed.equals(cleanLatest, ignoreCase = true))
+        ) {
+            return false
+        }
+
+        return true
+    }
+
+    fun shouldShowStartupPrompt(
+        context: Context,
+        latestVersionName: String,
+        nowMillis: Long = System.currentTimeMillis()
+    ): Boolean {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val skippedVersion = prefs.getString(KEY_SKIPPED_VERSION, "").orEmpty()
+        val snoozedVersion = prefs.getString(KEY_SNOOZED_VERSION, "").orEmpty()
+        val snoozedUntil = prefs.getLong(KEY_SNOOZED_UNTIL_MS, 0L)
+        return shouldShowStartupUpdateDialog(
+            latestVersion = latestVersionName,
+            skippedVersion = skippedVersion,
+            snoozedVersion = snoozedVersion,
+            snoozedUntilMillis = snoozedUntil,
+            nowMillis = nowMillis,
+            isDownloading = _downloadProgressState.value.isDownloading
+        )
+    }
+
+    fun snoozeStartupPrompt(
+        context: Context,
+        versionName: String,
+        durationMillis: Long = DEFAULT_SNOOZE_DURATION_MS,
+        nowMillis: Long = System.currentTimeMillis()
+    ) {
+        val cleanVer = sanitizeVersionName(versionName)
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_SNOOZED_VERSION, cleanVer)
+            .putLong(KEY_SNOOZED_UNTIL_MS, nowMillis + durationMillis)
+            .apply()
+    }
+
+    fun skipVersionPrompt(context: Context, versionName: String) {
+        val cleanVer = sanitizeVersionName(versionName)
+        if (cleanVer.isBlank()) return
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_SKIPPED_VERSION, cleanVer)
+            .remove(KEY_SNOOZED_VERSION)
+            .remove(KEY_SNOOZED_UNTIL_MS)
+            .apply()
+    }
+
+    fun clearStartupPromptSuppression(context: Context) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .remove(KEY_SKIPPED_VERSION)
+            .remove(KEY_SNOOZED_VERSION)
+            .remove(KEY_SNOOZED_UNTIL_MS)
+            .apply()
+    }
+
+    internal fun formatDownloadErrorReason(reason: Int): String {
+        return when (reason) {
+            DownloadManager.ERROR_INSUFFICIENT_SPACE ->
+                "Cihazda yeterli depolama alanı yok."
+            DownloadManager.ERROR_DEVICE_NOT_FOUND ->
+                "Depolama birimi bulunamadı."
+            DownloadManager.ERROR_FILE_ALREADY_EXISTS,
+            DownloadManager.ERROR_FILE_ERROR ->
+                "İndirme dosyası oluşturulamadı. Lütfen tekrar deneyin."
+            DownloadManager.ERROR_HTTP_DATA_ERROR,
+            DownloadManager.ERROR_TOO_MANY_REDIRECTS,
+            DownloadManager.ERROR_UNHANDLED_HTTP_CODE ->
+                "Sunucu bağlantısı kesildi. İnternetinizi kontrol edip tekrar deneyin."
+            DownloadManager.ERROR_CANNOT_RESUME ->
+                "İndirme devam ettirilemedi. Lütfen yeniden başlatın."
+            DownloadManager.ERROR_UNKNOWN, -1 ->
+                "İndirme başarısız oldu. İnternet bağlantınızı kontrol edip tekrar deneyin."
+            else ->
+                if (reason >= 400) {
+                    "Sunucu hatası (HTTP $reason). Lütfen daha sonra tekrar deneyin."
+                } else {
+                    "İndirme başarısız oldu (Kod: $reason). Lütfen tekrar deneyin."
+                }
+        }
+    }
+
+    private fun clearStoredDownloadPrefs(context: Context) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .remove(KEY_DOWNLOAD_ID)
+            .remove(KEY_DOWNLOAD_VERSION)
+            .remove(KEY_AUTO_INSTALL)
+            .apply()
+    }
+
     /**
      * GitHub Releases API üzerinden en son sürümü sorgular ve mevcut sürümle karşılaştırır.
      * Ağ kesintileri ve zaman aşımı (timeout) durumlarında 1 saniye sonra 1 kez otomatik retry uygular.
@@ -178,10 +296,11 @@ object AppUpdateChecker {
                     val isNewer = isVersionNewer(cleanTagName, currentVersion)
 
                     val currentState = _downloadProgressState.value
-                    if (!currentState.isDownloading && currentState.isCompleted &&
+                    val fileMissing = currentState.isCompleted && (currentState.downloadedFile?.exists() != true)
+                    val versionMismatch = currentState.isCompleted &&
                         currentState.versionName.isNotBlank() &&
                         !currentState.versionName.equals(cleanTagName, ignoreCase = true)
-                    ) {
+                    if (!currentState.isDownloading && (fileMissing || versionMismatch)) {
                         _downloadProgressState.value = DownloadProgressInfo()
                     }
 
@@ -342,6 +461,8 @@ object AppUpdateChecker {
                 .putBoolean(KEY_AUTO_INSTALL, autoInstallOnComplete)
                 .apply()
 
+            clearStartupPromptSuppression(context)
+
             _downloadProgressState.value = DownloadProgressInfo(
                 isDownloading = true,
                 progress = 0,
@@ -408,36 +529,49 @@ object AppUpdateChecker {
                             }
                             DownloadManager.STATUS_SUCCESSFUL -> {
                                 val targetFile = File(appContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "skt-takip-update.apk")
-                                _downloadProgressState.value = DownloadProgressInfo(
-                                    isDownloading = false,
-                                    progress = 100,
-                                    downloadedBytes = total,
-                                    totalBytes = total,
-                                    isCompleted = true,
-                                    downloadedFile = targetFile,
-                                    versionName = versionName
-                                )
-                                // Otomatik kurulumu yalnızca bir kez tetikle
-                                triggerAutoInstallOnce(
-                                    appContext = appContext,
-                                    downloadId = downloadId,
-                                    autoInstallEnabled = autoInstallOnComplete,
-                                    targetFile = targetFile
-                                )
+                                if (targetFile.exists() && targetFile.length() > 0L) {
+                                    _downloadProgressState.value = DownloadProgressInfo(
+                                        isDownloading = false,
+                                        progress = 100,
+                                        downloadedBytes = total.takeIf { it > 0L } ?: targetFile.length(),
+                                        totalBytes = total.takeIf { it > 0L } ?: targetFile.length(),
+                                        isCompleted = true,
+                                        downloadedFile = targetFile,
+                                        versionName = versionName
+                                    )
+                                    // Otomatik kurulumu yalnızca bir kez tetikle
+                                    triggerAutoInstallOnce(
+                                        appContext = appContext,
+                                        downloadId = downloadId,
+                                        autoInstallEnabled = autoInstallOnComplete,
+                                        targetFile = targetFile
+                                    )
+                                } else {
+                                    clearStoredDownloadPrefs(appContext)
+                                    _downloadProgressState.value = DownloadProgressInfo(
+                                        isDownloading = false,
+                                        errorMessage = "İndirilen kurulum dosyası doğrulanamadı. Lütfen tekrar deneyin.",
+                                        versionName = versionName
+                                    )
+                                }
                                 break
                             }
                             DownloadManager.STATUS_FAILED -> {
                                 val reasonIndex = cursor.getColumnIndex(DownloadManager.COLUMN_REASON)
                                 val reason = if (reasonIndex >= 0) cursor.getInt(reasonIndex) else -1
+                                clearStoredDownloadPrefs(appContext)
                                 _downloadProgressState.value = DownloadProgressInfo(
                                     isDownloading = false,
-                                    errorMessage = "İndirme başarısız oldu (Hata Kodu: $reason)"
+                                    errorMessage = formatDownloadErrorReason(reason),
+                                    versionName = versionName
                                 )
                                 break
                             }
                         }
                     } else {
                         // İndirme kaydı bulunamadı
+                        clearStoredDownloadPrefs(appContext)
+                        _downloadProgressState.value = DownloadProgressInfo()
                         break
                     }
                 } catch (e: Exception) {
@@ -499,31 +633,27 @@ object AppUpdateChecker {
                         startProgressTracking(context, downloadId, savedVersion, savedAutoInstall)
                     } else if (status == DownloadManager.STATUS_SUCCESSFUL) {
                         val targetFile = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "skt-takip-update.apk")
-                        if (targetFile.exists()) {
+                        if (targetFile.exists() && targetFile.length() > 0L) {
+                            val resolvedTotal = total.takeIf { it > 0L } ?: targetFile.length()
                             _downloadProgressState.value = DownloadProgressInfo(
                                 isDownloading = false,
                                 progress = 100,
-                                downloadedBytes = total,
-                                totalBytes = total,
+                                downloadedBytes = resolvedTotal,
+                                totalBytes = resolvedTotal,
                                 isCompleted = true,
                                 downloadedFile = targetFile,
                                 versionName = savedVersion
                             )
                         } else {
-                            prefs.edit()
-                                .remove(KEY_DOWNLOAD_ID)
-                                .remove(KEY_DOWNLOAD_VERSION)
-                                .remove(KEY_AUTO_INSTALL)
-                                .apply()
+                            clearStoredDownloadPrefs(context)
                             _downloadProgressState.value = DownloadProgressInfo()
                         }
+                    } else {
+                        clearStoredDownloadPrefs(context)
+                        _downloadProgressState.value = DownloadProgressInfo()
                     }
                 } else {
-                    prefs.edit()
-                        .remove(KEY_DOWNLOAD_ID)
-                        .remove(KEY_DOWNLOAD_VERSION)
-                        .remove(KEY_AUTO_INSTALL)
-                        .apply()
+                    clearStoredDownloadPrefs(context)
                     _downloadProgressState.value = DownloadProgressInfo()
                 }
             }
@@ -552,22 +682,42 @@ object AppUpdateChecker {
                 if (c.moveToFirst()) {
                     val statusIndex = c.getColumnIndex(DownloadManager.COLUMN_STATUS)
                     val status = if (statusIndex >= 0) c.getInt(statusIndex) else -1
+                    val savedVer = prefs.getString(KEY_DOWNLOAD_VERSION, "").orEmpty()
                     if (status == DownloadManager.STATUS_SUCCESSFUL) {
                         val targetFile = File(appContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "skt-takip-update.apk")
-                        val savedVer = prefs.getString(KEY_DOWNLOAD_VERSION, "").orEmpty()
-                        val shouldAutoInstall = prefs.getBoolean(KEY_AUTO_INSTALL, true)
+                        if (targetFile.exists() && targetFile.length() > 0L) {
+                            val shouldAutoInstall = prefs.getBoolean(KEY_AUTO_INSTALL, true)
+                            _downloadProgressState.value = DownloadProgressInfo(
+                                isDownloading = false,
+                                progress = 100,
+                                downloadedBytes = targetFile.length(),
+                                totalBytes = targetFile.length(),
+                                isCompleted = true,
+                                downloadedFile = targetFile,
+                                versionName = savedVer
+                            )
+                            triggerAutoInstallOnce(
+                                appContext = appContext,
+                                downloadId = downloadId,
+                                autoInstallEnabled = shouldAutoInstall,
+                                targetFile = targetFile
+                            )
+                        } else {
+                            clearStoredDownloadPrefs(appContext)
+                            _downloadProgressState.value = DownloadProgressInfo(
+                                isDownloading = false,
+                                errorMessage = "İndirilen kurulum dosyası doğrulanamadı. Lütfen tekrar deneyin.",
+                                versionName = savedVer
+                            )
+                        }
+                    } else if (status == DownloadManager.STATUS_FAILED) {
+                        val reasonIndex = c.getColumnIndex(DownloadManager.COLUMN_REASON)
+                        val reason = if (reasonIndex >= 0) c.getInt(reasonIndex) else -1
+                        clearStoredDownloadPrefs(appContext)
                         _downloadProgressState.value = DownloadProgressInfo(
                             isDownloading = false,
-                            progress = 100,
-                            isCompleted = true,
-                            downloadedFile = targetFile,
+                            errorMessage = formatDownloadErrorReason(reason),
                             versionName = savedVer
-                        )
-                        triggerAutoInstallOnce(
-                            appContext = appContext,
-                            downloadId = downloadId,
-                            autoInstallEnabled = shouldAutoInstall,
-                            targetFile = targetFile
                         )
                     }
                 }
@@ -621,6 +771,18 @@ object AppUpdateChecker {
         downloadUrl: String,
         onProgressPercent: (progressPercent: Int) -> Unit
     ): Result<File> = downloadApk(context, downloadUrl) { percent, _, _ -> onProgressPercent(percent) }
+
+    fun canInstallPackages(context: Context): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            try {
+                context.packageManager.canRequestPackageInstalls()
+            } catch (_: Exception) {
+                true
+            }
+        } else {
+            true
+        }
+    }
 
     /**
      * İndirilen APK dosyasını Android PackageInstaller üzerinden kurmak üzere intent başlatır.

@@ -77,6 +77,7 @@ fun GlobalModalHost(
     // 1. GITHUB UPDATE DIALOG
     var updateInfoState by remember { mutableStateOf<AppUpdateInfo?>(null) }
     var showUpdateDialog by remember { mutableStateOf(false) }
+    var wasDownloadingInAutoDialog by remember { mutableStateOf(false) }
     val downloadProgressInfo by AppUpdateChecker.downloadProgressState.collectAsState()
 
     LaunchedEffect(Unit) {
@@ -84,43 +85,66 @@ fun GlobalModalHost(
         delay(2000L)
         val updateResult = AppUpdateChecker.checkForUpdates()
         updateResult.onSuccess { info ->
-            if (info.hasUpdate) {
+            if (info.hasUpdate && AppUpdateChecker.shouldShowStartupPrompt(context, info.latestVersionName)) {
                 updateInfoState = info
                 showUpdateDialog = true
             }
         }
     }
 
-    LaunchedEffect(downloadProgressInfo.isCompleted) {
-        if (downloadProgressInfo.isCompleted) {
-            showUpdateDialog = false
+    LaunchedEffect(downloadProgressInfo.isDownloading, downloadProgressInfo.isCompleted, showUpdateDialog) {
+        if (showUpdateDialog && downloadProgressInfo.isDownloading) {
+            wasDownloadingInAutoDialog = true
+        } else if (wasDownloadingInAutoDialog && downloadProgressInfo.isCompleted) {
+            wasDownloadingInAutoDialog = false
+            if (AppUpdateChecker.canInstallPackages(context)) {
+                showUpdateDialog = false
+            }
         }
     }
 
     if (showUpdateDialog && updateInfoState != null) {
+        val currentInfo = updateInfoState!!
+        val cleanDialogVer = AppUpdateChecker.sanitizeVersionName(currentInfo.latestVersionName)
+        val isMatchingVersionDownload = downloadProgressInfo.versionName.isBlank() ||
+            downloadProgressInfo.versionName.equals(cleanDialogVer, ignoreCase = true)
+        val downloadedApkFile = downloadProgressInfo.downloadedFile?.takeIf { it.exists() && it.length() > 0L }
+        val isReadyToInstall = isMatchingVersionDownload &&
+            downloadProgressInfo.isCompleted &&
+            downloadedApkFile != null
+
         AppUpdateDialog(
-            updateInfo = updateInfoState!!,
+            updateInfo = currentInfo,
             isDownloading = downloadProgressInfo.isDownloading,
             downloadProgress = downloadProgressInfo.progress,
             downloadedBytes = downloadProgressInfo.downloadedBytes,
             totalBytes = downloadProgressInfo.totalBytes,
-            isDownloadCompleted = downloadProgressInfo.isCompleted &&
-                (downloadProgressInfo.versionName.isBlank() ||
-                    downloadProgressInfo.versionName.equals(
-                        AppUpdateChecker.sanitizeVersionName(updateInfoState?.latestVersionName.orEmpty()),
-                        ignoreCase = true
-                    )),
+            isDownloadCompleted = isReadyToInstall,
+            downloadErrorMessage = downloadProgressInfo.errorMessage?.takeIf { isMatchingVersionDownload },
             onConfirmUpdate = {
-                val downloadUrl = updateInfoState?.downloadUrl.orEmpty()
+                val downloadUrl = currentInfo.downloadUrl
                 if (downloadUrl.isNotBlank()) {
                     AppUpdateChecker.startDownloadWithManager(
                         context = context,
                         downloadUrl = downloadUrl,
-                        versionName = updateInfoState?.latestVersionName.orEmpty()
+                        versionName = currentInfo.latestVersionName
                     )
                 }
             },
+            onInstallDownloaded = if (isReadyToInstall && downloadedApkFile != null) {
+                {
+                    AppUpdateChecker.clearStartupPromptSuppression(context)
+                    AppUpdateChecker.installApk(context, downloadedApkFile)
+                }
+            } else null,
+            onSkipVersion = {
+                AppUpdateChecker.skipVersionPrompt(context, currentInfo.latestVersionName)
+                showUpdateDialog = false
+            },
             onDismiss = {
+                if (!downloadProgressInfo.isDownloading) {
+                    AppUpdateChecker.snoozeStartupPrompt(context, currentInfo.latestVersionName)
+                }
                 showUpdateDialog = false
             }
         )

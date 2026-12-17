@@ -76,6 +76,8 @@ fun GeneralSettingsTabContent(
     var isDownloadingFont by remember { mutableStateOf(false) }
     var downloadingFontTarget by remember { mutableStateOf("") }
 
+    var wasDownloadingInSettings by remember { mutableStateOf(false) }
+
     // Mevcut indirme durumunu arka planda hafifçe kontrol et (ağ çağrısı yapmaz, yerel DownloadManager kontrolü)
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) {
@@ -83,9 +85,14 @@ fun GeneralSettingsTabContent(
         }
     }
 
-    LaunchedEffect(downloadProgressInfo.isCompleted) {
-        if (downloadProgressInfo.isCompleted) {
-            updateInfoDialog = null
+    LaunchedEffect(downloadProgressInfo.isDownloading, downloadProgressInfo.isCompleted, updateInfoDialog) {
+        if (updateInfoDialog != null && downloadProgressInfo.isDownloading) {
+            wasDownloadingInSettings = true
+        } else if (wasDownloadingInSettings && downloadProgressInfo.isCompleted) {
+            wasDownloadingInSettings = false
+            if (AppUpdateChecker.canInstallPackages(context)) {
+                updateInfoDialog = null
+            }
         }
     }
 
@@ -745,26 +752,38 @@ fun GeneralSettingsTabContent(
     // GÜNCELLEME İNDİRME DİYALOĞU
     // ========================================================
     if (updateInfoDialog != null) {
-        val cleanDialogVer = AppUpdateChecker.sanitizeVersionName(updateInfoDialog?.latestVersionName.orEmpty())
+        val currentDialogInfo = updateInfoDialog!!
+        val cleanDialogVer = AppUpdateChecker.sanitizeVersionName(currentDialogInfo.latestVersionName)
+        val isMatchingVersionDownload = downloadProgressInfo.versionName.isBlank() ||
+            downloadProgressInfo.versionName.equals(cleanDialogVer, ignoreCase = true)
+        val downloadedApkFile = downloadProgressInfo.downloadedFile?.takeIf { it.exists() && it.length() > 0L }
+        val isReadyToInstall = isMatchingVersionDownload &&
+            downloadProgressInfo.isCompleted &&
+            downloadedApkFile != null
+
         com.example.ui.components.AppUpdateDialog(
-            updateInfo = updateInfoDialog!!,
+            updateInfo = currentDialogInfo,
             isDownloading = downloadProgressInfo.isDownloading,
             downloadProgress = downloadProgressInfo.progress,
             downloadedBytes = downloadProgressInfo.downloadedBytes,
             totalBytes = downloadProgressInfo.totalBytes,
-            isDownloadCompleted = downloadProgressInfo.isCompleted &&
-                (downloadProgressInfo.versionName.isBlank() ||
-                    downloadProgressInfo.versionName.equals(cleanDialogVer, ignoreCase = true)),
+            isDownloadCompleted = isReadyToInstall,
+            downloadErrorMessage = downloadProgressInfo.errorMessage?.takeIf { isMatchingVersionDownload },
             onConfirmUpdate = {
-                val downloadUrl = updateInfoDialog?.downloadUrl.orEmpty()
+                val downloadUrl = currentDialogInfo.downloadUrl
                 if (downloadUrl.isNotBlank()) {
                     AppUpdateChecker.startDownloadWithManager(
                         context = context,
                         downloadUrl = downloadUrl,
-                        versionName = updateInfoDialog?.latestVersionName.orEmpty()
+                        versionName = currentDialogInfo.latestVersionName
                     )
                 }
             },
+            onInstallDownloaded = if (isReadyToInstall && downloadedApkFile != null) {
+                {
+                    AppUpdateChecker.installApk(context, downloadedApkFile)
+                }
+            } else null,
             onDismiss = {
                 updateInfoDialog = null
             }

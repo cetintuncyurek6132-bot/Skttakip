@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -49,7 +50,9 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,8 +60,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -117,6 +123,45 @@ private fun formatContinuousCategoryHeaderName(rawCategory: String): String {
         "DONUK_MEYVE_SEBZE" -> "Donuk Meyve-Sebze"
         else -> rawCategory.trim().ifBlank { "Sürekli Envanter" }
     }
+}
+
+internal data class AuditCategoryProgressionResult(
+    val updatedSavedKeys: Set<String>,
+    val nextCategoryKey: String?,
+    val nextCategoryLabel: String?,
+    val savedCategoryLabel: String,
+    val allCategoriesCompleted: Boolean
+)
+
+internal fun resolveNextAuditCategoryAfterSave(
+    savedCategoryKey: String,
+    categoryKeysAndLabels: List<Pair<String, String>>,
+    previousSavedKeys: Set<String>
+): AuditCategoryProgressionResult {
+    val normalizedSaved = normalizeInventoryCategoryKey(savedCategoryKey)
+    val updatedSaved = previousSavedKeys + normalizedSaved
+    val currentIdx = categoryKeysAndLabels.indexOfFirst { (key, _) ->
+        normalizeInventoryCategoryKey(key) == normalizedSaved
+    }
+    val orderedCandidates = if (currentIdx >= 0) {
+        categoryKeysAndLabels.drop(currentIdx + 1) + categoryKeysAndLabels.take(currentIdx)
+    } else {
+        categoryKeysAndLabels
+    }
+    val nextUnsaved = orderedCandidates.firstOrNull { (key, _) ->
+        normalizeInventoryCategoryKey(key) !in updatedSaved
+    }
+    val savedLabel = categoryKeysAndLabels.firstOrNull { (key, _) ->
+        normalizeInventoryCategoryKey(key) == normalizedSaved
+    }?.second ?: formatContinuousCategoryHeaderName(normalizedSaved)
+
+    return AuditCategoryProgressionResult(
+        updatedSavedKeys = updatedSaved,
+        nextCategoryKey = nextUnsaved?.first,
+        nextCategoryLabel = nextUnsaved?.second,
+        savedCategoryLabel = savedLabel,
+        allCategoriesCompleted = nextUnsaved == null
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -220,6 +265,24 @@ fun AddInventoryAuditModal(
     var showCalendarDialog by remember { mutableStateOf(false) }
     var showMonthYearPickerDialog by remember { mutableStateOf(false) }
 
+    val focusManager = LocalFocusManager.current
+    val scrollState = rememberScrollState()
+    val revenueFocusRequester = remember { FocusRequester() }
+    val fireFocusRequester = remember { FocusRequester() }
+    val targetRatioFocusRequester = remember { FocusRequester() }
+    val notesFocusRequester = remember { FocusRequester() }
+    var focusRevenueTrigger by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(focusRevenueTrigger) {
+        if (focusRevenueTrigger > 0) {
+            scrollState.animateScrollTo(0)
+            try {
+                revenueFocusRequester.requestFocus()
+            } catch (_: IllegalStateException) {
+            }
+        }
+    }
+
     val categoryOptions = remember(isContinuousInventory) {
         if (isContinuousInventory) {
             listOf(
@@ -313,6 +376,7 @@ fun AddInventoryAuditModal(
                 periodText = mappedPeriod
             }
         }
+        focusRevenueTrigger++
     }
 
     val dateFormatter = remember {
@@ -484,7 +548,7 @@ fun AddInventoryAuditModal(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f, fill = false)
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(scrollState)
                     .padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
@@ -818,6 +882,14 @@ fun AddInventoryAuditModal(
                             keyboardType = KeyboardType.Decimal,
                             imeAction = ImeAction.Next
                         ),
+                        keyboardActions = KeyboardActions(
+                            onNext = {
+                                try {
+                                    fireFocusRequester.requestFocus()
+                                } catch (_: IllegalStateException) {
+                                }
+                            }
+                        ),
                         textStyle = TextStyle(
                             fontSize = 14.sp,
                             fontWeight = FontWeight.ExtraBold,
@@ -832,6 +904,7 @@ fun AddInventoryAuditModal(
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .focusRequester(revenueFocusRequester)
                             .testTag("audit_revenue_input")
                     )
                 }
@@ -872,6 +945,14 @@ fun AddInventoryAuditModal(
                             keyboardType = KeyboardType.Decimal,
                             imeAction = ImeAction.Next
                         ),
+                        keyboardActions = KeyboardActions(
+                            onNext = {
+                                try {
+                                    targetRatioFocusRequester.requestFocus()
+                                } catch (_: IllegalStateException) {
+                                }
+                            }
+                        ),
                         textStyle = TextStyle(
                             fontSize = 14.sp,
                             fontWeight = FontWeight.ExtraBold,
@@ -886,6 +967,7 @@ fun AddInventoryAuditModal(
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .focusRequester(fireFocusRequester)
                             .testTag("audit_fire_cost_input")
                     )
                 }
@@ -927,6 +1009,14 @@ fun AddInventoryAuditModal(
                         keyboardType = KeyboardType.Decimal,
                         imeAction = ImeAction.Next
                     ),
+                    keyboardActions = KeyboardActions(
+                        onNext = {
+                            try {
+                                notesFocusRequester.requestFocus()
+                            } catch (_: IllegalStateException) {
+                            }
+                        }
+                    ),
                     textStyle = TextStyle(
                         fontSize = 14.sp,
                         fontWeight = FontWeight.ExtraBold,
@@ -941,6 +1031,7 @@ fun AddInventoryAuditModal(
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .focusRequester(targetRatioFocusRequester)
                         .testTag("audit_target_ratio_input")
                 )
             }
@@ -1049,6 +1140,7 @@ fun AddInventoryAuditModal(
                     maxLines = 3,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .focusRequester(notesFocusRequester)
                         .testTag("add_inventory_audit_notes_input")
                 )
             }
@@ -1110,33 +1202,22 @@ fun AddInventoryAuditModal(
                             effectivePeriod
                         )
                         if (isEditMode) {
+                            focusManager.clearFocus()
                             dismissSheet()
                         } else {
-                            val updatedSavedSet = savedCategoryKeysInSession + normalizedSavedKey
-                            savedCategoryKeysInSession = updatedSavedSet
-                            val currentIdx = categoryOptions.indexOfFirst {
-                                normalizeInventoryCategoryKey(it.key) == normalizedSavedKey
-                            }
-                            val orderedCandidates = if (currentIdx >= 0) {
-                                categoryOptions.drop(currentIdx + 1) + categoryOptions.take(currentIdx)
-                            } else {
-                                categoryOptions
-                            }
-                            val nextUnsaved = orderedCandidates.firstOrNull { opt ->
-                                normalizeInventoryCategoryKey(opt.key) !in updatedSavedSet
-                            }
-                            val savedLabel = categoryOptions.firstOrNull {
-                                normalizeInventoryCategoryKey(it.key) == normalizedSavedKey
-                            }?.label ?: formatContinuousCategoryHeaderName(normalizedSavedKey)
+                            val progression = resolveNextAuditCategoryAfterSave(
+                                savedCategoryKey = normalizedSavedKey,
+                                categoryKeysAndLabels = categoryOptions.map { it.key to it.label },
+                                previousSavedKeys = savedCategoryKeysInSession
+                            )
+                            savedCategoryKeysInSession = progression.updatedSavedKeys
 
-                            if (nextUnsaved != null) {
-                                lastSavedCategoryBanner = "$savedLabel kaydedildi • Sıradaki: ${nextUnsaved.label}"
-                                switchToCategory(nextUnsaved.key)
+                            if (!progression.allCategoriesCompleted && progression.nextCategoryKey != null) {
+                                lastSavedCategoryBanner = "${progression.savedCategoryLabel} kaydedildi • Sıradaki: ${progression.nextCategoryLabel}"
+                                switchToCategory(progression.nextCategoryKey)
                             } else {
-                                lastSavedCategoryBanner = "$savedLabel kaydedildi • Tüm kategoriler tamamlandı"
-                                revenueText = ""
-                                fireCostText = ""
-                                notesText = ""
+                                focusManager.clearFocus()
+                                dismissSheet()
                             }
                         }
                     },

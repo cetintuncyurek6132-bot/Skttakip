@@ -12,6 +12,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,6 +24,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -29,19 +32,27 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.NewReleases
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RocketLaunch
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,6 +66,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -66,21 +79,29 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.BuildConfig
+import com.example.ui.theme.ExpiredRedBorder
+import com.example.ui.theme.ExpiredRedContainer
+import com.example.ui.theme.ExpiredRedDark
+import com.example.ui.theme.NormalGreen
 import com.example.ui.theme.NormalGreenBorder
 import com.example.ui.theme.NormalGreenContainer
 import com.example.ui.theme.NormalGreenDark
-import com.example.ui.theme.Slate200
-import com.example.ui.theme.Slate500
-import com.example.ui.theme.Slate600
-import com.example.ui.theme.Slate700
-import com.example.ui.theme.Slate900
+import com.example.ui.theme.TurquoiseContainer
 import com.example.ui.theme.TurquoiseDark
 import com.example.ui.theme.TurquoiseLight
 import com.example.ui.theme.TurquoisePrimary
+import com.example.ui.theme.WarningBlueBorder
+import com.example.ui.theme.WarningBlueContainer
+import com.example.ui.theme.WarningBlueDark
 import com.example.util.AppUpdateChecker
 import com.example.util.AppUpdateInfo
 import com.example.util.ReleaseNotesTranslator
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AppUpdateDialog(
     updateInfo: AppUpdateInfo,
@@ -89,18 +110,46 @@ fun AppUpdateDialog(
     downloadedBytes: Long = 0L,
     totalBytes: Long = 0L,
     isDownloadCompleted: Boolean = false,
+    downloadErrorMessage: String? = null,
     onConfirmUpdate: () -> Unit,
+    onInstallDownloaded: (() -> Unit)? = null,
+    onSkipVersion: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+
     val cleanVer = remember(updateInfo.latestVersionName) {
         AppUpdateChecker.sanitizeVersionName(updateInfo.latestVersionName)
     }
+    val currentCleanVer = remember {
+        AppUpdateChecker.sanitizeVersionName(BuildConfig.VERSION_NAME)
+    }
+
+    var canInstallPackages by remember {
+        mutableStateOf(AppUpdateChecker.canInstallPackages(context))
+    }
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                canInstallPackages = AppUpdateChecker.canInstallPackages(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    val isReadyToInstall = isDownloadCompleted && onInstallDownloaded != null
+    val hasDownloadError = !isDownloading && !isReadyToInstall && !downloadErrorMessage.isNullOrBlank()
 
     // Gemini API çağrısı bir suspend işlem olduğu için state ile yönetilmeli
     var noteItems by remember { mutableStateOf<List<String>>(emptyList()) }
     var isLoadingNotes by remember { mutableStateOf(true) }
     val sourceNotes = updateInfo.rawReleaseNotes.ifBlank { updateInfo.releaseNotes }
-    
+
     LaunchedEffect(sourceNotes, cleanVer) {
         isLoadingNotes = true
         try {
@@ -113,7 +162,7 @@ fun AppUpdateDialog(
             } else {
                 ReleaseNotesTranslator.getCorporateFallback(cleanVer)
             }
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             noteItems = ReleaseNotesTranslator.getCorporateFallback(cleanVer)
         } finally {
             isLoadingNotes = false
@@ -121,52 +170,84 @@ fun AppUpdateDialog(
     }
 
     Dialog(
-        onDismissRequest = {
-            if (!isDownloading) {
-                onDismiss()
-            }
-        },
+        onDismissRequest = onDismiss,
         properties = DialogProperties(
-            dismissOnBackPress = !isDownloading,
-            dismissOnClickOutside = !isDownloading,
+            dismissOnBackPress = true,
+            dismissOnClickOutside = true,
             usePlatformDefaultWidth = false
         )
     ) {
         Surface(
             modifier = Modifier
-                .fillMaxWidth(0.90f)
+                .fillMaxWidth(0.92f)
+                .widthIn(max = 460.dp)
                 .padding(vertical = 16.dp),
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surface,
             shadowElevation = 12.dp,
-            tonalElevation = 2.dp
+            tonalElevation = 2.dp,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 22.dp),
+                    .padding(horizontal = 20.dp, vertical = 18.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // 1. Üst Alan (Hero Header)
-                Surface(
-                    shape = CircleShape,
-                    color = TurquoisePrimary.copy(alpha = 0.12f),
-                    modifier = Modifier.size(56.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
+                // Üst sağ kapatma butonu + Hero İkonu
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .testTag("app_update_close_button")
+                    ) {
                         Icon(
-                            imageVector = Icons.Default.RocketLaunch,
-                            contentDescription = null,
-                            tint = TurquoiseDark,
-                            modifier = Modifier.size(28.dp)
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Kapat",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
                         )
+                    }
+
+                    Surface(
+                        shape = CircleShape,
+                        color = if (isReadyToInstall) {
+                            NormalGreen.copy(alpha = 0.16f)
+                        } else {
+                            TurquoisePrimary.copy(alpha = 0.14f)
+                        },
+                        modifier = Modifier
+                            .size(56.dp)
+                            .align(Alignment.Center)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = if (isReadyToInstall) {
+                                    Icons.Default.SystemUpdate
+                                } else {
+                                    Icons.Default.RocketLaunch
+                                },
+                                contentDescription = null,
+                                tint = if (isReadyToInstall) {
+                                    if (isDark) NormalGreenBorder else NormalGreenDark
+                                } else {
+                                    if (isDark) TurquoiseLight else TurquoiseDark
+                                },
+                                modifier = Modifier.size(28.dp)
+                            )
+                        }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
                 Text(
-                    text = "Yeni Sürüm Hazır!",
+                    text = when {
+                        isReadyToInstall -> "Güncelleme Kuruluma Hazır"
+                        isDownloading -> "Güncelleme İndiriliyor"
+                        else -> "Yeni Sürüm Hazır!"
+                    },
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Black,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -175,21 +256,30 @@ fun AppUpdateDialog(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // Sürüm ve Boyut Rozetleri
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                // Sürüm Karşılaştırma & Boyut Rozetleri
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    val versionBadgeText = if (
+                        currentCleanVer.isNotBlank() &&
+                        !currentCleanVer.equals(cleanVer, ignoreCase = true)
+                    ) {
+                        "v$currentCleanVer → v$cleanVer"
+                    } else {
+                        "Sürüm: v$cleanVer"
+                    }
+
                     Surface(
                         shape = RoundedCornerShape(8.dp),
-                        color = TurquoiseLight,
-                        border = BorderStroke(1.dp, TurquoisePrimary.copy(alpha = 0.35f))
+                        color = if (isDark) TurquoiseContainer.copy(alpha = 0.65f) else TurquoiseLight,
+                        border = BorderStroke(1.dp, TurquoisePrimary.copy(alpha = 0.45f))
                     ) {
                         Text(
-                            text = "Sürüm: v$cleanVer",
+                            text = versionBadgeText,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
-                            color = TurquoiseDark,
+                            color = if (isDark) TurquoiseLight else TurquoiseDark,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                         )
                     }
@@ -197,206 +287,353 @@ fun AppUpdateDialog(
                     if (updateInfo.apkSizeFormatted.isNotBlank()) {
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = Color(0xFFF1F5F9),
-                            border = BorderStroke(1.dp, Color(0xFFCBD5E1))
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                         ) {
                             Text(
                                 text = "Boyut: ${updateInfo.apkSizeFormatted}",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = Slate700,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
-                // Kısa Açıklama Metni
-                Text(
-                    text = "Uygulamayı en güncel özellikler ve performans iyileştirmeleriyle kullanmak için güncelleyin.",
-                    fontSize = 12.5.sp,
-                    color = Slate500,
-                    textAlign = TextAlign.Center,
-                    lineHeight = 17.sp,
+                // Kaydırılabilir Orta İçerik Alanı (küçük ekranlarda butonların taşmasını önler)
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 6.dp)
-                )
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                // 2. Güncelleme Notları ("Neler Yeni?" Kutusu)
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = Color(0xFFF8FAFC),
-                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 50.dp, max = 240.dp)
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Column(
+                    Text(
+                        text = when {
+                            isReadyToInstall ->
+                                "Kurulum paketi indirildi. Tek dokunuşla yeni sürüme geçebilirsiniz."
+                            isDownloading ->
+                                "İndirme devam ederken pencereyi kapatıp uygulamayı kullanmaya devam edebilirsiniz."
+                            else ->
+                                "Uygulamayı en güncel özellikler ve performans iyileştirmeleriyle kullanmak için güncelleyin."
+                        },
+                        fontSize = 12.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        lineHeight = 17.sp,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(14.dp)
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.NewReleases,
-                                contentDescription = null,
-                                tint = TurquoiseDark,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Text(
-                                text = "Neler Yeni?",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = TurquoiseDark
-                            )
-                        }
+                            .padding(horizontal = 4.dp)
+                    )
 
-                        if (isLoadingNotes) {
-                            // İskelet yükleme (basit)
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 4.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                    // Güncelleme Notları ("Neler Yeni?" Kutusu)
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.45f else 0.55f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp, max = 220.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp)
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                repeat(3) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth(0.85f)
-                                            .height(14.dp)
-                                            .clip(RoundedCornerShape(4.dp))
-                                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                                    )
+                                Icon(
+                                    imageVector = Icons.Default.NewReleases,
+                                    contentDescription = null,
+                                    tint = if (isDark) TurquoiseLight else TurquoiseDark,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = "Neler Yeni?",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isDark) TurquoiseLight else TurquoiseDark
+                                )
+                            }
+
+                            if (isLoadingNotes) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 4.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    repeat(3) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth(0.85f)
+                                                .height(14.dp)
+                                                .clip(RoundedCornerShape(4.dp))
+                                                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f))
+                                        )
+                                    }
+                                }
+                            } else {
+                                noteItems.forEach { note ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.Top
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.CheckCircle,
+                                            contentDescription = null,
+                                            tint = NormalGreen,
+                                            modifier = Modifier
+                                                .size(15.dp)
+                                                .padding(top = 2.dp)
+                                        )
+                                        Text(
+                                            text = note,
+                                            fontSize = 12.5.sp,
+                                            lineHeight = 18.sp,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                    }
                                 }
                             }
-                        } else {
-                            noteItems.forEach { note ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.Top
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.CheckCircle,
-                                        contentDescription = null,
-                                        tint = Color(0xFF10B981),
-                                        modifier = Modifier
-                                            .size(15.dp)
-                                            .padding(top = 2.dp)
-                                    )
-                                    Text(
-                                        text = note,
-                                        fontSize = 12.5.sp,
-                                        lineHeight = 18.sp,
-                                        color = Slate700,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                }
+                        }
+                    }
+
+                    // İndirme Durumu (Animasyonlu İkon + Shimmer Progress Bar & Canlı MB Takibi)
+                    val showDownloadSection = isDownloading || isReadyToInstall
+                    if (showDownloadSection) {
+                        UpdateDownloadProgressSection(
+                            downloadProgress = if (isReadyToInstall) 100 else downloadProgress,
+                            downloadedBytes = downloadedBytes,
+                            totalBytes = totalBytes,
+                            fallbackSizeFormatted = updateInfo.apkSizeFormatted,
+                            fallbackSizeBytes = updateInfo.apkSizeBytes,
+                            isDark = isDark
+                        )
+                    }
+
+                    // İzin Uyarısı (APK indirildi ama Android "Bilinmeyen Uygulamalara İzin Ver" kapalıysa)
+                    if (isReadyToInstall && !canInstallPackages) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (isDark) TurquoiseContainer.copy(alpha = 0.35f) else WarningBlueContainer.copy(alpha = 0.7f),
+                            border = BorderStroke(1.dp, WarningBlueBorder.copy(alpha = if (isDark) 0.5f else 0.9f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("app_update_permission_hint")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Info,
+                                    contentDescription = null,
+                                    tint = if (isDark) WarningBlueBorder else WarningBlueDark,
+                                    modifier = Modifier
+                                        .size(16.dp)
+                                        .padding(top = 1.dp)
+                                )
+                                Text(
+                                    text = "Kuruluma devam etmek için açılacak ekranda 'Bu kaynaktan izin ver' seçeneğini aktif edin.",
+                                    fontSize = 11.5.sp,
+                                    lineHeight = 16.sp,
+                                    color = if (isDark) WarningBlueBorder else WarningBlueDark,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
+                    }
+
+                    // Hata Durumu Kartı
+                    if (hasDownloadError) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (isDark) ExpiredRedDark.copy(alpha = 0.25f) else ExpiredRedContainer.copy(alpha = 0.8f),
+                            border = BorderStroke(1.dp, ExpiredRedBorder.copy(alpha = if (isDark) 0.5f else 0.9f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("app_update_error_card")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.WarningAmber,
+                                    contentDescription = null,
+                                    tint = if (isDark) ExpiredRedBorder else ExpiredRedDark,
+                                    modifier = Modifier
+                                        .size(16.dp)
+                                        .padding(top = 1.dp)
+                                )
+                                Text(
+                                    text = downloadErrorMessage.orEmpty(),
+                                    fontSize = 12.sp,
+                                    lineHeight = 16.sp,
+                                    color = if (isDark) ExpiredRedBorder else ExpiredRedDark,
+                                    fontWeight = FontWeight.SemiBold
+                                )
                             }
                         }
                     }
                 }
 
-                // 3. İndirme Durumu (Animasyonlu İkon + Shimmer Progress Bar & Canlı MB Takibi)
-                val showDownloadSection = isDownloading || (isDownloadCompleted && downloadProgress >= 100)
-                if (showDownloadSection) {
-                    Spacer(modifier = Modifier.height(16.dp))
-                    UpdateDownloadProgressSection(
-                        downloadProgress = downloadProgress,
-                        downloadedBytes = downloadedBytes,
-                        totalBytes = totalBytes,
-                        fallbackSizeFormatted = updateInfo.apkSizeFormatted,
-                        fallbackSizeBytes = updateInfo.apkSizeBytes
-                    )
-                }
+                Spacer(modifier = Modifier.height(16.dp))
 
-                Spacer(modifier = Modifier.height(20.dp))
-
-                // 4. Alt Aksiyon Butonları (Yan Yana Dengeli Yerleşim)
+                // 4. Alt Aksiyon Butonları
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // "Daha Sonra" Butonu
                     OutlinedButton(
                         onClick = onDismiss,
-                        enabled = !isDownloading,
                         modifier = Modifier
-                            .weight(0.95f)
+                            .weight(1f)
                             .height(48.dp)
                             .testTag("app_update_dismiss_button"),
-                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = Slate600
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                         ),
-                        border = BorderStroke(1.dp, Slate200)
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                     ) {
                         Text(
-                            text = "Daha Sonra",
+                            text = if (isDownloading) "Arka Planda İndir" else "Daha Sonra",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
-                            maxLines = 1
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
 
-                    // "Şimdi Güncelle" Butonu
+                    val primaryColor = when {
+                        isReadyToInstall -> NormalGreenDark
+                        else -> TurquoisePrimary
+                    }
+
                     Button(
-                        onClick = onConfirmUpdate,
+                        onClick = {
+                            when {
+                                isReadyToInstall -> onInstallDownloaded?.invoke()
+                                else -> onConfirmUpdate()
+                            }
+                        },
                         enabled = !isDownloading,
                         modifier = Modifier
-                            .weight(1.4f)
+                            .weight(1.3f)
                             .height(48.dp)
                             .testTag("app_update_confirm_button"),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = TurquoisePrimary,
+                            containerColor = primaryColor,
                             contentColor = Color.White,
-                            disabledContainerColor = TurquoisePrimary.copy(alpha = 0.6f),
-                            disabledContentColor = Color.White.copy(alpha = 0.8f)
+                            disabledContainerColor = TurquoisePrimary.copy(alpha = 0.65f),
+                            disabledContentColor = Color.White.copy(alpha = 0.9f)
                         )
                     ) {
-                        if (isDownloading) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                color = Color.White,
-                                strokeWidth = 2.dp
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "İndiriliyor...",
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White,
-                                maxLines = 1
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Default.CloudDownload,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                                tint = Color.White
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "Şimdi Güncelle",
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White,
-                                maxLines = 1
-                            )
+                        when {
+                            isDownloading -> {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    color = Color.White,
+                                    strokeWidth = 2.dp
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "İndiriliyor %${downloadProgress.coerceIn(0, 100)}",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            isReadyToInstall -> {
+                                Icon(
+                                    imageVector = Icons.Default.SystemUpdate,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                    tint = Color.White
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Şimdi Kur",
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                    maxLines = 1
+                                )
+                            }
+                            hasDownloadError -> {
+                                Icon(
+                                    imageVector = Icons.Default.Refresh,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                    tint = Color.White
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Tekrar Dene",
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                    maxLines = 1
+                                )
+                            }
+                            else -> {
+                                Icon(
+                                    imageVector = Icons.Default.CloudDownload,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                    tint = Color.White
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Şimdi Güncelle",
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                    maxLines = 1
+                                )
+                            }
                         }
+                    }
+                }
+
+                // İsteğe Bağlı "Bu sürümü atla" seçeneği (sadece otomatik açılışta, indirme yokken)
+                if (onSkipVersion != null && !isDownloading && !isReadyToInstall) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    TextButton(
+                        onClick = onSkipVersion,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("app_update_skip_version_button")
+                    ) {
+                        Text(
+                            text = "Bu sürümü atla (v$cleanVer)",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }
@@ -410,7 +647,8 @@ private fun UpdateDownloadProgressSection(
     downloadedBytes: Long,
     totalBytes: Long,
     fallbackSizeFormatted: String,
-    fallbackSizeBytes: Long
+    fallbackSizeBytes: Long,
+    isDark: Boolean
 ) {
     val clampedProgress = downloadProgress.coerceIn(0, 100)
     val isDownloadCompleted = clampedProgress >= 100
@@ -478,26 +716,34 @@ private fun UpdateDownloadProgressSection(
     }
 
     val containerBg = if (isDownloadCompleted) {
-        NormalGreenContainer.copy(alpha = 0.45f)
+        if (isDark) NormalGreenDark.copy(alpha = 0.28f) else NormalGreenContainer.copy(alpha = 0.55f)
     } else {
-        TurquoiseLight.copy(alpha = 0.48f)
+        if (isDark) TurquoiseContainer.copy(alpha = 0.45f) else TurquoiseLight.copy(alpha = 0.55f)
     }
     val containerBorder = if (isDownloadCompleted) {
-        NormalGreenBorder.copy(alpha = 0.75f)
+        NormalGreenBorder.copy(alpha = if (isDark) 0.55f else 0.8f)
     } else {
-        TurquoisePrimary.copy(alpha = 0.35f)
+        TurquoisePrimary.copy(alpha = 0.4f)
     }
     val badgeBg = if (isDownloadCompleted) {
-        NormalGreenContainer
+        if (isDark) NormalGreenDark.copy(alpha = 0.45f) else NormalGreenContainer
     } else {
-        TurquoisePrimary.copy(alpha = 0.16f)
+        TurquoisePrimary.copy(alpha = 0.18f)
     }
-    val badgeTint = if (isDownloadCompleted) NormalGreenDark else TurquoiseDark
-    val barColor = if (isDownloadCompleted) NormalGreenDark else TurquoisePrimary
+    val badgeTint = if (isDownloadCompleted) {
+        if (isDark) NormalGreenBorder else NormalGreenDark
+    } else {
+        if (isDark) TurquoiseLight else TurquoiseDark
+    }
+    val barColor = if (isDownloadCompleted) {
+        if (isDark) NormalGreen else NormalGreenDark
+    } else {
+        TurquoisePrimary
+    }
     val barTrackColor = if (isDownloadCompleted) {
         NormalGreenBorder.copy(alpha = 0.3f)
     } else {
-        TurquoisePrimary.copy(alpha = 0.16f)
+        TurquoisePrimary.copy(alpha = 0.18f)
     }
 
     Surface(
@@ -533,7 +779,7 @@ private fun UpdateDownloadProgressSection(
                             Icon(
                                 imageVector = Icons.Default.Check,
                                 contentDescription = "İndirme tamamlandı",
-                                tint = NormalGreenDark,
+                                tint = badgeTint,
                                 modifier = Modifier.size(22.dp)
                             )
                         } else {
@@ -560,7 +806,11 @@ private fun UpdateDownloadProgressSection(
                         text = if (isDownloadCompleted) "İndirme Tamamlandı" else "Güncelleme İndiriliyor...",
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (isDownloadCompleted) NormalGreenDark else Slate600
+                        color = if (isDownloadCompleted) {
+                            if (isDark) NormalGreenBorder else NormalGreenDark
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
                     )
                     Text(
                         text = buildAnnotatedString {
@@ -568,7 +818,11 @@ private fun UpdateDownloadProgressSection(
                                 SpanStyle(
                                     fontSize = 17.sp,
                                     fontWeight = FontWeight.Black,
-                                    color = if (isDownloadCompleted) NormalGreenDark else Slate900
+                                    color = if (isDownloadCompleted) {
+                                        if (isDark) NormalGreenBorder else NormalGreenDark
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    }
                                 )
                             ) {
                                 append("%$clampedProgress")
@@ -578,7 +832,7 @@ private fun UpdateDownloadProgressSection(
                                     SpanStyle(
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = Slate700
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 ) {
                                     append("  •  $sizeText")

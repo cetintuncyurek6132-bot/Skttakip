@@ -398,49 +398,65 @@ fun ProfileSheet(
                         var isProfileCheckingUpdate by remember { mutableStateOf(false) }
                         val coroutineScope = rememberCoroutineScope()
                         var profileUpdateInfoDialog by remember { mutableStateOf<com.example.util.AppUpdateInfo?>(null) }
-                        var isProfileDownloading by remember { mutableStateOf(false) }
-                        var profileDownloadPercent by remember { mutableIntStateOf(0) }
-                        var profileDownloadedBytes by remember { mutableLongStateOf(0L) }
-                        var profileTotalBytes by remember { mutableLongStateOf(0L) }
+                        var wasDownloadingInProfile by remember { mutableStateOf(false) }
+                        val profileDownloadState by com.example.util.AppUpdateChecker.downloadProgressState.collectAsState()
+
+                        LaunchedEffect(Unit) {
+                            com.example.util.AppUpdateChecker.checkCurrentDownloadStatus(context)
+                        }
+
+                        LaunchedEffect(
+                            profileDownloadState.isDownloading,
+                            profileDownloadState.isCompleted,
+                            profileUpdateInfoDialog
+                        ) {
+                            if (profileUpdateInfoDialog != null && profileDownloadState.isDownloading) {
+                                wasDownloadingInProfile = true
+                            } else if (wasDownloadingInProfile && profileDownloadState.isCompleted) {
+                                wasDownloadingInProfile = false
+                                if (com.example.util.AppUpdateChecker.canInstallPackages(context)) {
+                                    profileUpdateInfoDialog = null
+                                }
+                            }
+                        }
 
                         if (profileUpdateInfoDialog != null) {
+                            val currentProfileInfo = profileUpdateInfoDialog!!
+                            val cleanProfileVer = com.example.util.AppUpdateChecker.sanitizeVersionName(
+                                currentProfileInfo.latestVersionName
+                            )
+                            val isMatchingVersionDownload = profileDownloadState.versionName.isBlank() ||
+                                profileDownloadState.versionName.equals(cleanProfileVer, ignoreCase = true)
+                            val downloadedApkFile = profileDownloadState.downloadedFile
+                                ?.takeIf { it.exists() && it.length() > 0L }
+                            val isReadyToInstall = isMatchingVersionDownload &&
+                                profileDownloadState.isCompleted &&
+                                downloadedApkFile != null
+
                             com.example.ui.components.AppUpdateDialog(
-                                updateInfo = profileUpdateInfoDialog!!,
-                                isDownloading = isProfileDownloading,
-                                downloadProgress = profileDownloadPercent,
-                                downloadedBytes = profileDownloadedBytes,
-                                totalBytes = profileTotalBytes,
+                                updateInfo = currentProfileInfo,
+                                isDownloading = profileDownloadState.isDownloading,
+                                downloadProgress = profileDownloadState.progress,
+                                downloadedBytes = profileDownloadState.downloadedBytes,
+                                totalBytes = profileDownloadState.totalBytes,
+                                isDownloadCompleted = isReadyToInstall,
+                                downloadErrorMessage = profileDownloadState.errorMessage?.takeIf { isMatchingVersionDownload },
                                 onConfirmUpdate = {
-                                    val downloadUrl = profileUpdateInfoDialog?.downloadUrl.orEmpty()
+                                    val downloadUrl = currentProfileInfo.downloadUrl
                                     if (downloadUrl.isNotBlank()) {
-                                        isProfileDownloading = true
-                                        profileDownloadPercent = 0
-                                        profileDownloadedBytes = 0L
-                                        profileTotalBytes = 0L
-                                        coroutineScope.launch {
-                                            val downloadResult = com.example.util.AppUpdateChecker.downloadApk(
-                                                context = context,
-                                                downloadUrl = downloadUrl,
-                                                versionName = profileUpdateInfoDialog?.latestVersionName.orEmpty(),
-                                                autoInstallOnComplete = false,
-                                                onProgress = { progress, downloaded, total ->
-                                                    profileDownloadPercent = progress
-                                                    profileDownloadedBytes = downloaded
-                                                    profileTotalBytes = total
-                                                }
-                                            )
-                                            isProfileDownloading = false
-                                            downloadResult.onSuccess { apkFile ->
-                                                profileUpdateInfoDialog = null
-                                                com.example.util.AppUpdateChecker.installApk(context, apkFile)
-                                            }.onFailure { e ->
-                                                Toast.makeText(context, "Güncelleme indirilemedi: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
-                                            }
-                                        }
+                                        com.example.util.AppUpdateChecker.startDownloadWithManager(
+                                            context = context,
+                                            downloadUrl = downloadUrl,
+                                            versionName = currentProfileInfo.latestVersionName
+                                        )
                                     }
                                 },
+                                onInstallDownloaded = if (isReadyToInstall && downloadedApkFile != null) {
+                                    {
+                                        com.example.util.AppUpdateChecker.installApk(context, downloadedApkFile)
+                                    }
+                                } else null,
                                 onDismiss = {
-                                    isProfileDownloading = false
                                     profileUpdateInfoDialog = null
                                 }
                             )

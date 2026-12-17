@@ -312,4 +312,80 @@ class InventoryAuditMathTest {
         assertEquals(6L, days)
         assertEquals(10_000.0, dailyAvg, 0.001)
     }
+
+    @Test
+    fun continuousCategoryProgression_advancesSequentiallyAndCompletesAfterLastCategory() {
+        val continuousCategories = listOf(
+            "ET_TAVUK" to "ET-TAVUK",
+            "EKMEK" to "EKMEK",
+            "MEYVE_SEBZE" to "MEYVE-SEBZE",
+            "DONUK_MEYVE_SEBZE" to "DONUK MEYVE-SEBZE"
+        )
+
+        val step1 = com.example.ui.components.resolveNextAuditCategoryAfterSave(
+            savedCategoryKey = "ET_TAVUK",
+            categoryKeysAndLabels = continuousCategories,
+            previousSavedKeys = emptySet()
+        )
+        assertFalse(step1.allCategoriesCompleted)
+        assertEquals("EKMEK", step1.nextCategoryKey)
+
+        val step2 = com.example.ui.components.resolveNextAuditCategoryAfterSave(
+            savedCategoryKey = "EKMEK",
+            categoryKeysAndLabels = continuousCategories,
+            previousSavedKeys = step1.updatedSavedKeys
+        )
+        assertFalse(step2.allCategoriesCompleted)
+        assertEquals("MEYVE_SEBZE", step2.nextCategoryKey)
+
+        val step3 = com.example.ui.components.resolveNextAuditCategoryAfterSave(
+            savedCategoryKey = "MEYVE_SEBZE",
+            categoryKeysAndLabels = continuousCategories,
+            previousSavedKeys = step2.updatedSavedKeys
+        )
+        assertFalse(step3.allCategoriesCompleted)
+        assertEquals("DONUK_MEYVE_SEBZE", step3.nextCategoryKey)
+
+        val step4 = com.example.ui.components.resolveNextAuditCategoryAfterSave(
+            savedCategoryKey = "DONUK_MEYVE_SEBZE",
+            categoryKeysAndLabels = continuousCategories,
+            previousSavedKeys = step3.updatedSavedKeys
+        )
+        assertTrue(step4.allCategoriesCompleted)
+        assertEquals(null, step4.nextCategoryKey)
+        assertEquals(4, step4.updatedSavedKeys.size)
+    }
+
+    @Test
+    fun periodicCategoryProgression_wrapsAroundAndCompletesAfterAllEntered() {
+        val periodicCategories = listOf(
+            "GIDA" to "GIDA",
+            "DOLAP" to "DOLAP",
+            "GIDA DIŞI" to "GIDA DIŞI"
+        )
+
+        val step1 = com.example.ui.components.resolveNextAuditCategoryAfterSave(
+            savedCategoryKey = "GIDA DIŞI",
+            categoryKeysAndLabels = periodicCategories,
+            previousSavedKeys = emptySet()
+        )
+        assertFalse(step1.allCategoriesCompleted)
+        assertEquals("GIDA", step1.nextCategoryKey)
+
+        val step2 = com.example.ui.components.resolveNextAuditCategoryAfterSave(
+            savedCategoryKey = "GIDA",
+            categoryKeysAndLabels = periodicCategories,
+            previousSavedKeys = step1.updatedSavedKeys
+        )
+        assertFalse(step2.allCategoriesCompleted)
+        assertEquals("DOLAP", step2.nextCategoryKey)
+
+        val step3 = com.example.ui.components.resolveNextAuditCategoryAfterSave(
+            savedCategoryKey = "DOLAP",
+            categoryKeysAndLabels = periodicCategories,
+            previousSavedKeys = step2.updatedSavedKeys
+        )
+        assertTrue(step3.allCategoriesCompleted)
+        assertEquals(null, step3.nextCategoryKey)
+    }
 }

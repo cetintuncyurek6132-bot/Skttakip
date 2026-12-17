@@ -48,4 +48,96 @@ class AppUpdateCheckerVersionTest {
         assertTrue(AppUpdateChecker.claimAutoInstallSlot(downloadId, autoInstallEnabled = true, fileExists = true))
         AppUpdateChecker.clearAutoInstallSlot(downloadId)
     }
+
+    @Test
+    fun shouldShowStartupUpdateDialog_respectsSkipSnoozeAndNewerVersions() {
+        val now = 1_000_000L
+        val tomorrow = now + AppUpdateChecker.DEFAULT_SNOOZE_DURATION_MS
+
+        // Normal update prompt
+        assertTrue(
+            AppUpdateChecker.shouldShowStartupUpdateDialog(
+                latestVersion = "v31.2",
+                skippedVersion = "",
+                snoozedVersion = "",
+                snoozedUntilMillis = 0L,
+                nowMillis = now,
+                isDownloading = false
+            )
+        )
+
+        // Suppressed while active download is already running
+        assertFalse(
+            AppUpdateChecker.shouldShowStartupUpdateDialog(
+                latestVersion = "v31.2",
+                skippedVersion = "",
+                snoozedVersion = "",
+                snoozedUntilMillis = 0L,
+                nowMillis = now,
+                isDownloading = true
+            )
+        )
+
+        // Skipped version is suppressed, but newer version breaks skip
+        assertFalse(
+            AppUpdateChecker.shouldShowStartupUpdateDialog(
+                latestVersion = "v31.2",
+                skippedVersion = "31.2",
+                snoozedVersion = "",
+                snoozedUntilMillis = 0L,
+                nowMillis = now,
+                isDownloading = false
+            )
+        )
+        assertTrue(
+            AppUpdateChecker.shouldShowStartupUpdateDialog(
+                latestVersion = "v31.3",
+                skippedVersion = "31.2",
+                snoozedVersion = "",
+                snoozedUntilMillis = 0L,
+                nowMillis = now,
+                isDownloading = false
+            )
+        )
+
+        // Snoozed version is suppressed until deadline, resumes afterwards, and newer version shows immediately
+        assertFalse(
+            AppUpdateChecker.shouldShowStartupUpdateDialog(
+                latestVersion = "31.2",
+                skippedVersion = "",
+                snoozedVersion = "v31.2",
+                snoozedUntilMillis = tomorrow,
+                nowMillis = now + 60_000L,
+                isDownloading = false
+            )
+        )
+        assertTrue(
+            AppUpdateChecker.shouldShowStartupUpdateDialog(
+                latestVersion = "31.2",
+                skippedVersion = "",
+                snoozedVersion = "v31.2",
+                snoozedUntilMillis = tomorrow,
+                nowMillis = tomorrow + 1L,
+                isDownloading = false
+            )
+        )
+        assertTrue(
+            AppUpdateChecker.shouldShowStartupUpdateDialog(
+                latestVersion = "31.3",
+                skippedVersion = "",
+                snoozedVersion = "31.2",
+                snoozedUntilMillis = tomorrow,
+                nowMillis = now + 60_000L,
+                isDownloading = false
+            )
+        )
+    }
+
+    @Test
+    fun formatDownloadErrorReason_returnsReadableTurkishMessage() {
+        val httpError = AppUpdateChecker.formatDownloadErrorReason(404)
+        assertTrue(httpError.contains("404"))
+        val unknownError = AppUpdateChecker.formatDownloadErrorReason(-1)
+        assertTrue(unknownError.contains("İndirme başarısız oldu"))
+    }
 }
