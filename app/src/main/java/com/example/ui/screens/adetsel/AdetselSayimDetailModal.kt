@@ -2,10 +2,11 @@ package com.example.ui.screens.adetsel
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,6 +30,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -52,11 +56,9 @@ import com.example.ui.theme.ExpiredRedDark
 import com.example.ui.theme.NormalGreenBorder
 import com.example.ui.theme.NormalGreenContainer
 import com.example.ui.theme.NormalGreenDark
-import com.example.ui.theme.Slate50
-import com.example.ui.theme.Slate700
-import com.example.ui.theme.Slate800
-import com.example.ui.theme.Slate900
+import com.example.ui.theme.TurquoiseContainer
 import com.example.ui.theme.TurquoiseDark
+import com.example.ui.theme.TurquoiseLight
 import com.example.ui.theme.TurquoisePrimary
 import com.example.ui.theme.WarningBlueBorder
 import com.example.ui.theme.WarningBlueContainer
@@ -64,7 +66,7 @@ import com.example.ui.theme.WarningBlueDark
 import com.example.util.SafeDateFormatter
 import kotlin.math.abs
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun AdetselSayimDetailModal(
     kayit: AdetselKayit,
@@ -72,24 +74,26 @@ fun AdetselSayimDetailModal(
     onEditCount: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val accentTint = if (isDark) TurquoiseLight else TurquoiseDark
     val absFark = abs(kayit.farkAdet)
     val (statusTitle, statusBg, statusTextColor, statusBorderColor) = when (kayit.sayimSonucu) {
         "EKSIK" -> Quadruple(
             "Eksik Sayım",
-            ExpiredRedContainer,
-            ExpiredRedDark,
+            if (isDark) ExpiredRedDark.copy(alpha = 0.28f) else ExpiredRedContainer,
+            if (isDark) ExpiredRedBorder else ExpiredRedDark,
             ExpiredRedBorder
         )
         "FAZLA" -> Quadruple(
             "Fazla Sayım",
-            WarningBlueContainer,
-            WarningBlueDark,
+            if (isDark) WarningBlueDark.copy(alpha = 0.28f) else WarningBlueContainer,
+            if (isDark) WarningBlueBorder else WarningBlueDark,
             WarningBlueBorder
         )
         else -> Quadruple(
             "Tam Sayım",
-            NormalGreenContainer,
-            NormalGreenDark,
+            if (isDark) NormalGreenDark.copy(alpha = 0.28f) else NormalGreenContainer,
+            if (isDark) NormalGreenBorder else NormalGreenDark,
             NormalGreenBorder
         )
     }
@@ -114,6 +118,12 @@ fun AdetselSayimDetailModal(
         if (kayit.islemTarihi <= 0L) "-" else SafeDateFormatter.numericDateTime(kayit.islemTarihi)
     }
 
+    val resolvedCategory = remember(kayit, allProducts) {
+        resolveAdetselCategory(kayit, allProducts)
+    }
+
+    val surfaceCardBg = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+
     AppBottomSheetWrapper(
         onDismissRequest = onDismiss,
         enableVerticalScroll = true
@@ -125,7 +135,7 @@ fun AdetselSayimDetailModal(
                 .padding(top = 4.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // 1. ÜST BAŞLIK VE KAPAT (X) BUTONU
+            // 1. ÜST BAŞLIK VE KAPAT (X) BUTONU (48dp touch target)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -137,14 +147,14 @@ fun AdetselSayimDetailModal(
                 ) {
                     Surface(
                         shape = CircleShape,
-                        color = TurquoisePrimary.copy(alpha = 0.14f),
+                        color = TurquoisePrimary.copy(alpha = 0.16f),
                         modifier = Modifier.size(40.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.FactCheck,
                                 contentDescription = null,
-                                tint = TurquoiseDark,
+                                tint = accentTint,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -153,34 +163,37 @@ fun AdetselSayimDetailModal(
                     Column {
                         Text(
                             text = "Sayım Detayı",
-                            fontSize = 20.sp,
+                            fontSize = 19.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            color = Slate900
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
                             text = "Tamamlanan adetsel sayım özeti",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
-                            color = Slate700
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
 
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFFF1F5F9))
-                        .clickable { dismissSheet() }
-                        .testTag("close_sayim_detail_icon_button"),
-                    contentAlignment = Alignment.Center
+                IconButton(
+                    onClick = dismissSheet,
+                    modifier = Modifier.testTag("close_sayim_detail_icon_button")
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = "Kapat",
-                        tint = Slate700,
-                        modifier = Modifier.size(18.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Kapat",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
 
@@ -188,7 +201,7 @@ fun AdetselSayimDetailModal(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
-                color = Slate50
+                color = surfaceCardBg
             ) {
                 Column(
                     modifier = Modifier
@@ -203,37 +216,51 @@ fun AdetselSayimDetailModal(
                         text = resolvedName,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        color = Slate900,
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 3,
                         overflow = TextOverflow.Ellipsis,
                         lineHeight = 21.sp
                     )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = TurquoisePrimary.copy(alpha = 0.14f)
+                            color = if (isDark) TurquoiseContainer.copy(alpha = 0.45f) else TurquoisePrimary.copy(alpha = 0.14f)
                         ) {
                             Text(
                                 text = "Kod: ${kayit.getDisplayCode()}",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = TurquoiseDark,
+                                color = accentTint,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
                         if (kayit.barkod.isNotBlank() && kayit.barkod != kayit.urunKodu) {
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
-                                color = Color(0xFFE2E8F0)
+                                color = MaterialTheme.colorScheme.surfaceVariant
                             ) {
                                 Text(
                                     text = "Barkod: ${kayit.barkod}",
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Slate800,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                        if (resolvedCategory.isNotBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant
+                            ) {
+                                Text(
+                                    text = "Reyon: $resolvedCategory",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = accentTint,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                 )
                             }
@@ -246,7 +273,7 @@ fun AdetselSayimDetailModal(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
-                color = Slate50
+                color = surfaceCardBg
             ) {
                 Row(
                     modifier = Modifier
@@ -275,7 +302,7 @@ fun AdetselSayimDetailModal(
                             text = "Sayım Durumu",
                             fontSize = 13.5.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Slate800
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                     }
 
@@ -298,10 +325,10 @@ fun AdetselSayimDetailModal(
             // 4. RAF ADEDİ KUTUCUĞU
             DetailInfoRowBox(
                 icon = Icons.Default.Inventory2,
-                iconTint = TurquoiseDark,
+                iconTint = accentTint,
                 label = "Raf Adedi",
                 value = "${kayit.sayilanAdet} Adet",
-                valueColor = Slate900
+                valueColor = MaterialTheme.colorScheme.onSurface
             )
 
             // 5. FARK MİKTARI (Sadece Eksik veya Fazlaysa)
@@ -318,19 +345,19 @@ fun AdetselSayimDetailModal(
             // 6. SİSTEME EKLENME TARİHİ
             DetailInfoRowBox(
                 icon = Icons.Default.CalendarToday,
-                iconTint = TurquoiseDark,
+                iconTint = accentTint,
                 label = "Sisteme Eklenme Tarihi",
                 value = eklenmeTarihiFormatted,
-                valueColor = Slate900
+                valueColor = MaterialTheme.colorScheme.onSurface
             )
 
             // 7. SAYIMIN YAPILDIĞI TARİH
             DetailInfoRowBox(
                 icon = Icons.Default.EventAvailable,
-                iconTint = TurquoiseDark,
+                iconTint = accentTint,
                 label = "Sayımın Yapıldığı Tarih",
                 value = islemTarihiFormatted,
-                valueColor = Slate900
+                valueColor = MaterialTheme.colorScheme.onSurface
             )
 
             // 8. NOTLAR (Varsa göster)
@@ -338,7 +365,7 @@ fun AdetselSayimDetailModal(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
-                    color = Slate50
+                    color = surfaceCardBg
                 ) {
                     Column(
                         modifier = Modifier
@@ -350,7 +377,7 @@ fun AdetselSayimDetailModal(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.Notes,
                                 contentDescription = null,
-                                tint = TurquoiseDark,
+                                tint = accentTint,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
@@ -358,14 +385,14 @@ fun AdetselSayimDetailModal(
                                 text = "Sayım Notu",
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Slate800
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         Text(
                             text = kayit.notlar,
                             fontSize = 13.5.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = Slate900,
+                            color = MaterialTheme.colorScheme.onSurface,
                             lineHeight = 19.sp
                         )
                     }
@@ -391,8 +418,8 @@ fun AdetselSayimDetailModal(
                             .testTag("edit_sayim_detail_quantity_button"),
                         shape = RoundedCornerShape(16.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = TurquoisePrimary.copy(alpha = 0.14f),
-                            contentColor = TurquoiseDark
+                            containerColor = if (isDark) TurquoiseContainer.copy(alpha = 0.55f) else TurquoisePrimary.copy(alpha = 0.14f),
+                            contentColor = accentTint
                         )
                     ) {
                         Icon(
@@ -443,7 +470,7 @@ private fun DetailInfoRowBox(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = Slate50
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
     ) {
         Row(
             modifier = Modifier
@@ -455,7 +482,7 @@ private fun DetailInfoRowBox(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = iconTint.copy(alpha = 0.12f),
+                    color = iconTint.copy(alpha = 0.14f),
                     modifier = Modifier.size(34.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -472,7 +499,7 @@ private fun DetailInfoRowBox(
                     text = label,
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Slate800
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 

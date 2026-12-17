@@ -419,4 +419,83 @@ class AdetselDisplayHelperTest {
         val elapsedMs = (System.nanoTime() - startNs) / 1_000_000L
         assertTrue("Expected fast indexed lookups (< 2000ms), took ${elapsedMs}ms", elapsedMs < 2000L)
     }
+
+    @Test
+    fun computeAdetselSummaryCountsStatusesAndUnitsAccurately() {
+        val pending = listOf(
+            AdetselKayit(id = 1, urunAdi = "Ürün A", sayilanAdet = 4, yapildiMi = false),
+            AdetselKayit(id = 2, urunAdi = "Ürün B", sayilanAdet = 0, yapildiMi = false)
+        )
+        val completed = listOf(
+            AdetselKayit(id = 3, urunAdi = "Ürün C", sayilanAdet = 10, yapildiMi = true, sayimSonucu = "TAM", farkAdet = 0),
+            AdetselKayit(id = 4, urunAdi = "Ürün D", sayilanAdet = 7, yapildiMi = true, sayimSonucu = "EKSIK", farkAdet = -2),
+            AdetselKayit(id = 5, urunAdi = "Ürün E", sayilanAdet = 12, yapildiMi = true, sayimSonucu = "FAZLA", farkAdet = 3)
+        )
+
+        val stats = com.example.ui.screens.adetsel.computeAdetselSummary(pending, completed)
+        assertEquals(2, stats.pendingCount)
+        assertEquals(3, stats.completedCount)
+        assertEquals(5, stats.totalCount)
+        assertEquals(33, stats.totalCountedUnits)
+        assertEquals(1, stats.tamCount)
+        assertEquals(1, stats.eksikCount)
+        assertEquals(1, stats.fazlaCount)
+        assertEquals(0.6f, stats.completionFraction, 0.001f)
+    }
+
+    @Test
+    fun resolveRecordsDisplayNamesAndCategoryFallbackWorkForExports() {
+        val products = listOf(
+            Product(id = 10, barkod = "8690111000222", urunKodu = "K10", urunAdi = "Pınar Süt 1L", kategori = "Dolap", sktTarihi = 0L, stokAdedi = 5)
+        )
+        val records = listOf(
+            AdetselKayit(id = 1, productId = 0, barkod = "8690111000222", urunKodu = "", urunAdi = "ÜRÜN 8690111000222", kategori = "Genel", sayilanAdet = 6)
+        )
+
+        val resolved = com.example.ui.screens.adetsel.resolveRecordsDisplayNames(records, products)
+        assertEquals("Pınar Süt 1L", resolved.first().urunAdi)
+        assertEquals("Dolap", com.example.ui.screens.adetsel.resolveAdetselCategory(records.first(), products))
+
+        val shareText = com.example.ui.screens.adetsel.buildAdetselShareText(records, products)
+        assertTrue(shareText.contains("Pınar Süt 1L"))
+        assertTrue(shareText.contains("Dolap"))
+    }
+
+    @Test
+    fun filterAndSortAdetselRecordsOrdersByCategoryNameQtyAndDiscrepancy() {
+        val products = listOf(
+            Product(id = 1, barkod = "111", urunKodu = "111", urunAdi = "Zeytin", kategori = "Gıda", sktTarihi = 0L, stokAdedi = 2),
+            Product(id = 2, barkod = "222", urunKodu = "222", urunAdi = "Ayran", kategori = "Dolap", sktTarihi = 0L, stokAdedi = 2),
+            Product(id = 3, barkod = "333", urunKodu = "333", urunAdi = "Bisküvi", kategori = "Gıda", sktTarihi = 0L, stokAdedi = 2)
+        )
+        val r1 = AdetselKayit(id = 1, productId = 1, urunAdi = "Zeytin", kategori = "Gıda", yapildiMi = true, sayimSonucu = "TAM", farkAdet = 0, sayilanAdet = 5, islemTarihi = 100L)
+        val r2 = AdetselKayit(id = 2, productId = 2, urunAdi = "Ayran", kategori = "Dolap", yapildiMi = true, sayimSonucu = "EKSIK", farkAdet = -4, sayilanAdet = 2, islemTarihi = 200L)
+        val r3 = AdetselKayit(id = 3, productId = 3, urunAdi = "Bisküvi", kategori = "Gıda", yapildiMi = true, sayimSonucu = "FAZLA", farkAdet = 2, sayilanAdet = 15, islemTarihi = 300L)
+        val all = listOf(r1, r2, r3)
+
+        val gidaOnly = com.example.ui.screens.adetsel.filterAndSortAdetselRecords(
+            records = all,
+            selectedCategory = "Gıda",
+            sortOption = com.example.ui.screens.adetsel.AdetselSortOption.NAME_ASC,
+            allProducts = products
+        )
+        assertEquals(listOf("Bisküvi", "Zeytin"), gidaOnly.map { it.urunAdi })
+
+        val byQty = com.example.ui.screens.adetsel.filterAndSortAdetselRecords(
+            records = all,
+            selectedCategory = "ALL",
+            sortOption = com.example.ui.screens.adetsel.AdetselSortOption.QTY_DESC,
+            allProducts = products
+        )
+        assertEquals(listOf(15, 5, 2), byQty.map { it.sayilanAdet })
+
+        val discrepancyFirst = com.example.ui.screens.adetsel.filterAndSortAdetselRecords(
+            records = all,
+            selectedCategory = "ALL",
+            sortOption = com.example.ui.screens.adetsel.AdetselSortOption.DISCREPANCY_FIRST,
+            allProducts = products
+        )
+        assertEquals(listOf("Ayran", "Bisküvi", "Zeytin"), discrepancyFirst.map { it.urunAdi })
+    }
 }
+

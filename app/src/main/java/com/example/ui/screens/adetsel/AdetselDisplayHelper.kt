@@ -792,3 +792,149 @@ fun deduplicateYapilacakRecords(records: List<AdetselKayit>): List<AdetselKayit>
         }
     }
 }
+
+enum class AdetselSortOption(val label: String) {
+    RECENT("En Yeni"),
+    NAME_ASC("A-Z"),
+    QTY_DESC("Adet ↓"),
+    DISCREPANCY_FIRST("Farklılar Önce")
+}
+
+data class AdetselSummaryStats(
+    val pendingCount: Int,
+    val completedCount: Int,
+    val totalCount: Int,
+    val totalCountedUnits: Int,
+    val tamCount: Int,
+    val eksikCount: Int,
+    val fazlaCount: Int,
+    val completionFraction: Float
+)
+
+fun resolveRecordsDisplayNames(
+    records: List<AdetselKayit>,
+    allProducts: List<Product>
+): List<AdetselKayit> {
+    if (records.isEmpty()) return records
+    return records.map { rec ->
+        val resolved = resolveAdetselDisplayName(rec, allProducts)
+        if (resolved != UNKNOWN_ADETSEL_PRODUCT_NAME && resolved != rec.urunAdi) {
+            rec.copy(urunAdi = resolved)
+        } else {
+            rec
+        }
+    }
+}
+
+fun computeAdetselSummary(
+    yapilacak: List<AdetselKayit>,
+    yapildi: List<AdetselKayit>
+): AdetselSummaryStats {
+    val pendingCount = yapilacak.size
+    val completedCount = yapildi.size
+    val totalCount = pendingCount + completedCount
+    val totalUnits = yapilacak.sumOf { it.sayilanAdet.coerceAtLeast(0) } +
+        yapildi.sumOf { it.sayilanAdet.coerceAtLeast(0) }
+    val tamCount = yapildi.count { it.sayimSonucu == "TAM" || (it.sayimSonucu.isBlank() && it.farkAdet == 0) }
+    val eksikCount = yapildi.count { it.sayimSonucu == "EKSIK" }
+    val fazlaCount = yapildi.count { it.sayimSonucu == "FAZLA" }
+    val fraction = if (totalCount > 0) completedCount.toFloat() / totalCount.toFloat() else 0f
+    return AdetselSummaryStats(
+        pendingCount = pendingCount,
+        completedCount = completedCount,
+        totalCount = totalCount,
+        totalCountedUnits = totalUnits,
+        tamCount = tamCount,
+        eksikCount = eksikCount,
+        fazlaCount = fazlaCount,
+        completionFraction = fraction
+    )
+}
+
+fun resolveAdetselCategory(kayit: AdetselKayit, allProducts: List<Product>): String {
+    val direct = kayit.kategori.trim()
+    if (direct.isNotBlank() && !direct.equals("Genel", ignoreCase = true)) {
+        return direct
+    }
+    val matched = findMatchingRealNamedProduct(
+        productId = kayit.productId,
+        barkod = kayit.barkod,
+        urunKodu = kayit.urunKodu,
+        urunAdi = kayit.urunAdi,
+        allProducts = allProducts
+    )
+    return matched?.kategori?.trim()?.takeIf { it.isNotBlank() } ?: direct.ifBlank { "Genel" }
+}
+
+fun filterAndSortAdetselRecords(
+    records: List<AdetselKayit>,
+    selectedCategory: String,
+    sortOption: AdetselSortOption,
+    allProducts: List<Product>
+): List<AdetselKayit> {
+    val categoryFiltered = if (selectedCategory == "ALL") {
+        records
+    } else {
+        records.filter { resolveAdetselCategory(it, allProducts).equals(selectedCategory, ignoreCase = true) }
+    }
+
+    return when (sortOption) {
+        AdetselSortOption.RECENT -> categoryFiltered.sortedByDescending {
+            maxOf(it.islemTarihi, it.eklenmeTarihi)
+        }
+        AdetselSortOption.NAME_ASC -> categoryFiltered.sortedBy {
+            resolveAdetselDisplayName(it, allProducts).lowercase(TR_LOCALE)
+        }
+        AdetselSortOption.QTY_DESC -> categoryFiltered.sortedByDescending {
+            it.sayilanAdet
+        }
+        AdetselSortOption.DISCREPANCY_FIRST -> categoryFiltered.sortedWith(
+            compareByDescending<AdetselKayit> { it.sayimSonucu == "EKSIK" || it.sayimSonucu == "FAZLA" }
+                .thenByDescending { kotlin.math.abs(it.farkAdet) }
+                .thenByDescending { maxOf(it.islemTarihi, it.eklenmeTarihi) }
+        )
+    }
+}
+
+fun buildAdetselShareText(
+    records: List<AdetselKayit>,
+    allProducts: List<Product>
+): String {
+    val sdf = java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", TR_LOCALE)
+    val dateStr = sdf.format(java.util.Date())
+    return buildString {
+        append("📋 *MAĞAZA ADETSEL SAYIM RAPORU*\n")
+        append("📅 Tarih: $dateStr\n")
+        val tamCount = records.count { it.yapildiMi && it.farkAdet == 0 }
+        val fazlaCount = records.count { it.yapildiMi && it.farkAdet > 0 }
+        val eksikCount = records.count { it.yapildiMi && it.farkAdet < 0 }
+        append("📊 Toplam: ${records.size} Ürün | Tam: $tamCount | Fazla: $fazlaCount | Eksik: $eksikCount\n\n")
+
+        records.forEachIndexed { index, r ->
+            val emoji = when {
+                !r.yapildiMi -> "⏳"
+                r.farkAdet == 0 -> "✅"
+                r.farkAdet > 0 -> "➕"
+                else -> "🔻"
+            }
+            val statusText = when {
+                !r.yapildiMi -> "Bekliyor"
+                r.farkAdet == 0 -> "Tam (0 Fark)"
+                r.farkAdet > 0 -> "+${r.farkAdet} Fazla"
+                else -> "${r.farkAdet} Eksik"
+            }
+            val shareName = resolveAdetselDisplayName(r, allProducts)
+            val category = resolveAdetselCategory(r, allProducts)
+            append("${index + 1}. $emoji *$shareName*\n")
+            append("   • Kod: ${r.getDisplayCode()} | Reyon: $category | Durum: $statusText\n")
+            val sayilanText = if (r.yapildiMi || r.sayilanAdet > 0) "${r.sayilanAdet} Adet" else "Sayılmadı"
+            append("   • Sistem: ${r.beklenenAdet} Adet | Sayılan: $sayilanText")
+            if (r.notlar.isNotBlank()) {
+                append(" | Not: ${r.notlar}")
+            }
+            append("\n\n")
+        }
+    }
+}
+
+

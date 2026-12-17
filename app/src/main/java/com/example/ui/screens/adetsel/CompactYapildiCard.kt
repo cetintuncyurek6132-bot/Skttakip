@@ -1,6 +1,7 @@
 package com.example.ui.screens.adetsel
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,7 +11,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -34,12 +34,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -54,12 +56,7 @@ import com.example.ui.theme.ExpiredRedDark
 import com.example.ui.theme.NormalGreenBorder
 import com.example.ui.theme.NormalGreenContainer
 import com.example.ui.theme.NormalGreenDark
-import com.example.ui.theme.Slate100
-import com.example.ui.theme.Slate200
-import com.example.ui.theme.Slate500
-import com.example.ui.theme.Slate600
-import com.example.ui.theme.Slate700
-import com.example.ui.theme.Slate900
+import com.example.ui.theme.TurquoiseContainer
 import com.example.ui.theme.TurquoiseDark
 import com.example.ui.theme.TurquoiseLight
 import com.example.ui.theme.TurquoisePrimary
@@ -69,8 +66,7 @@ import com.example.ui.theme.WarningBlueDark
 
 /**
  * COMPACT YAPILDI CARD
- * Temiz yüzey rengi, yumuşak 14.dp köşeler, 26.dp KOD ve düzenlenebilir Raf rozetleri.
- * Karta veya Raf rozetine tıklandığında sayılan adet düzenleme penceresini açar.
+ * Karanlık mod uyumlu, 48dp dokunma hedefli, kategori ve not rozetli tamamlanmış sayım kartı.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -82,6 +78,7 @@ fun CompactYapildiCard(
     onEditCount: () -> Unit,
     onViewDetail: () -> Unit
 ) {
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val statusBg: Color
     val statusText: Color
     val statusBorder: Color
@@ -90,25 +87,40 @@ fun CompactYapildiCard(
     val absFark = kotlin.math.abs(kayit.farkAdet)
     when (kayit.sayimSonucu) {
         "EKSIK" -> {
-            statusBg = ExpiredRedContainer
-            statusText = ExpiredRedDark
+            statusBg = if (isDark) ExpiredRedDark.copy(alpha = 0.28f) else ExpiredRedContainer
+            statusText = if (isDark) ExpiredRedBorder else ExpiredRedDark
             statusBorder = ExpiredRedBorder
             val miktar = if (absFark == 0) 1 else absFark
             statusLabel = "$miktar Adet Eksik"
         }
         "FAZLA" -> {
-            statusBg = WarningBlueContainer
-            statusText = WarningBlueDark
+            statusBg = if (isDark) WarningBlueDark.copy(alpha = 0.28f) else WarningBlueContainer
+            statusText = if (isDark) WarningBlueBorder else WarningBlueDark
             statusBorder = WarningBlueBorder
             val miktar = if (absFark == 0) 1 else absFark
             statusLabel = "$miktar Adet Fazla"
         }
         else -> {
-            statusBg = NormalGreenContainer
-            statusText = NormalGreenDark
+            statusBg = if (isDark) NormalGreenDark.copy(alpha = 0.28f) else NormalGreenContainer
+            statusText = if (isDark) NormalGreenBorder else NormalGreenDark
             statusBorder = NormalGreenBorder
             statusLabel = "TAM"
         }
+    }
+
+    val accentTint = if (isDark) TurquoiseLight else TurquoiseDark
+    val badgeContainer = MaterialTheme.colorScheme.surfaceVariant
+    val badgeText = MaterialTheme.colorScheme.onSurfaceVariant
+    val rafContainer = if (isDark) TurquoiseContainer.copy(alpha = 0.45f) else TurquoiseLight.copy(alpha = 0.25f)
+
+    val resolvedProductName = remember(kayit, allProducts) {
+        resolveAdetselDisplayName(kayit, allProducts)
+    }
+    val resolvedCategory = remember(kayit, allProducts) {
+        resolveAdetselCategory(kayit, allProducts)
+    }
+    val formattedDate = remember(kayit.eklenmeTarihi, kayit.islemTarihi) {
+        formatAdetselTimestamp(kayit)
     }
 
     Card(
@@ -116,10 +128,10 @@ fun CompactYapildiCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("yapildi_card_${kayit.id}"),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.5.dp),
-        border = BorderStroke(0.8.dp, statusBorder.copy(alpha = 0.5f))
+        border = BorderStroke(0.9.dp, statusBorder.copy(alpha = 0.55f))
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Row(
@@ -142,13 +154,9 @@ fun CompactYapildiCard(
                     )
                 }
 
-                val formattedDate = remember(kayit.eklenmeTarihi, kayit.islemTarihi) {
-                    formatAdetselTimestamp(kayit)
-                }
-
                 Surface(
                     shape = RoundedCornerShape(7.dp),
-                    color = Slate100.copy(alpha = 0.75f)
+                    color = badgeContainer.copy(alpha = 0.75f)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -158,13 +166,13 @@ fun CompactYapildiCard(
                         Icon(
                             imageVector = Icons.Default.Schedule,
                             contentDescription = null,
-                            tint = Slate500,
+                            tint = badgeText,
                             modifier = Modifier.size(11.dp)
                         )
                         Text(
                             text = formattedDate,
                             fontSize = 10.5.sp,
-                            color = Slate600,
+                            color = badgeText,
                             fontWeight = FontWeight.Medium,
                             maxLines = 1,
                             softWrap = false
@@ -175,16 +183,12 @@ fun CompactYapildiCard(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            val resolvedProductName = remember(kayit, allProducts) {
-                resolveAdetselDisplayName(kayit, allProducts)
-            }
-
             Text(
                 text = resolvedProductName,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 14.sp,
-                lineHeight = 18.sp,
-                color = Slate900,
+                fontWeight = FontWeight.Bold,
+                fontSize = 14.5.sp,
+                lineHeight = 19.sp,
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
@@ -198,32 +202,45 @@ fun CompactYapildiCard(
             ) {
                 Surface(
                     shape = RoundedCornerShape(7.dp),
-                    color = Slate100,
-                    modifier = Modifier
-                        .height(26.dp)
-                        .wrapContentWidth()
+                    color = badgeContainer,
+                    modifier = Modifier.wrapContentWidth()
                 ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.padding(horizontal = 8.dp)
+                    Text(
+                        text = "KOD: ${kayit.getDisplayCode()}",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = badgeText,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+
+                if (resolvedCategory.isNotBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(7.dp),
+                        color = badgeContainer.copy(alpha = 0.75f),
+                        modifier = Modifier.wrapContentWidth()
                     ) {
                         Text(
-                            text = "KOD: ${kayit.getDisplayCode()}",
+                            text = resolvedCategory,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = Slate700,
+                            color = accentTint,
                             maxLines = 1,
                             softWrap = false,
-                            overflow = TextOverflow.Ellipsis
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
                         )
                     }
                 }
 
                 Surface(
                     shape = RoundedCornerShape(7.dp),
-                    color = TurquoiseLight.copy(alpha = 0.18f),
+                    color = rafContainer,
                     modifier = Modifier
-                        .height(26.dp)
+                        .minimumInteractiveComponentSize()
+                        .height(28.dp)
                         .wrapContentWidth()
                         .clip(RoundedCornerShape(7.dp))
                         .clickable { onEditCount() }
@@ -238,37 +255,36 @@ fun CompactYapildiCard(
                             text = "Raf: ${kayit.sayilanAdet}",
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.Bold,
-                            color = TurquoiseDark,
+                            color = accentTint,
                             maxLines = 1,
                             softWrap = false
                         )
                         Icon(
                             imageVector = Icons.Default.Edit,
                             contentDescription = "Adedi Düzenle",
-                            tint = TurquoisePrimary,
+                            tint = accentTint,
                             modifier = Modifier.size(11.dp)
-                        )
-                    }
-                }
-
-                if (kayit.notlar.isNotBlank()) {
-                    Box(
-                        contentAlignment = Alignment.CenterStart,
-                        modifier = Modifier.height(26.dp)
-                    ) {
-                        Text(
-                            text = "Not: ${kayit.notlar}",
-                            fontSize = 11.sp,
-                            color = Slate700,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
             }
 
+            if (kayit.notlar.isNotBlank()) {
+                Spacer(modifier = Modifier.height(5.dp))
+                Text(
+                    text = "Not: ${kayit.notlar}",
+                    fontSize = 11.5.sp,
+                    color = badgeText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
             Spacer(modifier = Modifier.height(8.dp))
-            HorizontalDivider(color = Slate200.copy(alpha = 0.7f), thickness = 0.8.dp)
+            HorizontalDivider(
+                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+                thickness = 0.8.dp
+            )
             Spacer(modifier = Modifier.height(4.dp))
 
             Row(
@@ -282,21 +298,20 @@ fun CompactYapildiCard(
                 ) {
                     TextButton(
                         onClick = onUndo,
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                        modifier = Modifier.height(30.dp)
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Refresh,
                             contentDescription = null,
-                            tint = TurquoiseDark,
-                            modifier = Modifier.size(14.dp)
+                            tint = accentTint,
+                            modifier = Modifier.size(15.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = "Tekrar Sayıma Al",
-                            fontSize = 11.5.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
-                            color = TurquoiseDark,
+                            color = accentTint,
                             maxLines = 1,
                             softWrap = false
                         )
@@ -304,43 +319,42 @@ fun CompactYapildiCard(
 
                     TextButton(
                         onClick = onViewDetail,
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                        modifier = Modifier.height(30.dp)
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Info,
                             contentDescription = null,
-                            tint = Slate600,
-                            modifier = Modifier.size(14.dp)
+                            tint = badgeText,
+                            modifier = Modifier.size(15.dp)
                         )
-                        Spacer(modifier = Modifier.width(3.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = "Detay",
-                            fontSize = 11.5.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = Slate600,
+                            color = badgeText,
                             maxLines = 1,
                             softWrap = false
                         )
                     }
                 }
 
-                Surface(
-                    shape = CircleShape,
-                    color = Slate100,
-                    modifier = Modifier
-                        .size(32.dp)
-                        .testTag("yapildi_delete_button_${kayit.id}")
+                IconButton(
+                    onClick = onDelete,
+                    modifier = Modifier.testTag("yapildi_delete_button_${kayit.id}")
                 ) {
-                    IconButton(
-                        onClick = onDelete,
-                        modifier = Modifier.fillMaxSize()
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(badgeContainer),
+                        contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.Delete,
                             contentDescription = "Sil",
                             tint = ExpiredRed,
-                            modifier = Modifier.size(15.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }

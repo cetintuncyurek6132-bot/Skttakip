@@ -26,10 +26,14 @@ class AdetselViewModel(
     fun cleanDuplicatePendingAdetsel() = adetselSayimManager.cleanDuplicatePendingAdetsel()
 
     fun addToAdetsel(product: Product, onComplete: ((Boolean) -> Unit)? = null) =
-        adetselSayimManager.addToAdetsel(product, 0, onComplete)
+        adetselSayimManager.addToAdetsel(product, 0, onComplete = onComplete)
 
-    fun addToAdetsel(product: Product, sayilanAdet: Int, onComplete: ((Boolean) -> Unit)? = null) =
-        adetselSayimManager.addToAdetsel(product, sayilanAdet, onComplete)
+    fun addToAdetsel(
+        product: Product,
+        sayilanAdet: Int,
+        notlar: String = "",
+        onComplete: ((Boolean) -> Unit)? = null
+    ) = adetselSayimManager.addToAdetsel(product, sayilanAdet, notlar, onComplete)
 
     fun saveAdetselSayim(
         kayit: AdetselKayit,
@@ -52,6 +56,11 @@ class AdetselViewModel(
     fun deleteAdetselKayit(id: Int) = adetselSayimManager.deleteAdetselKayit(id)
 
     fun clearCompletedAdetselKayitlar() = adetselSayimManager.clearCompletedAdetselKayitlar()
+
+    fun completePendingBatchAsTam(
+        records: List<AdetselKayit>,
+        onComplete: ((Int) -> Unit)? = null
+    ) = adetselSayimManager.completePendingBatchAsTam(records, onComplete)
 
     fun saveDirectCount(
         product: Product,
