@@ -64,9 +64,12 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.auth.UserManager
 import com.example.data.AppDatabase
+import com.example.data.DepoIadeManager
+import com.example.data.IadeDurumu
 import com.example.data.ProductRepository
 import com.example.navigation.AppNavHost
 import com.example.ui.MainViewModel
+import com.example.ui.screens.adetsel.deduplicateYapilacakRecords
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableIntStateOf
 import com.example.ui.components.GlobalModalHost
@@ -406,6 +409,19 @@ fun SktMainApp(
         }
     }
 
+    val depoRecordsVersion by DepoIadeManager.recordsVersion.collectAsStateWithLifecycle()
+    val activeTakipCount = remember(depoRecordsVersion) {
+        DepoIadeManager.loadRecords(context).count {
+            !it.isArchived && (it.durum == IadeDurumu.REDDEDILDI || it.durum == IadeDurumu.DEVAM_EDIYOR)
+        }
+    }
+    val urgentProductCount = remember(dashboardState.expiredCount, dashboardState.criticalCount) {
+        (dashboardState.expiredCount + dashboardState.criticalCount).coerceAtLeast(0)
+    }
+    val pendingSayimCount = remember(yapilacakAdetsel) {
+        deduplicateYapilacakRecords(yapilacakAdetsel).size
+    }
+
     CompositionLocalProvider(LocalTriggerGlobalLoading provides triggerGlobalLoading) {
     Box(modifier = Modifier.fillMaxSize()) {
         Box(
@@ -425,7 +441,10 @@ fun SktMainApp(
                                 scannerOpenMode = ScannerOpenMode.BARCODE_SEARCH
                                 isBarcodeScannerOpen = true
                             },
-                            userRoleCode = currentUser?.role ?: "MS"
+                            userRoleCode = currentUser?.role ?: "MS",
+                            urgentProductCount = urgentProductCount,
+                            activeTakipCount = activeTakipCount,
+                            pendingSayimCount = pendingSayimCount
                         )
                     }
                 },
