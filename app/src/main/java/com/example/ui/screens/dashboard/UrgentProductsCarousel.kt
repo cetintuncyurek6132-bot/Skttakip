@@ -7,21 +7,27 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForwardIos
-import androidx.compose.material.icons.outlined.AddCircleOutline
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
@@ -36,17 +42,26 @@ import androidx.compose.ui.unit.sp
 import com.example.data.Product
 import com.example.data.getDisplayName
 import com.example.ui.theme.CriticalOrange
+import com.example.ui.theme.CriticalOrangeContainer
+import com.example.ui.theme.CriticalOrangeDark
 import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.ExpiredRed
+import com.example.ui.theme.ExpiredRedContainer
+import com.example.ui.theme.ExpiredRedDark
+import com.example.ui.theme.NormalGreenContainer
+import com.example.ui.theme.NormalGreenDark
+import com.example.ui.theme.Slate100
 import com.example.ui.theme.Slate200
-import com.example.ui.theme.Slate500
-import com.example.ui.theme.Slate800
+import com.example.ui.theme.Slate400
+import com.example.ui.theme.Slate700
 import com.example.ui.theme.Slate900
+import com.example.ui.theme.SoonYellowContainer
+import com.example.ui.theme.SoonYellowDark
 import com.example.ui.theme.TurquoiseDark
-import com.example.ui.theme.TurquoisePrimary
 import kotlinx.coroutines.delay
 
 private data class UrgentBadgeInfo(
+    val accentColor: Color,
     val bgColor: Color,
     val textColor: Color,
     val numberText: String,
@@ -63,15 +78,14 @@ fun UrgentProductsCarousel(
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Vitrin Başlık Çubuğu (Her durumda görünür, sağda Stadium "+ Ekle" butonu ile)
+        // Kurumsal Vitrin Başlık Çubuğu
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Sol: Pastel gösterge noktası + "Acil Müdahale Vitrini" + varsa adet sayacı
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -79,78 +93,87 @@ fun UrgentProductsCarousel(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
+                        .width(3.5.dp)
+                        .height(16.dp)
+                        .clip(RoundedCornerShape(2.dp))
                         .background(if (urgentProducts.isNotEmpty()) CriticalOrange else EmeraldSuccess)
                 )
                 Text(
                     text = "Acil Müdahale Vitrini",
-                    fontSize = 15.5.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.ExtraBold,
                     color = Slate900,
+                    letterSpacing = (-0.2).sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
 
                 if (urgentProducts.isNotEmpty()) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = CriticalOrangeContainer,
                         modifier = if (onViewAllClick != null) {
                             Modifier
-                                .clip(RoundedCornerShape(50))
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(6.dp))
                                 .clickable { onViewAllClick() }
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
                         } else {
                             Modifier
                         }
                     ) {
-                        Text(
-                            text = "(${urgentProducts.size})",
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = CriticalOrange,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                        if (onViewAllClick != null) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.ArrowForwardIos,
-                                contentDescription = "Tümünü Gör",
-                                tint = CriticalOrange,
-                                modifier = Modifier.size(9.dp)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                text = "${urgentProducts.size}",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = CriticalOrangeDark,
+                                maxLines = 1,
+                                softWrap = false
                             )
+                            if (onViewAllClick != null) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Outlined.ArrowForwardIos,
+                                    contentDescription = "Tümünü Gör",
+                                    tint = CriticalOrangeDark,
+                                    modifier = Modifier.size(9.dp)
+                                )
+                            }
                         }
                     }
                 }
             }
 
-            // Sağ: Şık, Stadium (RoundedCornerShape(50)) mini "Ekle" butonu ve Outlined ikon
             if (onAddProductClick != null) {
                 Surface(
                     onClick = onAddProductClick,
-                    shape = RoundedCornerShape(50),
-                    color = Color(0xFFF0FDFA),
-                    border = BorderStroke(1.dp, Color(0xFFCCFBF1)),
-                    shadowElevation = 0.5.dp,
-                    modifier = Modifier.testTag("dashboard_header_add_product_button")
+                    shape = RoundedCornerShape(10.dp),
+                    color = TurquoiseDark,
+                    shadowElevation = 1.dp,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .defaultMinSize(minHeight = 36.dp)
+                        .testTag("dashboard_header_add_product_button")
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.AddCircleOutline,
+                            imageVector = Icons.Outlined.Add,
                             contentDescription = "Ürün / SKT Ekle",
-                            tint = TurquoiseDark,
+                            tint = Color.White,
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
                             text = "Ekle",
-                            fontSize = 13.sp,
+                            fontSize = 12.5.sp,
                             fontWeight = FontWeight.Bold,
-                            color = TurquoiseDark,
+                            color = Color.White,
                             maxLines = 1
                         )
                     }
@@ -178,11 +201,10 @@ fun UrgentProductsCarousel(
                 }
             }
 
-            // Yatay Akış Pager
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier.fillMaxWidth(),
-                pageSpacing = 12.dp
+                pageSpacing = 10.dp
             ) { page ->
                 val product = urgentProducts[page]
                 val daysLeft = product.getRemainingDays(todayMidnight)
@@ -191,55 +213,47 @@ fun UrgentProductsCarousel(
                     daysLeft < 0 -> {
                         val absDays = kotlin.math.abs(daysLeft)
                         UrgentBadgeInfo(
-                            bgColor = Color(0xFFFEE2E2),
-                            textColor = Color(0xFFB91C1C),
+                            accentColor = ExpiredRed,
+                            bgColor = ExpiredRedContainer,
+                            textColor = ExpiredRedDark,
                             numberText = if (absDays > 99) "99+" else absDays.toString(),
-                            labelText = "GÜN GEÇTİ"
+                            labelText = "GEÇTİ"
                         )
                     }
                     daysLeft == 0L -> {
                         UrgentBadgeInfo(
-                            bgColor = Color(0xFFFEE2E2),
-                            textColor = Color(0xFFB91C1C),
-                            numberText = "!",
+                            accentColor = ExpiredRed,
+                            bgColor = ExpiredRedContainer,
+                            textColor = ExpiredRedDark,
+                            numberText = "0",
                             labelText = "BUGÜN"
                         )
                     }
                     daysLeft in 1L..2L -> {
                         UrgentBadgeInfo(
-                            bgColor = Color(0xFFFFEDD5),
-                            textColor = Color(0xFFC2410C),
+                            accentColor = CriticalOrange,
+                            bgColor = CriticalOrangeContainer,
+                            textColor = CriticalOrangeDark,
                             numberText = daysLeft.toString(),
-                            labelText = "GÜN KALDI"
+                            labelText = "GÜN"
                         )
                     }
                     else -> {
                         UrgentBadgeInfo(
-                            bgColor = Color(0xFFFEF3C7),
-                            textColor = Color(0xFFB45309),
+                            accentColor = SoonYellowDark,
+                            bgColor = SoonYellowContainer,
+                            textColor = SoonYellowDark,
                             numberText = daysLeft.toString(),
-                            labelText = "GÜN KALDI"
+                            labelText = "GÜN"
                         )
                     }
                 }
 
-                val cardPastelBg = when {
-                    daysLeft <= 0L -> Color(0xFFFFFBFB)
-                    daysLeft in 1L..2L -> Color(0xFFFFFCFA)
-                    else -> Color(0xFFFFFEFA)
-                }
-
-                val cardBorderColor = when {
-                    daysLeft <= 0L -> Color(0xFFFECACA).copy(alpha = 0.7f)
-                    daysLeft in 1L..2L -> Color(0xFFFED7AA).copy(alpha = 0.75f)
-                    else -> Color(0xFFFDE68A).copy(alpha = 0.8f)
-                }
-
                 Surface(
                     onClick = { onProductClick(product) },
-                    shape = RoundedCornerShape(20.dp),
-                    color = cardPastelBg,
-                    border = BorderStroke(1.dp, cardBorderColor),
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color.White,
+                    border = BorderStroke(1.dp, Slate200),
                     shadowElevation = 1.dp,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -248,109 +262,115 @@ fun UrgentProductsCarousel(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            .height(IntrinsicSize.Min),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Sol Pastel Aciliyet Rozeti
                         Box(
                             modifier = Modifier
-                                .size(width = 62.dp, height = 58.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(badgeInfo.bgColor),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center
-                            ) {
-                                Text(
-                                    text = badgeInfo.numberText,
-                                    fontSize = if (badgeInfo.numberText == "!") 22.sp else 19.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = badgeInfo.textColor,
-                                    lineHeight = 20.sp
-                                )
-                                Text(
-                                    text = badgeInfo.labelText,
-                                    fontSize = 9.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = badgeInfo.textColor,
-                                    letterSpacing = 0.2.sp,
-                                    maxLines = 1
-                                )
-                            }
-                        }
+                                .width(3.5.dp)
+                                .fillMaxHeight()
+                                .background(badgeInfo.accentColor)
+                        )
 
-                        // Orta: Ürün Adı, SKT Tarihi ve Kod
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Text(
-                                text = product.getDisplayName(),
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Slate900,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 52.dp, height = 50.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(badgeInfo.bgColor),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Text(
-                                    text = "SKT: ${product.getFormattedSkt()}",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = when {
-                                        daysLeft <= 0L -> ExpiredRed
-                                        daysLeft in 1L..2L -> CriticalOrange
-                                        else -> Color(0xFFB45309)
-                                    },
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                                if (product.urunKodu.isNotBlank()) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
                                     Text(
-                                        text = "•",
-                                        fontSize = 11.sp,
-                                        color = Slate500
+                                        text = badgeInfo.numberText,
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = badgeInfo.textColor,
+                                        lineHeight = 18.sp
                                     )
                                     Text(
-                                        text = "Kod: ${product.urunKodu}",
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = Slate800,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        text = badgeInfo.labelText,
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = badgeInfo.textColor,
+                                        letterSpacing = 0.4.sp,
+                                        maxLines = 1
                                     )
                                 }
                             }
-                        }
 
-                        // Sağ: Stadium Adet Rozeti
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = Color(0xFFF1F5F9),
-                            border = BorderStroke(1.dp, Slate200)
-                        ) {
-                            Text(
-                                text = "${product.stokAdedi} Adet",
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Slate900,
-                                maxLines = 1,
-                                softWrap = false,
-                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
-                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = product.getDisplayName(),
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Slate900,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = "SKT: ${product.getFormattedSkt()}",
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = badgeInfo.textColor,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                    if (product.urunKodu.isNotBlank()) {
+                                        Text(
+                                            text = "•",
+                                            fontSize = 11.sp,
+                                            color = Slate400
+                                        )
+                                        Text(
+                                            text = product.urunKodu,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = Slate700,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = Slate100,
+                                border = BorderStroke(1.dp, Slate200)
+                            ) {
+                                Text(
+                                    text = "${product.stokAdedi} Ad.",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Slate900,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                                )
+                            }
                         }
                     }
                 }
             }
 
-            // Sayfa Noktacıkları (Pager Indicators)
             if (urgentProducts.size > 1) {
                 Row(
                     modifier = Modifier
@@ -365,62 +385,75 @@ fun UrgentProductsCarousel(
                             modifier = Modifier
                                 .padding(horizontal = 3.dp)
                                 .size(
-                                    width = if (isSelected) 16.dp else 6.dp,
-                                    height = 6.dp
+                                    width = if (isSelected) 18.dp else 6.dp,
+                                    height = 5.dp
                                 )
                                 .clip(CircleShape)
-                                .background(if (isSelected) TurquoisePrimary else Slate200)
+                                .background(if (isSelected) TurquoiseDark else Slate200)
                         )
                     }
                 }
             }
         } else {
-            // EĞER ACİL ÜRÜN YOKSA (PASTEL TAZELİK GÜVENCESİ KARTI)
             Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = Color(0xFFF3FAF6),
-                border = BorderStroke(1.dp, Color(0xFFD1FAE5)),
+                shape = RoundedCornerShape(14.dp),
+                color = Color.White,
+                border = BorderStroke(1.dp, Slate200),
                 shadowElevation = 1.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        .height(IntrinsicSize.Min),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFFD1FAE5).copy(alpha = 0.65f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.VerifiedUser,
-                            contentDescription = null,
-                            tint = Color(0xFF059669),
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
+                            .width(3.5.dp)
+                            .fillMaxHeight()
+                            .background(EmeraldSuccess)
+                    )
 
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 14.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Text(
-                            text = "Tüm Reyonlar Güvende",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF065F46)
-                        )
-                        Text(
-                            text = "Acil müdahale gerektiren (0-7 gün) ürün bulunmuyor.",
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = Color(0xFF047857)
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(NormalGreenContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.VerifiedUser,
+                                contentDescription = null,
+                                tint = NormalGreenDark,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = "Tüm Reyonlar Güvende",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Slate900
+                            )
+                            Text(
+                                text = "Acil müdahale gerektiren (0-7 gün) ürün bulunmuyor.",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Slate700
+                            )
+                        }
                     }
                 }
             }

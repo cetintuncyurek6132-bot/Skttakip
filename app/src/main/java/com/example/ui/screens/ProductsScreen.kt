@@ -4,26 +4,32 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.material3.ripple
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -37,19 +43,28 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.Product
 import com.example.ui.ProductFilter
 import com.example.ui.ProductGroupFilter
+import com.example.ui.components.WhatsAppShareModal
 import com.example.ui.screens.products.DateRangePickerModal
 import com.example.ui.screens.products.ProductsEmptyState
 import com.example.ui.screens.products.ProductsFilterBar
 import com.example.ui.screens.products.ProductsGroupedList
-import com.example.ui.components.WhatsAppShareModal
+import com.example.ui.theme.CriticalOrangeContainer
+import com.example.ui.theme.CriticalOrangeDark
+import com.example.ui.theme.ExpiredRedContainer
+import com.example.ui.theme.ExpiredRedDark
+import com.example.ui.theme.Slate200
+import com.example.ui.theme.Slate50
+import com.example.ui.theme.Slate700
+import com.example.ui.theme.Slate900
 import com.example.ui.theme.TurquoiseDark
-import com.example.ui.theme.TurquoisePrimary
+import com.example.ui.theme.TurquoiseLight
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -83,6 +98,13 @@ fun ProductsScreen(
 
     val hasDateFilter = startDateFilter != null || endDateFilter != null
 
+    val listSummary = remember(products, todayMidnight) {
+        val totalStock = products.sumOf { it.stokAdedi.coerceAtLeast(0) }
+        val expiredCount = products.count { it.sktTarihi > 0L && it.stokAdedi > 0 && it.getRemainingDays(todayMidnight) <= 0 }
+        val criticalCount = products.count { it.sktTarihi > 0L && it.stokAdedi > 0 && it.getRemainingDays(todayMidnight) in 1..7 }
+        Triple(totalStock, expiredCount, criticalCount)
+    }
+
     LaunchedEffect(selectedFilter, selectedGroupFilter, searchQuery, startDateFilter, endDateFilter) {
         if (listState.firstVisibleItemIndex > 0) {
             listState.scrollToItem(0)
@@ -108,9 +130,9 @@ fun ProductsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(Slate50)
     ) {
-        // Top Search and Filters bar
+        // Top Filters bar
         ProductsFilterBar(
             hasDateFilter = hasDateFilter,
             startDateFilter = startDateFilter,
@@ -126,47 +148,165 @@ fun ProductsScreen(
             onGroupFilterSelect = onGroupFilterSelect
         )
 
-        // Active Date Range info banner if set
+        // Active Date Range corporate banner if set
         if (hasDateFilter) {
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp, vertical = 6.dp),
-                shape = RoundedCornerShape(10.dp),
-                color = TurquoisePrimary.copy(alpha = 0.12f),
-                border = BorderStroke(1.dp, TurquoisePrimary.copy(alpha = 0.4f))
+                shape = RoundedCornerShape(12.dp),
+                color = Color.White,
+                border = BorderStroke(1.dp, Slate200),
+                shadowElevation = 1.dp
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                        Text(text = "🔍", fontSize = 16.sp)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        val sStr = startDateFilter?.let { dateFormat.format(Date(it)) } ?: "Herhangi"
-                        val eStr = endDateFilter?.let { dateFormat.format(Date(it)) } ?: "Herhangi"
-                        Text(
-                            text = "SKT Tarih Aralığı Filtresi Aktif: $sStr - $eStr (${products.size} ürün)",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = TurquoiseDark
-                        )
-                    }
-                    val clearShape = RoundedCornerShape(4.dp)
-                    Text(
-                        text = "Temizle",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Black,
-                        color = Color.Red,
+                    Box(
                         modifier = Modifier
-                            .clip(clearShape)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = ripple(bounded = true, color = Color.Red)
-                            ) { onClearDateRange() }
-                            .padding(4.dp)
+                            .width(3.5.dp)
+                            .fillMaxHeight()
+                            .background(TurquoiseDark)
                     )
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(9.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(TurquoiseLight),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.DateRange,
+                                    contentDescription = null,
+                                    tint = TurquoiseDark,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                val sStr = startDateFilter?.let { dateFormat.format(Date(it)) } ?: "Başlangıç"
+                                val eStr = endDateFilter?.let { dateFormat.format(Date(it)) } ?: "Bitiş"
+                                Text(
+                                    text = "SKT Tarih Aralığı Aktif",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Slate900,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "$sStr – $eStr • ${products.size} kayıt",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = Slate700,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = ripple(bounded = true, color = ExpiredRedDark)
+                                ) { onClearDateRange() }
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "Temizle",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = ExpiredRedDark
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Compact corporate list summary strip
+        if (products.isNotEmpty()) {
+            val (totalStock, expiredCount, criticalCount) = listSummary
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 7.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "${products.size} Kayıt",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Slate900
+                    )
+                    Text(
+                        text = "•",
+                        fontSize = 11.sp,
+                        color = Slate700.copy(alpha = 0.5f)
+                    )
+                    Text(
+                        text = "$totalStock Adet",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Slate700
+                    )
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (expiredCount > 0) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = ExpiredRedContainer
+                        ) {
+                            Text(
+                                text = "$expiredCount Geçen",
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = ExpiredRedDark,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                    if (criticalCount > 0) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = CriticalOrangeContainer
+                        ) {
+                            Text(
+                                text = "$criticalCount Kritik",
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = CriticalOrangeDark,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -195,24 +335,23 @@ fun ProductsScreen(
                 )
 
                 FloatingActionButton(
-                    onClick = {
-                        isWhatsAppShareModalOpen = true
-                    },
-                    containerColor = Color(0xFF25D366),
+                    onClick = { isWhatsAppShareModalOpen = true },
+                    containerColor = Color(0xFF15803D),
                     contentColor = Color.White,
-                    elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 6.dp, pressedElevation = 8.dp),
+                    elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 4.dp, pressedElevation = 6.dp),
                     shape = CircleShape,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(bottom = 16.dp, end = 16.dp)
-                        .size(56.dp)
+                        .defaultMinSize(minWidth = 54.dp, minHeight = 54.dp)
+                        .size(54.dp)
                         .testTag("whatsapp_share_list_image_button")
                 ) {
                     Icon(
                         painter = painterResource(id = R.drawable.ic_whatsapp),
                         contentDescription = "WhatsApp Görsel Paylaş",
                         tint = Color.White,
-                        modifier = Modifier.size(30.dp)
+                        modifier = Modifier.size(28.dp)
                     )
                 }
             }

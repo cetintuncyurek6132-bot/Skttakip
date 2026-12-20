@@ -5,20 +5,25 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.automirrored.outlined.FactCheck
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Analytics
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -35,16 +40,20 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.ProductFilter
 import com.example.ui.theme.CriticalOrange
+import com.example.ui.theme.CriticalOrangeContainer
 import com.example.ui.theme.CriticalOrangeDark
 import com.example.ui.theme.ExpiredRed
+import com.example.ui.theme.ExpiredRedContainer
 import com.example.ui.theme.ExpiredRedDark
-import com.example.ui.theme.Slate600
+import com.example.ui.theme.Slate100
+import com.example.ui.theme.Slate200
+import com.example.ui.theme.Slate400
+import com.example.ui.theme.Slate700
 import com.example.ui.theme.Slate900
+import com.example.ui.theme.SoonYellowContainer
 import com.example.ui.theme.SoonYellowDark
 import com.example.ui.theme.TurquoiseDark
-import com.example.ui.theme.TurquoisePrimary
-
-import androidx.compose.material.icons.automirrored.outlined.FactCheck
+import com.example.ui.theme.TurquoiseLight
 
 @Composable
 fun MorningOperationCardsSection(
@@ -60,184 +69,103 @@ fun MorningOperationCardsSection(
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text(
-            text = "Sabah Operasyon Görevleri",
-            fontSize = 15.5.sp,
-            fontWeight = FontWeight.ExtraBold,
-            color = Slate900,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(3.5.dp)
+                    .height(16.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(TurquoiseDark)
+            )
+            Text(
+                text = "Sabah Operasyon Görevleri",
+                fontSize = 15.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = Slate900,
+                letterSpacing = (-0.2).sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
 
-        // "Sabah Operasyon Görevleri" başlığının hemen altında yan yana "Analiz & İstatistikler" ve "Envanter Takibi" kartları
+        // Hızlı Modül Geçiş Kartları (Analiz & İstatistikler / Envanter Takibi)
         if (onAnalyticsClick != null || onInventoryTrackingClick != null) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 if (onAnalyticsClick != null) {
-                    Surface(
+                    CorporateModuleNavCard(
+                        title = "Satış & Fire Analiz",
+                        subtitle = "Ciro & oran raporu",
+                        accentColor = TurquoiseDark,
+                        iconBgColor = TurquoiseLight,
+                        icon = Icons.Outlined.Analytics,
+                        testTag = "dashboard_analytics_button",
                         onClick = onAnalyticsClick,
-                        shape = RoundedCornerShape(18.dp),
-                        color = Color(0xFFF0FDFA),
-                        border = BorderStroke(1.dp, Color(0xFFCCFBF1)),
-                        shadowElevation = 0.5.dp,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("dashboard_analytics_button")
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(28.dp)
-                                        .clip(CircleShape)
-                                        .background(TurquoisePrimary.copy(alpha = 0.14f)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Analytics,
-                                        contentDescription = null,
-                                        tint = TurquoiseDark,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "Analiz & İstatistikler",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = TurquoiseDark,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
-                                contentDescription = "Analiz & İstatistikler",
-                                tint = TurquoiseDark,
-                                modifier = Modifier.size(14.dp)
-                            )
-                        }
-                    }
+                        modifier = Modifier.weight(1f)
+                    )
                 }
 
                 if (onInventoryTrackingClick != null) {
-                    Surface(
+                    CorporateModuleNavCard(
+                        title = "Envanter Takibi",
+                        subtitle = "Dönemlik takip",
+                        accentColor = Color(0xFF1D4ED8),
+                        iconBgColor = Color(0xFFDBEAFE),
+                        icon = Icons.AutoMirrored.Outlined.FactCheck,
+                        testTag = "dashboard_inventory_tracking_button",
                         onClick = onInventoryTrackingClick,
-                        shape = RoundedCornerShape(18.dp),
-                        color = Color(0xFFEFF6FF),
-                        border = BorderStroke(1.dp, Color(0xFFBFDBFE)),
-                        shadowElevation = 0.5.dp,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("dashboard_inventory_tracking_button")
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(28.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(0xFFDBEAFE)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Outlined.FactCheck,
-                                        contentDescription = null,
-                                        tint = Color(0xFF1D4ED8),
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "Envanter Takibi",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = Color(0xFF1E40AF),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
-                                contentDescription = "Envanter Takibi",
-                                tint = Color(0xFF1D4ED8),
-                                modifier = Modifier.size(14.dp)
-                            )
-                        }
-                    }
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
         }
 
-        // Yan yana dizilen 3'lü eşit genişlikte pastel kompakt kritik görev kartları (18.dp yuvarlak köşeler)
+        // 3'lü Kurumsal KPI Görev Kartları (Üstten Renkli Accent Çizgisi)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // 🔴 Kart 1: Raftan Çek (Tarihi Geçen) - Pastel Kırmızı/Pembe
             MorningOperationCard(
                 modifier = Modifier.weight(1f),
                 title = "Raftan Çek",
                 varietyCount = expiredVariety,
                 totalStockCount = expiredTotalStock,
-                badgeColor = ExpiredRed,
-                bgColor = Color(0xFFFFF7F7),
-                borderColor = Color(0xFFFECACA).copy(alpha = 0.7f),
+                accentColor = ExpiredRed,
+                pillBgColor = ExpiredRedContainer,
                 textColor = ExpiredRedDark,
                 icon = Icons.Outlined.WarningAmber,
                 testTag = "op_card_expired",
                 onClick = { onFilterSelectAndNavigate(ProductFilter.EXPIRED) }
             )
 
-            // 🟠 Kart 2: Sıcak Satış (1-7 Gün) - Pastel Şeftali/Turuncu
             MorningOperationCard(
                 modifier = Modifier.weight(1f),
                 title = "Sıcak Satış",
                 varietyCount = criticalVariety,
                 totalStockCount = criticalTotalStock,
-                badgeColor = CriticalOrange,
-                bgColor = Color(0xFFFFFBF5),
-                borderColor = Color(0xFFFED7AA).copy(alpha = 0.75f),
+                accentColor = CriticalOrange,
+                pillBgColor = CriticalOrangeContainer,
                 textColor = CriticalOrangeDark,
                 icon = Icons.Outlined.NotificationsActive,
                 testTag = "op_card_critical",
                 onClick = { onFilterSelectAndNavigate(ProductFilter.CRITICAL) }
             )
 
-            // 🟡 Kart 3: Yakın Takip (8-15 Gün) - Pastel Krem/Sarı
             MorningOperationCard(
                 modifier = Modifier.weight(1f),
                 title = "Yakın Takip",
                 varietyCount = soonVariety,
                 totalStockCount = soonTotalStock,
-                badgeColor = SoonYellowDark,
-                bgColor = Color(0xFFFEFEF5),
-                borderColor = Color(0xFFFDE68A).copy(alpha = 0.8f),
-                textColor = Color(0xFF92400E),
+                accentColor = SoonYellowDark,
+                pillBgColor = SoonYellowContainer,
+                textColor = SoonYellowDark,
                 icon = Icons.Outlined.CalendarToday,
                 testTag = "op_card_soon",
                 onClick = { onFilterSelectAndNavigate(ProductFilter.SOON) }
@@ -247,13 +175,100 @@ fun MorningOperationCardsSection(
 }
 
 @Composable
+private fun CorporateModuleNavCard(
+    title: String,
+    subtitle: String,
+    accentColor: Color,
+    iconBgColor: Color,
+    icon: ImageVector,
+    testTag: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        color = Color.White,
+        border = BorderStroke(1.dp, Slate200),
+        shadowElevation = 1.dp,
+        modifier = modifier
+            .defaultMinSize(minHeight = 60.dp)
+            .testTag(testTag)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(3.5.dp)
+                    .fillMaxHeight()
+                    .background(accentColor)
+            )
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 10.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(iconBgColor),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier.size(17.dp)
+                    )
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(1.dp)
+                ) {
+                    Text(
+                        text = title,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Slate900,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = subtitle,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Slate700.copy(alpha = 0.78f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                    contentDescription = title,
+                    tint = Slate400,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
 fun MorningOperationCard(
     title: String,
     varietyCount: Int,
     totalStockCount: Int,
-    badgeColor: Color,
-    bgColor: Color,
-    borderColor: Color,
+    accentColor: Color,
+    pillBgColor: Color,
     textColor: Color,
     icon: ImageVector,
     testTag: String,
@@ -262,80 +277,98 @@ fun MorningOperationCard(
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(18.dp),
-        color = bgColor,
-        border = BorderStroke(1.dp, borderColor),
+        shape = RoundedCornerShape(14.dp),
+        color = Color.White,
+        border = BorderStroke(1.dp, Slate200),
         shadowElevation = 1.dp,
         modifier = modifier.testTag(testTag)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            // Üst: İkon üstte, başlık altta (Ortalanmış simetrik Column yapısı)
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // Üst Renkli Kurumsal Vurgu Çizgisi
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(3.dp)
+                    .background(accentColor)
+            )
+
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 11.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                horizontalAlignment = Alignment.Start
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clip(CircleShape)
-                        .background(badgeColor.copy(alpha = 0.14f)),
-                    contentAlignment = Alignment.Center
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = badgeColor,
-                        modifier = Modifier.size(16.dp)
+                    Box(
+                        modifier = Modifier
+                            .size(24.dp)
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(pillBgColor),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = accentColor,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+
+                    Text(
+                        text = title,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Slate700,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
                 }
 
-                Text(
-                    text = title,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Slate900,
-                    maxLines = 2,
-                    lineHeight = 14.sp,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
+                Row(
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Text(
+                        text = "$varietyCount",
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Slate900,
+                        letterSpacing = (-0.5).sp,
+                        lineHeight = 24.sp
+                    )
+                    Text(
+                        text = "Çeşit",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Slate700.copy(alpha = 0.72f),
+                        modifier = Modifier.padding(bottom = 2.dp),
+                        maxLines = 1
+                    )
+                }
 
-            // Alt: Kalın çeşit sayısı ve altında adet sayısı (Ortalanmış)
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    text = "$varietyCount Çeşit",
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = textColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    letterSpacing = (-0.2).sp,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                HorizontalDivider(color = Slate100, thickness = 1.dp)
+
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = pillBgColor,
                     modifier = Modifier.fillMaxWidth()
-                )
-                Text(
-                    text = "$totalStockCount Adet",
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = textColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                ) {
+                    Text(
+                        text = "$totalStockCount Adet",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = textColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                    )
+                }
             }
         }
     }

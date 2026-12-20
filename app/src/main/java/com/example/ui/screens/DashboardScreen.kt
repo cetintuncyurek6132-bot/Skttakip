@@ -6,12 +6,16 @@ import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,7 +26,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AssignmentLate
+import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.LocalShipping
 import androidx.compose.material.icons.outlined.Share
@@ -60,11 +66,20 @@ import com.example.data.IadeDurumu
 import com.example.data.Product
 import com.example.ui.DashboardState
 import com.example.ui.ProductFilter
+import com.example.ui.theme.CriticalOrange
+import com.example.ui.theme.CriticalOrangeContainer
+import com.example.ui.theme.CriticalOrangeDark
 import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.ExpiredRed
+import com.example.ui.theme.ExpiredRedContainer
 import com.example.ui.theme.ExpiredRedDark
+import com.example.ui.theme.NormalGreenContainer
+import com.example.ui.theme.NormalGreenDark
+import com.example.ui.theme.Slate200
+import com.example.ui.theme.Slate400
 import com.example.ui.theme.Slate50
 import com.example.ui.theme.Slate900
+import com.example.ui.theme.TurquoisePrimary
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -113,21 +128,21 @@ fun DashboardScreen(
     }
 
     // 2. Sabah Operasyon Ürün Gruplamaları (ExpiryStatus & ProductFilter ile birebir uyumlu)
-    // 🔴 Kart 1: Raftan Çekilecekler (Tarihi Geçenler & Bugün: daysLeft <= 0)
+    // Kart 1: Raftan Çekilecekler (Tarihi Geçenler & Bugün: daysLeft <= 0)
     val expiredProducts = remember(products, todayMidnight) {
         products.filter { !it.isDeleted && it.sktTarihi > 0L && it.stokAdedi > 0 && it.getRemainingDays(todayMidnight) <= 0 }
     }
     val expiredVariety = expiredProducts.size
     val expiredTotalStock = expiredProducts.sumOf { it.stokAdedi }
 
-    // 🟠 Kart 2: Sıcak Satışa Al (Kritik 1-7 Gün: daysLeft in 1..7)
+    // Kart 2: Sıcak Satışa Al (Kritik 1-7 Gün: daysLeft in 1..7)
     val criticalProducts = remember(products, todayMidnight) {
         products.filter { !it.isDeleted && it.sktTarihi > 0L && it.stokAdedi > 0 && it.getRemainingDays(todayMidnight) in 1..7 }
     }
     val criticalVariety = criticalProducts.size
     val criticalTotalStock = criticalProducts.sumOf { it.stokAdedi }
 
-    // 🟡 Kart 3: Yakın Takip (8 - 15 Gün Kalanlar: daysLeft in 8..15)
+    // Kart 3: Yakın Takip (8 - 15 Gün Kalanlar: daysLeft in 8..15)
     val soonProducts = remember(products, todayMidnight) {
         products.filter { !it.isDeleted && it.sktTarihi > 0L && it.stokAdedi > 0 && it.getRemainingDays(todayMidnight) in 8..15 }
     }
@@ -147,13 +162,18 @@ fun DashboardScreen(
         depoRecords.filter {
             it.durum == IadeDurumu.DEVAM_EDIYOR && !it.hasGorsel &&
                 (it.redNedeni.contains("eksik", ignoreCase = true) ||
-                 it.redNedeni.contains("belge", ignoreCase = true) ||
-                 it.redNedeni.contains("irsaliye", ignoreCase = true) ||
-                 it.aciklama.contains("eksik", ignoreCase = true))
+                    it.redNedeni.contains("belge", ignoreCase = true) ||
+                    it.redNedeni.contains("irsaliye", ignoreCase = true) ||
+                    it.aciklama.contains("eksik", ignoreCase = true))
         }
     }
     val ongoingDepoRecords = remember(depoRecords) {
         depoRecords.filter { it.durum == IadeDurumu.DEVAM_EDIYOR }
+    }
+
+    val pendingTaskTotal = pendingAdetselCount + rejectedDepoRecords.size + missingDocDepoRecords.size
+    val formattedToday = remember(todayMidnight, resumeRefreshTick) {
+        SimpleDateFormat("d MMMM yyyy, EEEE", Locale.forLanguageTag("tr-TR")).format(Date())
     }
 
     // 5. Sabah Açılış Rutini (SharedPreferences tabanlı günlük 4 maddelik checklist)
@@ -301,12 +321,135 @@ fun DashboardScreen(
             .fillMaxSize()
             .background(Slate50)
             .testTag("dashboard_screen_root"),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 80.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 84.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         // =====================================================================
+        // 0. KURUMSAL YÖNETİCİ ÖZET BANDI (SLATE900 HERO STRIP)
+        // =====================================================================
+        item {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = Slate900,
+                shadowElevation = 2.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = "GÜNLÜK OPERASYON ÖZETİ",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = TurquoisePrimary,
+                                letterSpacing = 0.8.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = currentUser?.fullName?.takeIf { it.isNotBlank() } ?: "Mağaza Kontrol Paneli",
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White,
+                                letterSpacing = (-0.2).sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = Color.White.copy(alpha = 0.1f)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.CalendarToday,
+                                    contentDescription = null,
+                                    tint = Color.White.copy(alpha = 0.85f),
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Text(
+                                    text = formattedToday,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color.White.copy(alpha = 0.92f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color.White.copy(alpha = 0.06f))
+                            .padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        HeroSummaryStat(
+                            label = "Raftan Çek",
+                            value = expiredVariety.toString(),
+                            dotColor = if (expiredVariety > 0) ExpiredRed else EmeraldSuccess,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable { onFilterSelectAndNavigate(ProductFilter.EXPIRED) }
+                        )
+                        Box(
+                            modifier = Modifier
+                                .width(1.dp)
+                                .height(28.dp)
+                                .background(Color.White.copy(alpha = 0.12f))
+                        )
+                        HeroSummaryStat(
+                            label = "Kritik (1-7g)",
+                            value = criticalVariety.toString(),
+                            dotColor = if (criticalVariety > 0) CriticalOrange else EmeraldSuccess,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable { onFilterSelectAndNavigate(ProductFilter.CRITICAL) }
+                        )
+                        Box(
+                            modifier = Modifier
+                                .width(1.dp)
+                                .height(28.dp)
+                                .background(Color.White.copy(alpha = 0.12f))
+                        )
+                        HeroSummaryStat(
+                            label = "Bekleyen İş",
+                            value = pendingTaskTotal.toString(),
+                            dotColor = if (pendingTaskTotal > 0) CriticalOrange else EmeraldSuccess,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable {
+                                    if (pendingAdetselCount > 0) onQuickActionClick("adetsel")
+                                    else onQuickActionClick("takip")
+                                }
+                        )
+                    }
+                }
+            }
+        }
+
+        // =====================================================================
         // 1. DİNAMİK VE OTOMATİK SOLA AKAN ACİL ÜRÜN VİTRİNİ (HORIZONTAL PAGER)
-        //    + Sağ Üstte Mini "Ekle" Butonu
         // =====================================================================
         item {
             com.example.ui.screens.dashboard.UrgentProductsCarousel(
@@ -319,8 +462,7 @@ fun DashboardScreen(
         }
 
         // =====================================================================
-        // 2. SABAH OPERASYON GÖREVLERİ + MİNİ ANALİZ & İSTATİSTİKLER ROZETİ
-        //    + 3'LÜ YATAY KOMPAKT KARTLAR
+        // 2. SABAH OPERASYON GÖREVLERİ + ANALİZ & ENVANTER HIZLI ERİŞİM
         // =====================================================================
         item {
             com.example.ui.screens.dashboard.MorningOperationCardsSection(
@@ -337,7 +479,7 @@ fun DashboardScreen(
         }
 
         // =====================================================================
-        // 3. OPERASYONEL DURUM (TEK SATIRDA: Adetsel Sayım Kontrolü & Depo İade Takibi)
+        // 3. OPERASYONEL DURUM (Adetsel Sayım & Depo İade Takibi)
         // =====================================================================
         item {
             val isDepoRedAlert = rejectedDepoRecords.isNotEmpty() || missingDocDepoRecords.isNotEmpty()
@@ -351,150 +493,78 @@ fun DashboardScreen(
                 else -> "Açık Evrak Yok"
             }
 
-            val depoCardBg = when {
-                isDepoRedAlert -> Color(0xFFFFF5F5)
-                hasOngoingDepo -> Color(0xFFFFFBF5)
-                else -> Color(0xFFF3FAF6)
-            }
-            val depoBorderColor = when {
-                isDepoRedAlert -> Color(0xFFFECACA)
-                hasOngoingDepo -> Color(0xFFFED7AA)
-                else -> Color(0xFFD1FAE5)
-            }
-            val depoIconBg = when {
-                isDepoRedAlert -> Color(0xFFFEE2E2)
-                hasOngoingDepo -> Color(0xFFFFEDD5)
-                else -> Color(0xFFDCFCE7)
-            }
-            val depoIconTint = when {
+            val depoAccentColor = when {
                 isDepoRedAlert -> ExpiredRed
-                hasOngoingDepo -> Color(0xFFEA580C)
+                hasOngoingDepo -> CriticalOrange
                 else -> EmeraldSuccess
+            }
+            val depoPillBg = when {
+                isDepoRedAlert -> ExpiredRedContainer
+                hasOngoingDepo -> CriticalOrangeContainer
+                else -> NormalGreenContainer
             }
             val depoTextColor = when {
                 isDepoRedAlert -> ExpiredRedDark
-                hasOngoingDepo -> Color(0xFFC2410C)
-                else -> Color(0xFF15803D)
+                hasOngoingDepo -> CriticalOrangeDark
+                else -> NormalGreenDark
             }
 
-            val adetselCardBg = if (pendingAdetselCount > 0) Color(0xFFFFFBF5) else Color(0xFFF3FAF6)
-            val adetselBorderColor = if (pendingAdetselCount > 0) Color(0xFFFED7AA) else Color(0xFFD1FAE5)
+            val adetselHasPending = pendingAdetselCount > 0
+            val adetselAccentColor = if (adetselHasPending) CriticalOrange else EmeraldSuccess
+            val adetselPillBg = if (adetselHasPending) CriticalOrangeContainer else NormalGreenContainer
+            val adetselTextColor = if (adetselHasPending) CriticalOrangeDark else NormalGreenDark
 
-            Row(
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // Sol Kutu: Adetsel Sayım Kontrolü
-                Surface(
-                    onClick = { onQuickActionClick("adetsel") },
-                    shape = RoundedCornerShape(18.dp),
-                    color = adetselCardBg,
-                    border = BorderStroke(1.dp, adetselBorderColor),
-                    shadowElevation = 0.8.dp,
-                    modifier = Modifier.weight(1f)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(if (pendingAdetselCount > 0) Color(0xFFFFEDD5) else Color(0xFFDCFCE7)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = if (pendingAdetselCount > 0) Icons.Outlined.AssignmentLate else Icons.Outlined.CheckCircle,
-                                contentDescription = null,
-                                tint = if (pendingAdetselCount > 0) Color(0xFFEA580C) else EmeraldSuccess,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Text(
-                                text = "Adetsel Sayım",
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Slate900,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = if (pendingAdetselCount > 0)
-                                    "$pendingAdetselCount Bekleyen"
-                                else
-                                    "Sayım: Güncel",
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (pendingAdetselCount > 0) Color(0xFFC2410C) else Color(0xFF15803D),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
+                            .width(3.5.dp)
+                            .height(16.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(Slate900)
+                    )
+                    Text(
+                        text = "Operasyonel Durum",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Slate900,
+                        letterSpacing = (-0.2).sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
 
-                // Sağ Kutu: Depo İade Takibi
-                Surface(
-                    onClick = { onQuickActionClick("takip") },
-                    shape = RoundedCornerShape(18.dp),
-                    color = depoCardBg,
-                    border = BorderStroke(1.dp, depoBorderColor),
-                    shadowElevation = 0.8.dp,
-                    modifier = Modifier.weight(1f)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(depoIconBg),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = if (hasAnyDepoAction) Icons.Outlined.LocalShipping else Icons.Outlined.CheckCircle,
-                                contentDescription = null,
-                                tint = depoIconTint,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
+                    CorporateStatusCard(
+                        title = "Adetsel Sayım",
+                        statusText = if (adetselHasPending) "$pendingAdetselCount Bekleyen" else "Güncel",
+                        accentColor = adetselAccentColor,
+                        pillBgColor = adetselPillBg,
+                        pillTextColor = adetselTextColor,
+                        icon = if (adetselHasPending) Icons.Outlined.AssignmentLate else Icons.Outlined.CheckCircle,
+                        onClick = { onQuickActionClick("adetsel") },
+                        modifier = Modifier.weight(1f)
+                    )
 
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Text(
-                                text = "Depo İade Takibi",
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Slate900,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = depoStatusText,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = depoTextColor,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
+                    CorporateStatusCard(
+                        title = "Depo İade",
+                        statusText = depoStatusText,
+                        accentColor = depoAccentColor,
+                        pillBgColor = depoPillBg,
+                        pillTextColor = depoTextColor,
+                        icon = if (hasAnyDepoAction) Icons.Outlined.LocalShipping else Icons.Outlined.CheckCircle,
+                        onClick = { onQuickActionClick("takip") },
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
         }
@@ -511,16 +581,17 @@ fun DashboardScreen(
         }
 
         // =====================================================================
-        // 5. WHATSAPP SABAH RAPORU PAYLAŞ BUTONU (STADIUM SHAPE)
+        // 5. KURUMSAL WHATSAPP VARDİYA RAPORU PAYLAŞ BUTONU
         // =====================================================================
         item {
             Surface(
                 onClick = { shareMorningCockpitOnWhatsApp() },
-                shape = RoundedCornerShape(50),
-                color = Color(0xFFF0FDF4),
-                border = BorderStroke(1.dp, Color(0xFFBBF7D0)),
-                shadowElevation = 0.8.dp,
-                modifier = Modifier.fillMaxWidth()
+                shape = RoundedCornerShape(14.dp),
+                color = Color(0xFF15803D),
+                shadowElevation = 2.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 52.dp)
             ) {
                 Row(
                     modifier = Modifier
@@ -532,7 +603,7 @@ fun DashboardScreen(
                     Icon(
                         imageVector = Icons.Outlined.Share,
                         contentDescription = null,
-                        tint = Color(0xFF16A34A),
+                        tint = Color.White,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
@@ -540,11 +611,150 @@ fun DashboardScreen(
                         text = "Vardiya Raporu Paylaş",
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF15803D),
+                        color = Color.White,
+                        letterSpacing = 0.1.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeroSummaryStat(
+    label: String,
+    value: String,
+    dotColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .padding(horizontal = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text(
+            text = value,
+            fontSize = 19.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = Color.White,
+            letterSpacing = (-0.3).sp,
+            maxLines = 1
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(dotColor)
+            )
+            Text(
+                text = label,
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Medium,
+                color = Color.White.copy(alpha = 0.78f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun CorporateStatusCard(
+    title: String,
+    statusText: String,
+    accentColor: Color,
+    pillBgColor: Color,
+    pillTextColor: Color,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        color = Color.White,
+        border = BorderStroke(1.dp, Slate200),
+        shadowElevation = 1.dp,
+        modifier = modifier.defaultMinSize(minHeight = 68.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(3.5.dp)
+                    .fillMaxHeight()
+                    .background(accentColor)
+            )
+
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 11.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(pillBgColor),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = title,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Slate900,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = pillBgColor
+                    ) {
+                        Text(
+                            text = statusText,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = pillTextColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = Slate400,
+                    modifier = Modifier.size(16.dp)
+                )
             }
         }
     }

@@ -1,6 +1,5 @@
 package com.example.ui.components
 
-import com.example.data.getDisplayName
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -21,11 +20,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ripple
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -40,30 +43,220 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.ExpiryStatus
 import com.example.data.Product
+import com.example.data.getDisplayName
 import com.example.ui.theme.CriticalOrange
-import com.example.ui.theme.CriticalOrangeBorder
 import com.example.ui.theme.CriticalOrangeContainer
 import com.example.ui.theme.CriticalOrangeDark
 import com.example.ui.theme.ExpiredRed
-import com.example.ui.theme.ExpiredRedBorder
 import com.example.ui.theme.ExpiredRedContainer
 import com.example.ui.theme.ExpiredRedDark
 import com.example.ui.theme.NormalGreen
-import com.example.ui.theme.NormalGreenBorder
 import com.example.ui.theme.NormalGreenContainer
 import com.example.ui.theme.NormalGreenDark
-import com.example.ui.theme.Slate500
-import com.example.ui.theme.SoonYellow
-import com.example.ui.theme.SoonYellowBorder
+import com.example.ui.theme.Slate100
+import com.example.ui.theme.Slate200
+import com.example.ui.theme.Slate400
+import com.example.ui.theme.Slate50
+import com.example.ui.theme.Slate700
+import com.example.ui.theme.Slate900
 import com.example.ui.theme.SoonYellowContainer
 import com.example.ui.theme.SoonYellowDark
 import com.example.ui.theme.TurquoiseDark
-import com.example.ui.theme.TurquoisePrimary
+import com.example.ui.theme.TurquoiseLight
 import com.example.ui.theme.WarningBlue
-import com.example.ui.theme.WarningBlueBorder
 import com.example.ui.theme.WarningBlueContainer
 import com.example.ui.theme.WarningBlueDark
-import java.util.Calendar
+
+private data class StatusVisualStyle(
+    val accentColor: Color,
+    val badgeBg: Color,
+    val badgeText: Color
+)
+
+private data class BatchChipStyle(
+    val chipBg: Color,
+    val chipBorder: Color,
+    val badgeBg: Color,
+    val badgeText: Color,
+    val badgeLabel: String
+)
+
+private fun resolveStatusVisual(hasSkt: Boolean, daysLeft: Long): StatusVisualStyle {
+    return if (!hasSkt) {
+        StatusVisualStyle(
+            accentColor = Slate400,
+            badgeBg = Slate100,
+            badgeText = Slate700
+        )
+    } else when {
+        daysLeft < 0 -> StatusVisualStyle(
+            accentColor = ExpiredRedDark,
+            badgeBg = ExpiredRedContainer,
+            badgeText = ExpiredRedDark
+        )
+        daysLeft == 0L -> StatusVisualStyle(
+            accentColor = ExpiredRed,
+            badgeBg = ExpiredRedContainer,
+            badgeText = ExpiredRedDark
+        )
+        daysLeft in 1..7 -> StatusVisualStyle(
+            accentColor = CriticalOrange,
+            badgeBg = CriticalOrangeContainer,
+            badgeText = CriticalOrangeDark
+        )
+        daysLeft in 8..15 -> StatusVisualStyle(
+            accentColor = SoonYellowDark,
+            badgeBg = SoonYellowContainer,
+            badgeText = SoonYellowDark
+        )
+        daysLeft in 16..30 -> StatusVisualStyle(
+            accentColor = WarningBlue,
+            badgeBg = WarningBlueContainer,
+            badgeText = WarningBlueDark
+        )
+        else -> StatusVisualStyle(
+            accentColor = NormalGreen,
+            badgeBg = NormalGreenContainer,
+            badgeText = NormalGreenDark
+        )
+    }
+}
+
+@Composable
+private fun CountdownBadge(
+    hasSkt: Boolean,
+    daysLeft: Long,
+    partyCount: Int = 0,
+    style: StatusVisualStyle
+) {
+    Box(
+        modifier = Modifier
+            .size(width = 56.dp, height = 52.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(style.badgeBg),
+        contentAlignment = Alignment.Center
+    ) {
+        if (partyCount >= 2) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text(
+                    text = partyCount.toString(),
+                    color = style.badgeText,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 19.sp,
+                    lineHeight = 19.sp,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    text = "PARTİ",
+                    color = style.badgeText,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 9.sp,
+                    letterSpacing = 0.4.sp,
+                    maxLines = 1
+                )
+            }
+        } else if (!hasSkt) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text(
+                    text = "SKT",
+                    color = style.badgeText,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 11.sp,
+                    lineHeight = 12.sp
+                )
+                Text(
+                    text = "YOK",
+                    color = style.badgeText,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 10.sp,
+                    lineHeight = 11.sp
+                )
+            }
+        } else when {
+            daysLeft < 0 -> {
+                val absDays = kotlin.math.abs(daysLeft)
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        text = if (absDays > 99) "99+" else absDays.toString(),
+                        color = style.badgeText,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 18.sp,
+                        lineHeight = 18.sp
+                    )
+                    Text(
+                        text = "GEÇTİ",
+                        color = style.badgeText,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 8.5.sp,
+                        letterSpacing = 0.3.sp,
+                        maxLines = 1
+                    )
+                }
+            }
+            daysLeft == 0L -> {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        text = "BUGÜN",
+                        color = style.badgeText,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 10.5.sp,
+                        lineHeight = 12.sp
+                    )
+                    Text(
+                        text = "SON",
+                        color = style.badgeText,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 9.sp,
+                        letterSpacing = 0.4.sp
+                    )
+                }
+            }
+            daysLeft == 1L -> {
+                Text(
+                    text = "YARIN",
+                    color = style.badgeText,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 11.5.sp,
+                    textAlign = TextAlign.Center
+                )
+            }
+            else -> {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        text = if (daysLeft > 999) "999+" else daysLeft.toString(),
+                        color = style.badgeText,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = if (daysLeft > 99) 15.sp else 18.sp,
+                        lineHeight = 18.sp
+                    )
+                    Text(
+                        text = "GÜN",
+                        color = style.badgeText,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 9.sp,
+                        letterSpacing = 0.4.sp,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
 
 @Composable
 fun ProductListItemCard(
@@ -77,26 +270,7 @@ fun ProductListItemCard(
     val daysLeft = remember(product.sktTarihi, product.stokAdedi, todayMidnight) {
         if (hasSkt) product.getRemainingDays(todayMidnight) else 9999L
     }
-    val status = remember(product.sktTarihi, product.stokAdedi, todayMidnight) {
-        if (hasSkt) product.getExpiryStatus(todayMidnight) else ExpiryStatus.NORMAL
-    }
-
-    val squareBg: Color = remember(hasSkt, daysLeft) {
-        if (!hasSkt) {
-            Slate500
-        } else {
-            when {
-                daysLeft < 0 -> ExpiredRedDark
-                daysLeft == 0L -> ExpiredRed
-                daysLeft in 1..7 -> CriticalOrange
-                daysLeft in 8..15 -> SoonYellowDark
-                daysLeft in 16..30 -> WarningBlue
-                else -> NormalGreen
-            }
-        }
-    }
-
-    val squareTextColor: Color = Color.White
+    val visual = remember(hasSkt, daysLeft) { resolveStatusVisual(hasSkt, daysLeft) }
 
     val sktSummaryText = remember(product.sktTarihi, hasSkt) {
         if (hasSkt) {
@@ -104,19 +278,7 @@ fun ProductListItemCard(
         } else "SKT: Girilmedi"
     }
 
-    val sktTextColor = remember(hasSkt, daysLeft) {
-        if (!hasSkt) {
-            Slate500
-        } else when {
-            daysLeft <= 0 -> ExpiredRedDark
-            daysLeft in 1..7 -> CriticalOrangeDark
-            daysLeft in 8..15 -> SoonYellowDark
-            daysLeft in 16..30 -> WarningBlueDark
-            else -> NormalGreenDark
-        }
-    }
-
-    val cardShape = RoundedCornerShape(12.dp)
+    val cardShape = RoundedCornerShape(14.dp)
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -127,9 +289,9 @@ fun ProductListItemCard(
             ) { onClick() }
             .testTag("product_item_card"),
         shape = cardShape,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        border = BorderStroke(1.dp, Slate200)
     ) {
         Row(
             modifier = Modifier
@@ -137,141 +299,32 @@ fun ProductListItemCard(
                 .height(IntrinsicSize.Min),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // SOL ALAN: Kart boyuna sıfırlanan 66dp renkli durum bloğu
+            // Sol Kurumsal Durum Şeridi
             Box(
                 modifier = Modifier
+                    .width(3.5.dp)
                     .fillMaxHeight()
-                    .width(66.dp)
-                    .clip(RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp))
-                    .background(squareBg),
-                contentAlignment = Alignment.Center
-            ) {
-                if (!hasSkt) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                        modifier = Modifier.padding(4.dp)
-                    ) {
-                        Text(
-                            text = "SKT",
-                            color = squareTextColor,
-                            fontWeight = FontWeight.Black,
-                            fontSize = 13.sp,
-                            lineHeight = 14.sp,
-                            textAlign = TextAlign.Center
-                        )
-                        Text(
-                            text = "YOK",
-                            color = squareTextColor.copy(alpha = 0.9f),
-                            fontWeight = FontWeight.Black,
-                            fontSize = 13.sp,
-                            lineHeight = 14.sp,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                } else when {
-                    daysLeft < 0 -> {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                            modifier = Modifier.padding(horizontal = 2.dp, vertical = 4.dp)
-                        ) {
-                            Text(
-                                text = kotlin.math.abs(daysLeft).toString(),
-                                color = squareTextColor,
-                                fontWeight = FontWeight.Black,
-                                fontSize = 20.sp,
-                                lineHeight = 20.sp,
-                                textAlign = TextAlign.Center
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = "GÜNÜ GEÇTİ",
-                                color = squareTextColor.copy(alpha = 0.95f),
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 9.5.sp,
-                                letterSpacing = 0.3.sp,
-                                lineHeight = 11.sp,
-                                textAlign = TextAlign.Center
-                            )
-                        }
-                    }
-                    daysLeft == 0L -> {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                            modifier = Modifier.padding(horizontal = 2.dp, vertical = 4.dp)
-                        ) {
-                            Text(
-                                text = "BUGÜN",
-                                color = squareTextColor,
-                                fontWeight = FontWeight.Black,
-                                fontSize = 15.sp,
-                                lineHeight = 16.sp,
-                                textAlign = TextAlign.Center
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = "SON",
-                                color = squareTextColor.copy(alpha = 0.95f),
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 10.5.sp,
-                                letterSpacing = 0.5.sp,
-                                lineHeight = 11.sp,
-                                textAlign = TextAlign.Center
-                            )
-                        }
-                    }
-                    daysLeft == 1L -> {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(4.dp)) {
-                            Text(
-                                text = "YARIN",
-                                color = squareTextColor,
-                                fontWeight = FontWeight.Black,
-                                fontSize = 17.sp,
-                                textAlign = TextAlign.Center
-                            )
-                        }
-                    }
-                    else -> {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                            modifier = Modifier.padding(horizontal = 2.dp, vertical = 4.dp)
-                        ) {
-                            Text(
-                                text = daysLeft.toString(),
-                                color = squareTextColor,
-                                fontWeight = FontWeight.Black,
-                                fontSize = 20.sp,
-                                lineHeight = 20.sp,
-                                textAlign = TextAlign.Center
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = "GÜN KALDI",
-                                color = squareTextColor.copy(alpha = 0.9f),
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 9.5.sp,
-                                letterSpacing = 0.3.sp,
-                                lineHeight = 11.sp,
-                                textAlign = TextAlign.Center
-                            )
-                        }
-                    }
-                }
-            }
+                    .background(visual.accentColor)
+            )
 
-            // ORTA VE SAĞ ALAN: Ürün adı, kod, SKT ve Sağ Adet Alanı
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(start = 12.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(horizontal = 12.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(11.dp)
             ) {
-                // ORTA ALAN: Kompakt 2 Satırlı Bilgi (Ürün Adı ve Kod • SKT)
-                Column(modifier = Modifier.weight(1f)) {
-                    // 1. Satır: Ürün Adı
+                CountdownBadge(
+                    hasSkt = hasSkt,
+                    daysLeft = daysLeft,
+                    style = visual
+                )
+
+                // Orta: Ürün Adı, Kod ve SKT
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
                     Text(
                         text = product.getDisplayName().uppercase(java.util.Locale.forLanguageTag("tr-TR")),
                         fontWeight = FontWeight.ExtraBold,
@@ -279,12 +332,9 @@ fun ProductListItemCard(
                         maxLines = 2,
                         lineHeight = 17.sp,
                         overflow = TextOverflow.Ellipsis,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = Slate900
                     )
 
-                    Spacer(modifier = Modifier.height(2.dp))
-
-                    // 2. Satır: Kod ve SKT yan yana
                     val displayCode = if (product.urunKodu.isNotBlank()) product.urunKodu else product.barkod
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -292,69 +342,63 @@ fun ProductListItemCard(
                     ) {
                         if (displayCode.isNotBlank()) {
                             Text(
-                                text = "Kod: $displayCode",
+                                text = displayCode,
                                 fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Slate500,
+                                fontWeight = FontWeight.Medium,
+                                color = Slate700,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = "•",
                                 fontSize = 10.sp,
-                                color = Slate500
+                                color = Slate400
                             )
                         }
                         Text(
                             text = sktSummaryText,
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.Bold,
-                            color = sktTextColor,
+                            color = visual.badgeText,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.width(8.dp))
-
-                // SAĞ ALAN: Fiyat ve Orantılı Adet Rozeti
+                // Sağ: Fiyat ve Adet Rozeti
                 Column(
                     horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.Center
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     product.getFormattedPrice()?.let { formattedPrice ->
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(Color(0xFFE0F2FE))
-                                .border(0.5.dp, Color(0xFF0284C7), RoundedCornerShape(6.dp))
-                                .padding(horizontal = 5.dp, vertical = 2.dp)
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = WarningBlueContainer
                         ) {
                             Text(
                                 text = formattedPrice,
                                 fontSize = 10.5.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF0369A1),
-                                maxLines = 1
+                                color = WarningBlueDark,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }
-                        Spacer(modifier = Modifier.height(3.dp))
                     }
 
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(TurquoisePrimary.copy(alpha = 0.15f))
-                            .border(1.dp, TurquoisePrimary.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = Slate100,
+                        border = BorderStroke(1.dp, Slate200)
                     ) {
                         Text(
-                            text = "${product.stokAdedi} Adet",
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = TurquoiseDark,
-                            maxLines = 1
+                            text = "${product.stokAdedi} Ad.",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Slate900,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }
                 }
@@ -394,33 +438,15 @@ fun GroupedProductListItemCard(
     val daysLeft = remember(nearestWithSkt.sktTarihi, nearestWithSkt.stokAdedi, todayMidnight) {
         if (hasSkt) nearestWithSkt.getRemainingDays(todayMidnight) else 9999L
     }
-    val status = remember(nearestWithSkt.sktTarihi, nearestWithSkt.stokAdedi, todayMidnight) {
-        if (hasSkt) nearestWithSkt.getExpiryStatus(todayMidnight) else ExpiryStatus.NORMAL
-    }
     val activeBatches = remember(activeProducts) { activeProducts.filter { it.stokAdedi > 0 } }
     val totalStock = remember(activeBatches) { activeBatches.sumOf { it.stokAdedi } }
     val partyCount = remember(validBatches, activeBatches, activeProducts) {
         if (validBatches.isNotEmpty()) validBatches.size else if (activeBatches.isNotEmpty()) activeBatches.size else activeProducts.size
     }
 
-    val squareBg: Color = remember(hasSkt, daysLeft) {
-        if (!hasSkt) {
-            Slate500
-        } else {
-            when {
-                daysLeft < 0 -> ExpiredRedDark
-                daysLeft == 0L -> ExpiredRed
-                daysLeft in 1..7 -> CriticalOrange
-                daysLeft in 8..15 -> SoonYellowDark
-                daysLeft in 16..30 -> WarningBlue
-                else -> NormalGreen
-            }
-        }
-    }
+    val visual = remember(hasSkt, daysLeft) { resolveStatusVisual(hasSkt, daysLeft) }
 
-    val squareTextColor: Color = Color.White
-
-    val cardShape = RoundedCornerShape(12.dp)
+    val cardShape = RoundedCornerShape(14.dp)
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -431,9 +457,9 @@ fun GroupedProductListItemCard(
             ) { onClick(nearestWithSkt) }
             .testTag("grouped_product_item_card"),
         shape = cardShape,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        border = BorderStroke(1.dp, Slate200)
     ) {
         Row(
             modifier = Modifier
@@ -441,246 +467,104 @@ fun GroupedProductListItemCard(
                 .height(IntrinsicSize.Min),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // SOL ALAN: Kartın en tepesinden en altına kadar tam boy uzanan 66dp renkli durum bloğu
+            // Sol Kurumsal Durum Şeridi
             Box(
                 modifier = Modifier
+                    .width(3.5.dp)
                     .fillMaxHeight()
-                    .width(66.dp)
-                    .clip(RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp))
-                    .background(squareBg),
-                contentAlignment = Alignment.Center
-            ) {
-                if (partyCount >= 2) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                        modifier = Modifier.padding(horizontal = 2.dp, vertical = 4.dp)
-                    ) {
-                        Text(
-                            text = partyCount.toString(),
-                            color = squareTextColor,
-                            fontWeight = FontWeight.Black,
-                            fontSize = 22.sp,
-                            lineHeight = 22.sp,
-                            textAlign = TextAlign.Center
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = "PARTİ",
-                            color = squareTextColor.copy(alpha = 0.95f),
-                            fontWeight = FontWeight.Black,
-                            fontSize = 11.sp,
-                            letterSpacing = 0.5.sp,
-                            lineHeight = 12.sp,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                } else if (!hasSkt) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                        modifier = Modifier.padding(4.dp)
-                    ) {
-                        Text(
-                            text = "SKT",
-                            color = squareTextColor,
-                            fontWeight = FontWeight.Black,
-                            fontSize = 13.sp,
-                            lineHeight = 14.sp,
-                            textAlign = TextAlign.Center
-                        )
-                        Text(
-                            text = "YOK",
-                            color = squareTextColor.copy(alpha = 0.9f),
-                            fontWeight = FontWeight.Black,
-                            fontSize = 13.sp,
-                            lineHeight = 14.sp,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                } else when {
-                    daysLeft < 0 -> {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                            modifier = Modifier.padding(horizontal = 2.dp, vertical = 4.dp)
-                        ) {
-                            Text(
-                                text = kotlin.math.abs(daysLeft).toString(),
-                                color = squareTextColor,
-                                fontWeight = FontWeight.Black,
-                                fontSize = 20.sp,
-                                lineHeight = 20.sp,
-                                textAlign = TextAlign.Center
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = "GÜNÜ GEÇTİ",
-                                color = squareTextColor.copy(alpha = 0.95f),
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 9.5.sp,
-                                letterSpacing = 0.3.sp,
-                                lineHeight = 11.sp,
-                                textAlign = TextAlign.Center
-                            )
-                        }
-                    }
-                    daysLeft == 0L -> {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                            modifier = Modifier.padding(horizontal = 2.dp, vertical = 4.dp)
-                        ) {
-                            Text(
-                                text = "BUGÜN",
-                                color = squareTextColor,
-                                fontWeight = FontWeight.Black,
-                                fontSize = 15.sp,
-                                lineHeight = 16.sp,
-                                textAlign = TextAlign.Center
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = "SON",
-                                color = squareTextColor.copy(alpha = 0.95f),
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 10.5.sp,
-                                letterSpacing = 0.5.sp,
-                                lineHeight = 11.sp,
-                                textAlign = TextAlign.Center
-                            )
-                        }
-                    }
-                    daysLeft == 1L -> {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(4.dp)) {
-                            Text(
-                                text = "YARIN",
-                                color = squareTextColor,
-                                fontWeight = FontWeight.Black,
-                                fontSize = 17.sp,
-                                textAlign = TextAlign.Center
-                            )
-                        }
-                    }
-                    else -> {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                            modifier = Modifier.padding(horizontal = 2.dp, vertical = 4.dp)
-                        ) {
-                            Text(
-                                text = daysLeft.toString(),
-                                color = squareTextColor,
-                                fontWeight = FontWeight.Black,
-                                fontSize = 20.sp,
-                                lineHeight = 20.sp,
-                                textAlign = TextAlign.Center
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = "GÜN KALDI",
-                                color = squareTextColor.copy(alpha = 0.9f),
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 9.5.sp,
-                                letterSpacing = 0.3.sp,
-                                lineHeight = 11.sp,
-                                textAlign = TextAlign.Center
-                            )
-                        }
-                    }
-                }
-            }
+                    .background(visual.accentColor)
+            )
 
-            // SAĞ ALAN (Column): Üst satır (İsim, Kod, Fiyat, Toplam) + Alt satır (Parti çipleri)
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxHeight(),
-                verticalArrangement = Arrangement.Center
+                    .padding(top = 11.dp, bottom = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // ÜST SATIR: Ürün Adı, Kod, Fiyat ve Toplam Adet & Parti Rozeti
+                // Üst Satır: Parti Rozeti + İsim/Kod + Fiyat/Toplam Adet
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 12.dp, end = 10.dp, top = 8.dp, bottom = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(11.dp)
                 ) {
-                    // ORTA ALAN: Ürün Adı ve Kod
-                    Column(modifier = Modifier.weight(1f)) {
+                    CountdownBadge(
+                        hasSkt = hasSkt,
+                        daysLeft = daysLeft,
+                        partyCount = partyCount,
+                        style = visual
+                    )
+
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
                         Text(
                             text = mainProduct.getDisplayName().uppercase(java.util.Locale.forLanguageTag("tr-TR")),
                             fontWeight = FontWeight.ExtraBold,
-                            fontSize = 14.sp,
+                            fontSize = 13.5.sp,
                             maxLines = 2,
-                            lineHeight = 18.sp,
+                            lineHeight = 17.sp,
                             overflow = TextOverflow.Ellipsis,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = Slate900
                         )
 
                         val groupCode = if (mainProduct.urunKodu.isNotBlank()) mainProduct.urunKodu else mainProduct.barkod
                         if (groupCode.isNotBlank()) {
-                            Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = "Kod: $groupCode",
                                 fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Slate500,
+                                fontWeight = FontWeight.Medium,
+                                color = Slate700,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
 
-                    Spacer(modifier = Modifier.width(8.dp))
-
-                    // SAĞ ALAN: Fiyat ve Toplam Adet & Parti Rozeti
                     Column(
                         horizontalAlignment = Alignment.End,
-                        verticalArrangement = Arrangement.Center
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         mainProduct.getFormattedPrice()?.let { formattedPrice ->
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(Color(0xFFE0F2FE))
-                                    .border(0.5.dp, Color(0xFF0284C7), RoundedCornerShape(6.dp))
-                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = WarningBlueContainer
                             ) {
                                 Text(
                                     text = formattedPrice,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Black,
-                                    color = Color(0xFF0369A1),
-                                    maxLines = 1
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = WarningBlueDark,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                 )
                             }
-                            Spacer(modifier = Modifier.height(4.dp))
                         }
 
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(TurquoisePrimary.copy(alpha = 0.15f))
-                                .border(1.2.dp, TurquoisePrimary.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
-                                .padding(horizontal = 8.dp, vertical = 5.dp)
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = TurquoiseLight
                         ) {
                             Text(
-                                text = "Toplam $totalStock Adet",
-                                fontSize = 13.sp,
+                                text = "Σ $totalStock Ad.",
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = TurquoiseDark,
-                                maxLines = 1
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                             )
                         }
                     }
                 }
 
-                // ALT SATIR (Kaydırmalı Partiler): Kompakt, şık yatay kayan çipler
+                // Alt Satır: Kaydırmalı Kurumsal Parti Çipleri
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState())
-                        .padding(start = 12.dp, end = 10.dp, top = 2.dp, bottom = 8.dp),
+                        .padding(horizontal = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -689,104 +573,115 @@ fun GroupedProductListItemCard(
                         val itemDaysLeft = if (itemHasSkt) item.getRemainingDays(todayMidnight) else 9999L
                         val itemStatus = if (itemHasSkt) item.getExpiryStatus(todayMidnight) else ExpiryStatus.NORMAL
 
-                        val (chipBgColor, chipBorderColor, badgeBg, badgeTextColor, badgeLabel) = when {
-                            !itemHasSkt -> arrayOf(
-                                MaterialTheme.colorScheme.surfaceVariant,
-                                MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
-                                Slate500,
-                                Color.White,
-                                "SKT YOK"
+                        val style = when {
+                            !itemHasSkt -> BatchChipStyle(
+                                chipBg = Slate50,
+                                chipBorder = Slate200,
+                                badgeBg = Slate400,
+                                badgeText = Color.White,
+                                badgeLabel = "SKT YOK"
                             )
-                            itemStatus == ExpiryStatus.EXPIRED -> arrayOf(
-                                ExpiredRedContainer,
-                                ExpiredRedBorder,
-                                ExpiredRed,
-                                Color.White,
-                                if (itemDaysLeft < 0) "${kotlin.math.abs(itemDaysLeft)} GÜNÜ GEÇTİ" else "SON GÜN"
+                            itemStatus == ExpiryStatus.EXPIRED -> BatchChipStyle(
+                                chipBg = Slate50,
+                                chipBorder = ExpiredRed.copy(alpha = 0.35f),
+                                badgeBg = ExpiredRedDark,
+                                badgeText = Color.White,
+                                badgeLabel = if (itemDaysLeft < 0) "${kotlin.math.abs(itemDaysLeft)}g GEÇTİ" else "SON GÜN"
                             )
-                            itemStatus == ExpiryStatus.CRITICAL -> arrayOf(
-                                CriticalOrangeContainer,
-                                CriticalOrangeBorder,
-                                CriticalOrange,
-                                Color.White,
-                                when {
+                            itemStatus == ExpiryStatus.CRITICAL -> BatchChipStyle(
+                                chipBg = Slate50,
+                                chipBorder = CriticalOrange.copy(alpha = 0.35f),
+                                badgeBg = CriticalOrangeDark,
+                                badgeText = Color.White,
+                                badgeLabel = when {
                                     itemDaysLeft == 0L -> "SON GÜN"
                                     itemDaysLeft == 1L -> "YARIN"
-                                    else -> "$itemDaysLeft GÜN KALDI"
+                                    else -> "${itemDaysLeft}g"
                                 }
                             )
-                            itemStatus == ExpiryStatus.SOON -> arrayOf(
-                                SoonYellowContainer,
-                                SoonYellowBorder,
-                                SoonYellowDark,
-                                Color.White,
-                                "$itemDaysLeft GÜN KALDI"
+                            itemStatus == ExpiryStatus.SOON -> BatchChipStyle(
+                                chipBg = Slate50,
+                                chipBorder = SoonYellowDark.copy(alpha = 0.3f),
+                                badgeBg = SoonYellowDark,
+                                badgeText = Color.White,
+                                badgeLabel = "${itemDaysLeft}g"
                             )
-                            itemStatus == ExpiryStatus.WARNING -> arrayOf(
-                                WarningBlueContainer,
-                                WarningBlueBorder,
-                                WarningBlue,
-                                Color.White,
-                                "$itemDaysLeft GÜN KALDI"
+                            itemStatus == ExpiryStatus.WARNING -> BatchChipStyle(
+                                chipBg = Slate50,
+                                chipBorder = WarningBlue.copy(alpha = 0.3f),
+                                badgeBg = WarningBlueDark,
+                                badgeText = Color.White,
+                                badgeLabel = "${itemDaysLeft}g"
                             )
-                            else -> arrayOf(
-                                NormalGreenContainer,
-                                NormalGreenBorder,
-                                NormalGreen,
-                                Color.White,
-                                "$itemDaysLeft GÜN KALDI"
+                            else -> BatchChipStyle(
+                                chipBg = Slate50,
+                                chipBorder = NormalGreen.copy(alpha = 0.35f),
+                                badgeBg = NormalGreenDark,
+                                badgeText = Color.White,
+                                badgeLabel = "${itemDaysLeft}g"
                             )
                         }
 
                         val chipShape = RoundedCornerShape(8.dp)
                         Box(
                             modifier = Modifier
-                                .height(36.dp)
+                                .minimumInteractiveComponentSize()
+                                .height(34.dp)
                                 .clip(chipShape)
-                                .background(chipBgColor as Color)
-                                .border(BorderStroke(1.dp, chipBorderColor as Color), chipShape)
+                                .background(style.chipBg)
+                                .border(BorderStroke(1.dp, style.chipBorder), chipShape)
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = ripple(bounded = true)
                                 ) { onClick(item) }
-                                .padding(horizontal = 8.dp)
+                                .padding(horizontal = 7.dp)
                                 .testTag("skt_chip_${item.id}"),
                             contentAlignment = Alignment.Center
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(5.dp))
-                                        .background(badgeBg as Color)
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(style.badgeBg)
                                         .padding(horizontal = 5.dp, vertical = 2.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
-                                        text = badgeLabel as String,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Black,
-                                        color = badgeTextColor as Color
+                                        text = style.badgeLabel,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = style.badgeText,
+                                        maxLines = 1
                                     )
                                 }
 
+                                Icon(
+                                    imageVector = Icons.Outlined.CalendarToday,
+                                    contentDescription = null,
+                                    tint = Slate700,
+                                    modifier = Modifier.size(11.dp)
+                                )
+
                                 val sktStr = if (itemHasSkt) {
                                     com.example.util.SafeDateFormatter.shortDate(item.sktTarihi)
-                                } else "SKT Girilmedi"
+                                } else "Girilmedi"
                                 Text(
-                                    text = "📅 $sktStr",
-                                    fontSize = 11.5.sp,
+                                    text = sktStr,
+                                    fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    color = Slate700,
+                                    maxLines = 1
                                 )
 
                                 Text(
-                                    text = "${item.stokAdedi} Adet",
-                                    fontSize = 12.sp,
+                                    text = "${item.stokAdedi} Ad.",
+                                    fontSize = 11.5.sp,
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = TurquoiseDark
+                                    color = Slate900,
+                                    maxLines = 1
                                 )
                             }
                         }

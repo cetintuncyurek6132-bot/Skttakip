@@ -17,11 +17,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -48,13 +48,16 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.EmeraldSuccess
+import com.example.ui.theme.NormalGreenContainer
+import com.example.ui.theme.NormalGreenDark
+import com.example.ui.theme.Slate100
 import com.example.ui.theme.Slate200
 import com.example.ui.theme.Slate400
-import com.example.ui.theme.Slate600
+import com.example.ui.theme.Slate50
 import com.example.ui.theme.Slate700
-import com.example.ui.theme.Slate800
 import com.example.ui.theme.Slate900
 import com.example.ui.theme.TurquoiseDark
+import com.example.ui.theme.TurquoiseLight
 
 @Composable
 fun MorningOpeningRoutineCard(
@@ -63,7 +66,14 @@ fun MorningOpeningRoutineCard(
     onToggleRoutineItem: (Int) -> Unit
 ) {
     val completedRoutineCount = checkedStates.count { it }
-    val isAllCompleted = completedRoutineCount == routineItems.size
+    val totalCount = routineItems.size.coerceAtLeast(1)
+    val isAllCompleted = completedRoutineCount == routineItems.size && routineItems.isNotEmpty()
+    val progressTarget = completedRoutineCount.toFloat() / totalCount.toFloat()
+    val animatedProgress by animateFloatAsState(
+        targetValue = progressTarget,
+        animationSpec = tween(durationMillis = 280),
+        label = "routine_progress"
+    )
     var isExpanded by rememberSaveable { mutableStateOf(false) }
 
     val arrowRotation by animateFloatAsState(
@@ -72,79 +82,112 @@ fun MorningOpeningRoutineCard(
         label = "routine_arrow_rotation"
     )
 
+    val accentColor = if (isAllCompleted) EmeraldSuccess else TurquoiseDark
+
     Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = if (isAllCompleted) Color(0xFFF3FAF6) else Color(0xFFF8FAFC),
-        border = BorderStroke(1.dp, if (isAllCompleted) Color(0xFFD1FAE5) else Color(0xFFE2E8F0)),
+        shape = RoundedCornerShape(14.dp),
+        color = Color.White,
+        border = BorderStroke(1.dp, Slate200),
         shadowElevation = 1.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth()
-        ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // Kurumsal Üst Vurgu Çizgisi
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(3.dp)
+                    .background(accentColor)
+            )
+
             // Tıklanabilir Başlık Satırı (Açılır / Kapanır)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .defaultMinSize(minHeight = 60.dp)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = ripple(bounded = true, color = TurquoiseDark)
                     ) { isExpanded = !isExpanded }
-                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
                     .testTag("morning_routine_header"),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(30.dp)
-                            .clip(CircleShape)
-                            .background(if (isAllCompleted) Color(0xFFD1FAE5) else Color(0xFFE0F2FE)),
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (isAllCompleted) NormalGreenContainer else TurquoiseLight),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Checklist,
                             contentDescription = null,
-                            tint = if (isAllCompleted) EmeraldSuccess else TurquoiseDark,
-                            modifier = Modifier.size(17.dp)
+                            tint = if (isAllCompleted) NormalGreenDark else TurquoiseDark,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
-                    Text(
-                        text = "Sabah Açılış Rutini",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Slate900
-                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Text(
+                            text = "Sabah Açılış Rutini",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Slate900,
+                            letterSpacing = (-0.2).sp
+                        )
+                        // İnce İlerleme Çubuğu
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.9f)
+                                .height(4.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(Slate100)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(animatedProgress)
+                                    .height(4.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(accentColor)
+                            )
+                        }
+                    }
                 }
+
+                Spacer(modifier = Modifier.size(8.dp))
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(50),
-                        color = if (isAllCompleted) Color(0xFFD1FAE5) else Color.White,
-                        border = BorderStroke(1.dp, if (isAllCompleted) Color(0xFFA7F3D0) else Slate200)
+                        shape = RoundedCornerShape(6.dp),
+                        color = if (isAllCompleted) NormalGreenContainer else Slate100
                     ) {
                         Text(
-                            text = if (isAllCompleted) "Tamamlandı ✨" else "$completedRoutineCount / ${routineItems.size}",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isAllCompleted) EmeraldSuccess else Slate800,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            text = if (isAllCompleted) "Tamamlandı" else "$completedRoutineCount/${routineItems.size}",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = if (isAllCompleted) NormalGreenDark else Slate900,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }
 
                     Box(
                         modifier = Modifier
                             .size(28.dp)
-                            .clip(CircleShape)
-                            .background(Color.White)
-                            .border(1.dp, Slate200, CircleShape),
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Slate50)
+                            .border(1.dp, Slate200, RoundedCornerShape(8.dp)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -168,39 +211,39 @@ fun MorningOpeningRoutineCard(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                        .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Spacer(modifier = Modifier.height(2.dp))
                     routineItems.forEachIndexed { index, title ->
                         val isChecked = checkedStates.getOrElse(index) { false }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(if (isChecked) Color(0xFFF0FDF4) else Color.White)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (isChecked) NormalGreenContainer.copy(alpha = 0.45f) else Slate50)
                                 .border(
                                     1.dp,
-                                    if (isChecked) Color(0xFFBBF7D0) else Slate200,
-                                    RoundedCornerShape(16.dp)
+                                    if (isChecked) EmeraldSuccess.copy(alpha = 0.4f) else Slate200,
+                                    RoundedCornerShape(10.dp)
                                 )
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = ripple(bounded = true, color = EmeraldSuccess)
                                 ) { onToggleRoutineItem(index) }
-                                .padding(horizontal = 14.dp, vertical = 11.dp),
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(24.dp)
-                                    .clip(CircleShape)
+                                    .size(22.dp)
+                                    .clip(RoundedCornerShape(6.dp))
                                     .background(if (isChecked) EmeraldSuccess else Color.White)
                                     .border(
                                         width = if (isChecked) 0.dp else 1.5.dp,
                                         color = if (isChecked) Color.Transparent else Slate400,
-                                        shape = CircleShape
+                                        shape = RoundedCornerShape(6.dp)
                                     ),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -209,14 +252,14 @@ fun MorningOpeningRoutineCard(
                                         imageVector = Icons.Default.Check,
                                         contentDescription = "Tamamlandı",
                                         tint = Color.White,
-                                        modifier = Modifier.size(15.dp)
+                                        modifier = Modifier.size(14.dp)
                                     )
                                 }
                             }
 
                             Text(
                                 text = title,
-                                fontSize = 13.5.sp,
+                                fontSize = 13.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = if (isChecked) Slate700 else Slate900,
                                 textDecoration = if (isChecked) TextDecoration.LineThrough else TextDecoration.None,
