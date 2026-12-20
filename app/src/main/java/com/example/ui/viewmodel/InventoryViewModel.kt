@@ -71,7 +71,9 @@ data class CombinedInventorySummary(
     val weightedTargetRatio: Double = 1.0,
     val isOverTarget: Boolean = false,
     val worstDeviationCategory: CategoryDeviationInfo? = null,
-    val hasData: Boolean = false
+    val hasData: Boolean = false,
+    val continuousHasZeroRevWithFire: Boolean = false,
+    val totalHasZeroRevWithFire: Boolean = false
 )
 
 data class BulkContinuousAuditInput(
@@ -186,8 +188,11 @@ fun computeCombinedInventorySummary(
         .maxWithOrNull(compareBy<CategoryDeviationInfo> { it.relativeExceedPercent }.thenBy { it.absoluteGap })
         ?: deviations.maxWithOrNull(compareBy<CategoryDeviationInfo> { it.relativeExceedPercent }.thenBy { it.actualRatio })
 
+    val continuousHasZeroRevWithFire = continuousRevenue <= 0.0 && continuousFire > 0.0
+    val totalHasZeroRevWithFire = totalRevenue <= 0.0 && totalFire > 0.0
+
     val effectiveTargetRatio = combinedTargetRatio?.takeIf { it > 0.0 } ?: weightedTargetRatio
-    val isOverTarget = combinedRatio != null && combinedRatio > effectiveTargetRatio
+    val isOverTarget = totalHasZeroRevWithFire || (combinedRatio != null && combinedRatio > effectiveTargetRatio)
 
     return CombinedInventorySummary(
         totalRevenue = totalRevenue,
@@ -198,7 +203,9 @@ fun computeCombinedInventorySummary(
         weightedTargetRatio = weightedTargetRatio,
         isOverTarget = isOverTarget,
         worstDeviationCategory = worstDeviationCategory,
-        hasData = true
+        hasData = true,
+        continuousHasZeroRevWithFire = continuousHasZeroRevWithFire,
+        totalHasZeroRevWithFire = totalHasZeroRevWithFire
     )
 }
 
@@ -328,25 +335,40 @@ class InventoryViewModel(
         category: String,
         auditsList: List<InventoryAuditEntity> = allInventoryAudits.value
     ): WeeklyAuditTrend {
+        val normalizedTargetCategory = normalizeInventoryCategoryKey(category)
         val sortedForCategory = auditsList
-            .filter { it.category.equals(category.trim(), ignoreCase = true) }
+            .filter { normalizeInventoryCategoryKey(it.category) == normalizedTargetCategory }
             .sortedWith(
                 compareByDescending<InventoryAuditEntity> { it.updatedAt }
                     .thenByDescending { it.auditDateMillis }
                     .thenByDescending { it.createdAt }
+                    .thenByDescending { it.id }
             )
 
         val latest = sortedForCategory.getOrNull(0)
-        val previous = sortedForCategory.getOrNull(1)
+        val previous = if (latest != null && isContinuousAuditCategory(normalizedTargetCategory)) {
+            val latestPeriodKey = normalizeContinuousPeriodKey(
+                rawPeriod = latest.auditPeriod,
+                fallbackDateMillis = resolveContinuousRecordDateMillis(latest)
+            )
+            sortedForCategory.drop(1).firstOrNull { candidate ->
+                normalizeContinuousPeriodKey(
+                    rawPeriod = candidate.auditPeriod,
+                    fallbackDateMillis = resolveContinuousRecordDateMillis(candidate)
+                ) == latestPeriodKey
+            }
+        } else {
+            sortedForCategory.getOrNull(1)
+        }
 
         val currentRatio = if (latest != null && latest.revenue > 0.0) {
-            (latest.fireCost / latest.revenue) * 100.0
+            (latest.fireCost.coerceAtLeast(0.0) / latest.revenue) * 100.0
         } else {
             0.0
         }
 
         val previousRatio = if (previous != null && previous.revenue > 0.0) {
-            (previous.fireCost / previous.revenue) * 100.0
+            (previous.fireCost.coerceAtLeast(0.0) / previous.revenue) * 100.0
         } else {
             null
         }
@@ -364,7 +386,7 @@ class InventoryViewModel(
             currentRatio = currentRatio,
             previousRatio = previousRatio,
             progressDiff = progressDiff,
-            isImproved = progressDiff != null && progressDiff < 0.0
+            isImproved = progressDiff != null && progressDiff < -0.0001
         )
     }
 
@@ -377,45 +399,56 @@ class InventoryViewModel(
         auditsList: List<InventoryAuditEntity> = allInventoryAudits.value,
         referenceMillis: Long = System.currentTimeMillis()
     ): MonthlyAuditSummary {
-        val refCal = Calendar.getInstance().apply { timeInMillis = referenceMillis }
-        val currentYear = refCal.get(Calendar.YEAR)
-        val currentMonth = refCal.get(Calendar.MONTH)
+        val refDate = millisToLocalDate(referenceMillis)
+        val currentYear = refDate.year
+        val currentMonth = refDate.monthValue
 
-        val prevCal = (refCal.clone() as Calendar).apply { add(Calendar.MONTH, -1) }
-        val prevYear = prevCal.get(Calendar.YEAR)
-        val prevMonth = prevCal.get(Calendar.MONTH)
+        val prevDate = refDate.minusMonths(1)
+        val prevYear = prevDate.year
+        val prevMonth = prevDate.monthValue
 
-        val categoryAudits = auditsList.filter { it.category.equals(category.trim(), ignoreCase = true) }
+        val normalizedTargetCategory = normalizeInventoryCategoryKey(category)
+        val isContinuous = isContinuousAuditCategory(normalizedTargetCategory)
+        val categoryAudits = auditsList.filter {
+            normalizeInventoryCategoryKey(it.category) == normalizedTargetCategory
+        }
+
+        val recordDateFor: (InventoryAuditEntity) -> java.time.LocalDate = { audit ->
+            val ts = if (isContinuous) {
+                resolveContinuousRecordDateMillis(audit)
+            } else {
+                if (audit.updatedAt > 0L) audit.updatedAt else audit.createdAt
+            }
+            millisToLocalDate(ts)
+        }
 
         val currentMonthRecords = categoryAudits.filter { audit ->
-            val ts = if (audit.updatedAt > 0L) audit.updatedAt else audit.createdAt
-            val c = Calendar.getInstance().apply { timeInMillis = ts }
-            c.get(Calendar.YEAR) == currentYear && c.get(Calendar.MONTH) == currentMonth
+            val d = recordDateFor(audit)
+            d.year == currentYear && d.monthValue == currentMonth
         }
 
         val prevMonthRecords = categoryAudits.filter { audit ->
-            val ts = if (audit.updatedAt > 0L) audit.updatedAt else audit.createdAt
-            val c = Calendar.getInstance().apply { timeInMillis = ts }
-            c.get(Calendar.YEAR) == prevYear && c.get(Calendar.MONTH) == prevMonth
+            val d = recordDateFor(audit)
+            d.year == prevYear && d.monthValue == prevMonth
         }
 
         val avgRevenue = if (currentMonthRecords.isNotEmpty()) {
-            currentMonthRecords.map { it.revenue }.average()
+            currentMonthRecords.map { it.revenue.coerceAtLeast(0.0) }.average()
         } else 0.0
 
         val avgFire = if (currentMonthRecords.isNotEmpty()) {
-            currentMonthRecords.map { it.fireCost }.average()
+            currentMonthRecords.map { it.fireCost.coerceAtLeast(0.0) }.average()
         } else 0.0
 
         val currentMonthRatios = currentMonthRecords.mapNotNull {
-            if (it.revenue > 0.0) (it.fireCost / it.revenue) * 100.0 else null
+            if (it.revenue > 0.0) (it.fireCost.coerceAtLeast(0.0) / it.revenue) * 100.0 else null
         }
         val avgRatio = if (currentMonthRatios.isNotEmpty()) {
             currentMonthRatios.average()
         } else 0.0
 
         val prevMonthRatios = prevMonthRecords.mapNotNull {
-            if (it.revenue > 0.0) (it.fireCost / it.revenue) * 100.0 else null
+            if (it.revenue > 0.0) (it.fireCost.coerceAtLeast(0.0) / it.revenue) * 100.0 else null
         }
         val prevAvgRatio = if (prevMonthRatios.isNotEmpty()) {
             prevMonthRatios.average()
@@ -428,7 +461,7 @@ class InventoryViewModel(
         return MonthlyAuditSummary(
             category = category.trim(),
             year = currentYear,
-            month = currentMonth + 1,
+            month = currentMonth,
             recordCount = currentMonthRecords.size,
             averageRevenue = avgRevenue,
             averageFireCost = avgFire,
@@ -470,14 +503,31 @@ class InventoryViewModel(
         val cleanPeriod = auditPeriod.trim()
         val cleanNotes = notes.trim()
         val effectiveDate = if (auditDateMillis > 0L) auditDateMillis else now
+        val targetPeriodKey = normalizeContinuousPeriodKey(cleanPeriod, effectiveDate)
+        val targetLocalDate = millisToLocalDate(effectiveDate)
         val (startOfDay, endOfDay) = getDayBoundsMillis(effectiveDate)
 
+        // Ham dönem metni farklı yazılsa bile (ör. "Aralık 2026" vs "12/2026" vs "") aynı gün & aynı normalize dönemdeki kaydı güncelle
         val existingSameDay = repository.getAuditByCategoryAndPeriodAndDate(
             category = normalizedCategory,
             period = cleanPeriod,
             startOfDayMillis = startOfDay,
             endOfDayMillis = endOfDay
-        )
+        ) ?: repository.getAllInventoryAuditsDirect()
+            .filter { existing ->
+                normalizeInventoryCategoryKey(existing.category) == normalizedCategory &&
+                    millisToLocalDate(resolveContinuousRecordDateMillis(existing)) == targetLocalDate &&
+                    normalizeContinuousPeriodKey(
+                        rawPeriod = existing.auditPeriod,
+                        fallbackDateMillis = resolveContinuousRecordDateMillis(existing)
+                    ) == targetPeriodKey
+            }
+            .sortedWith(
+                compareByDescending<InventoryAuditEntity> { it.updatedAt }
+                    .thenByDescending { it.createdAt }
+                    .thenByDescending { it.id }
+            )
+            .firstOrNull()
 
         if (existingSameDay != null) {
             val updated = existingSameDay.copy(
@@ -678,8 +728,12 @@ class InventoryViewModel(
     ) {
         viewModelScope.launch(Dispatchers.IO) {
             val now = System.currentTimeMillis()
-            // Sadece en son girilen veriyi düzeltmek için mevcut kaydı günceller
+            // Sadece en son girilen veriyi düzeltmek için mevcut kaydı günceller; negatif değerleri sıfırlar ve kategoriyi normalize eder
             val updatedRecord = audit.copy(
+                category = normalizeInventoryCategoryKey(audit.category),
+                revenue = audit.revenue.coerceAtLeast(0.0),
+                fireCost = audit.fireCost.coerceAtLeast(0.0),
+                targetRatio = audit.targetRatio.coerceAtLeast(0.0),
                 updatedAt = if (audit.updatedAt > 0L) audit.updatedAt else now,
                 auditPeriod = audit.auditPeriod.trim()
             )

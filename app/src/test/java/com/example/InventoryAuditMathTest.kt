@@ -388,4 +388,239 @@ class InventoryAuditMathTest {
         assertTrue(step3.allCategoriesCompleted)
         assertEquals(null, step3.nextCategoryKey)
     }
+
+    @Test
+    fun continuousPeriodNormalizationAndFiltering_groupsEquivalentPeriodFormatsAndExcludesOtherMonths() {
+        val dec1 = millisFor(2026, 12, 1)
+        val dec8 = millisFor(2026, 12, 8)
+        val dec15 = millisFor(2026, 12, 15)
+        val nov25 = millisFor(2026, 11, 25)
+
+        val decWord = InventoryAuditEntity(
+            id = 1,
+            category = "ET_TAVUK",
+            auditDateMillis = dec1,
+            revenue = 10_000.0,
+            fireCost = 200.0,
+            auditPeriod = "Aralık 2026"
+        )
+        val decNumeric = InventoryAuditEntity(
+            id = 2,
+            category = "ET_TAVUK",
+            auditDateMillis = dec8,
+            revenue = 15_000.0,
+            fireCost = 240.0,
+            auditPeriod = "12/2026"
+        )
+        val decIsoWeekFallback = InventoryAuditEntity(
+            id = 3,
+            category = "ET_TAVUK",
+            auditDateMillis = dec15,
+            revenue = 20_000.0,
+            fireCost = 260.0,
+            auditPeriod = "2026-W51"
+        )
+        val novOther = InventoryAuditEntity(
+            id = 4,
+            category = "ET_TAVUK",
+            auditDateMillis = nov25,
+            revenue = 18_000.0,
+            fireCost = 300.0,
+            auditPeriod = "Kasım 2026"
+        )
+
+        val filtered = com.example.ui.viewmodel.filterAuditsForContinuousPeriod(
+            audits = listOf(decIsoWeekFallback, novOther, decNumeric, decWord),
+            activePeriod = "Aralık 2026",
+            fallbackDateMillis = dec15,
+            zoneId = testZone
+        )
+
+        assertEquals(listOf(1, 2, 3), filtered.map { it.id })
+        assertEquals(
+            "2026-11",
+            com.example.ui.viewmodel.normalizeContinuousPeriodKey("kasim", dec15, testZone)
+        )
+        assertEquals(
+            "2026-11",
+            com.example.ui.viewmodel.normalizeContinuousPeriodKey("Kasım 2026 • Son", dec15, testZone)
+        )
+        assertEquals("Aralık 2026", com.example.ui.viewmodel.formatContinuousPeriodKeyLabel("2026-12"))
+    }
+
+    @Test
+    fun continuousChartPoints_flagsZeroRevenueWithFireInsteadOfPlottingZeroPercent() {
+        val dec1 = millisFor(2026, 12, 1)
+        val dec5 = millisFor(2026, 12, 5)
+        val dec10 = millisFor(2026, 12, 10)
+
+        val valid1 = InventoryAuditEntity(
+            id = 1,
+            category = "EKMEK",
+            auditDateMillis = dec1,
+            revenue = 10_000.0,
+            fireCost = 200.0,
+            auditPeriod = "Aralık 2026"
+        )
+        val zeroRevWithFire = InventoryAuditEntity(
+            id = 2,
+            category = "EKMEK",
+            auditDateMillis = dec5,
+            revenue = 0.0,
+            fireCost = 350.0,
+            auditPeriod = "Aralık 2026"
+        )
+        val validZeroFire = InventoryAuditEntity(
+            id = 3,
+            category = "EKMEK",
+            auditDateMillis = dec10,
+            revenue = 12_000.0,
+            fireCost = 0.0,
+            auditPeriod = "Aralık 2026"
+        )
+
+        val points = com.example.ui.viewmodel.buildContinuousChartPoints(
+            listOf(valid1, zeroRevWithFire, validZeroFire)
+        )
+
+        assertEquals(2.0, points[0].ratioPercent ?: -1.0, 0.001)
+        assertFalse(points[0].isZeroRevenueWithFire)
+
+        assertEquals(null, points[1].ratioPercent)
+        assertTrue(points[1].isZeroRevenueWithFire)
+
+        assertEquals(0.0, points[2].ratioPercent ?: -1.0, 0.001)
+        assertFalse(points[2].isZeroRevenueWithFire)
+    }
+
+    @Test
+    fun continuousPeriodTrendSummary_screenshot1Data_comparesLatestVsPreviousAndSkipsLeadingZeros() {
+        val audits = listOf(
+            InventoryAuditEntity(id = 1, category = "ET_TAVUK", auditDateMillis = millisFor(2026, 12, 3), revenue = 5_000.0, fireCost = 0.0, auditPeriod = "Aralık 2026"),
+            InventoryAuditEntity(id = 2, category = "ET_TAVUK", auditDateMillis = millisFor(2026, 12, 4), revenue = 8_000.0, fireCost = 0.0, auditPeriod = "Aralık 2026"),
+            InventoryAuditEntity(id = 3, category = "ET_TAVUK", auditDateMillis = millisFor(2026, 12, 5), revenue = 10_000.0, fireCost = 250.0, auditPeriod = "Aralık 2026"), // %2.50
+            InventoryAuditEntity(id = 4, category = "ET_TAVUK", auditDateMillis = millisFor(2026, 12, 8), revenue = 18_000.0, fireCost = 360.0, auditPeriod = "Aralık 2026"), // %2.00 (min non-zero)
+            InventoryAuditEntity(id = 5, category = "ET_TAVUK", auditDateMillis = millisFor(2026, 12, 12), revenue = 30_000.0, fireCost = 1_500.0, auditPeriod = "Aralık 2026"), // %5.00
+            InventoryAuditEntity(id = 6, category = "ET_TAVUK", auditDateMillis = millisFor(2026, 12, 19), revenue = 50_879.07, fireCost = 4_842.75, auditPeriod = "Aralık 2026"), // %9.518...
+            InventoryAuditEntity(id = 7, category = "ET_TAVUK", auditDateMillis = millisFor(2026, 12, 20), revenue = 53_141.02, fireCost = 4_842.75, auditPeriod = "Aralık 2026")  // %9.113...
+        )
+
+        val validPoints = com.example.ui.viewmodel.buildContinuousChartPoints(audits)
+            .filter { it.ratioPercent != null }
+        val summary = com.example.ui.viewmodel.computeContinuousPeriodTrendSummary(validPoints)
+
+        // Üst rozet %0 -> %9,11 yerine bir önceki kayıt olan %9,52 -> %9,11 ile iyileşme göstermeli
+        assertTrue(summary.hasValidComparison)
+        assertTrue(summary.isImproved)
+        assertFalse(summary.isWorsened)
+        assertEquals(9.518, summary.previousRatio ?: 0.0, 0.01)
+        assertEquals(9.113, summary.latestRatio ?: 0.0, 0.01)
+        assertEquals(-0.405, summary.diffFromPrevious ?: 0.0, 0.01)
+
+        // Baş ve Min, baştaki firesiz %0 günleri yerine sıfırdan büyük ilk/en düşük oranları göstermeli
+        assertEquals(2.5, summary.displayStartRatio, 0.01)
+        assertEquals(2.0, summary.displayMinRatio, 0.01)
+        assertEquals(9.113, summary.displayLatestRatio, 0.01)
+        assertEquals(2, summary.zeroRatioSkippedCount)
+    }
+
+    @Test
+    fun continuousPeriodTrendSummary_allZeros_preservesZeroCleanly() {
+        val audits = listOf(
+            InventoryAuditEntity(id = 1, category = "EKMEK", auditDateMillis = millisFor(2026, 12, 1), revenue = 4_000.0, fireCost = 0.0, auditPeriod = "Aralık 2026"),
+            InventoryAuditEntity(id = 2, category = "EKMEK", auditDateMillis = millisFor(2026, 12, 2), revenue = 8_000.0, fireCost = 0.0, auditPeriod = "Aralık 2026")
+        )
+        val validPoints = com.example.ui.viewmodel.buildContinuousChartPoints(audits)
+        val summary = com.example.ui.viewmodel.computeContinuousPeriodTrendSummary(validPoints)
+
+        assertEquals(0.0, summary.displayStartRatio, 0.001)
+        assertEquals(0.0, summary.displayMinRatio, 0.001)
+        assertEquals(0.0, summary.displayLatestRatio, 0.001)
+        assertEquals(0, summary.zeroRatioSkippedCount)
+        assertFalse(summary.isImproved)
+        assertFalse(summary.isWorsened)
+    }
+
+    @Test
+    fun filterAuditsForLatestPeriodicCycle_excludesPreviousCycleFromMonthEndProjection() {
+        val nov15 = millisFor(2026, 11, 15)
+        val dec4 = millisFor(2026, 12, 4)
+        val dec5 = millisFor(2026, 12, 5)
+        val dec20 = millisFor(2026, 12, 20)
+
+        val cycle1Start = InventoryAuditEntity(
+            id = 1,
+            category = "GIDA",
+            auditDateMillis = nov15,
+            revenue = 2_500_000.0,
+            fireCost = 20_000.0,
+            createdAt = nov15,
+            updatedAt = nov15
+        )
+        val cycle1End = InventoryAuditEntity(
+            id = 2,
+            category = "GIDA",
+            auditDateMillis = nov15,
+            revenue = 3_320_000.0,
+            fireCost = 25_000.0,
+            createdAt = dec4,
+            updatedAt = dec4
+        )
+        val cycle2Start = InventoryAuditEntity(
+            id = 3,
+            category = "GIDA",
+            auditDateMillis = dec5,
+            revenue = 50_000.0,
+            fireCost = 400.0,
+            createdAt = dec5,
+            updatedAt = dec5
+        )
+        val cycle2Latest = InventoryAuditEntity(
+            id = 4,
+            category = "GIDA",
+            auditDateMillis = dec5,
+            revenue = 470_000.0,
+            fireCost = 4_700.0,
+            createdAt = dec20,
+            updatedAt = dec20
+        )
+
+        val activeCycle = com.example.ui.viewmodel.filterAuditsForLatestPeriodicCycle(
+            audits = listOf(cycle2Latest, cycle1Start, cycle2Start, cycle1End),
+            zoneId = testZone
+        )
+        assertEquals(listOf(3, 4), activeCycle.map { it.id })
+
+        val projection = calculateMonthEndProjection(
+            records = activeCycle,
+            latestAudit = cycle2Latest,
+            zoneId = testZone
+        )
+        // 5 Ara -> 20 Ara = 15 gün (15 Kas -> 20 Ara = 35 gün DEĞİL!)
+        assertEquals(15L, projection.elapsedCalendarDays)
+        assertEquals(31, projection.daysInMonth)
+    }
+
+    @Test
+    fun combinedInventorySummary_zeroRevenueWithFire_flagsOverTarget() {
+        val audits = listOf(
+            InventoryAuditEntity(
+                id = 1,
+                category = "ET_TAVUK",
+                auditDateMillis = millisFor(2026, 12, 20),
+                revenue = 0.0,
+                fireCost = 500.0,
+                targetRatio = 2.0,
+                updatedAt = millisFor(2026, 12, 20)
+            )
+        )
+        val summary = com.example.ui.viewmodel.computeCombinedInventorySummary(
+            auditsList = audits,
+            combinedTargetRatio = 2.0
+        )
+        assertTrue(summary.hasData)
+        assertTrue(summary.continuousHasZeroRevWithFire)
+        assertTrue(summary.totalHasZeroRevWithFire)
+        assertTrue(summary.isOverTarget)
+    }
 }

@@ -228,6 +228,7 @@ fun InventoryTrackingScreen(
                 compareByDescending<InventoryAuditEntity> { it.updatedAt }
                     .thenByDescending { it.auditDateMillis }
                     .thenByDescending { it.createdAt }
+                    .thenByDescending { it.id }
             )
         }
         val latestForInitialCategory = sortedForInitialCategory.firstOrNull()
@@ -269,10 +270,12 @@ fun InventoryTrackingScreen(
                     compareByDescending<InventoryAuditEntity> { it.updatedAt }
                         .thenByDescending { it.auditDateMillis }
                         .thenByDescending { it.createdAt }
+                        .thenByDescending { it.id }
                 )
                 val catLatest = catAudits.firstOrNull()
-                val catInitialDate = catAudits.lastOrNull { it.auditDateMillis > 0L }?.auditDateMillis
-                    ?: catLatest?.auditDateMillis?.takeIf { it > 0L }
+                // Yeni sayım döngüsü başlatıldıysa eski döngünün tarihine geri kilitlenmemek için güncel döngünün tarihini kullan
+                val catInitialDate = catLatest?.auditDateMillis?.takeIf { it > 0L }
+                    ?: catAudits.firstOrNull { it.auditDateMillis > 0L }?.auditDateMillis
                 editingAuditForModal = null
                 activeCategoryForAddModal = activeCat
                 isWeeklyEntryModalMode = true
@@ -299,6 +302,7 @@ fun InventoryTrackingScreen(
             val comparator = compareByDescending<InventoryAuditEntity> { it.updatedAt }
                 .thenByDescending { it.auditDateMillis }
                 .thenByDescending { it.createdAt }
+                .thenByDescending { it.id }
             continuousCategories.associate { spec ->
                 val normalizedSpecKey = normalizeInventoryCategoryKey(spec.key)
                 val latest = audits
@@ -312,6 +316,7 @@ fun InventoryTrackingScreen(
             val comparator = compareByDescending<InventoryAuditEntity> { it.updatedAt }
                 .thenByDescending { it.auditDateMillis }
                 .thenByDescending { it.createdAt }
+                .thenByDescending { it.id }
             continuousCategories.associate { spec ->
                 val normalizedSpecKey = normalizeInventoryCategoryKey(spec.key)
                 val latest = audits
@@ -325,6 +330,7 @@ fun InventoryTrackingScreen(
             val comparator = compareByDescending<InventoryAuditEntity> { it.updatedAt }
                 .thenByDescending { it.auditDateMillis }
                 .thenByDescending { it.createdAt }
+                .thenByDescending { it.id }
             periodicCategories.associate { spec ->
                 val normalizedSpecKey = normalizeInventoryCategoryKey(spec.key)
                 val latest = audits
@@ -338,14 +344,16 @@ fun InventoryTrackingScreen(
             val comparator = compareByDescending<InventoryAuditEntity> { it.updatedAt }
                 .thenByDescending { it.auditDateMillis }
                 .thenByDescending { it.createdAt }
+                .thenByDescending { it.id }
             periodicCategories.associate { spec ->
                 val normalizedSpecKey = normalizeInventoryCategoryKey(spec.key)
                 val catAudits = audits
                     .filter { normalizeInventoryCategoryKey(it.category) == normalizedSpecKey }
                     .sortedWith(comparator)
                 val catLatest = catAudits.firstOrNull()
-                val lockedDate = catAudits.lastOrNull { it.auditDateMillis > 0L }?.auditDateMillis
-                    ?: catLatest?.auditDateMillis?.takeIf { it > 0L }
+                // Yeni sayım döngüsünde eski sayımın başlangıç tarihine geri kilitlenmeyi önle
+                val lockedDate = catLatest?.auditDateMillis?.takeIf { it > 0L }
+                    ?: catAudits.firstOrNull { it.auditDateMillis > 0L }?.auditDateMillis
                     ?: System.currentTimeMillis()
                 normalizedSpecKey to lockedDate
             }
@@ -456,7 +464,7 @@ fun InventoryTrackingScreen(
             subtitle = if (isCombinedDialog) {
                 "Birleşik Mağaza Envanteri (T) toplam oranı için hedef yüzdeyi belirleyin."
             } else {
-                "Et-Tavuk, Ekmek ve Meyve-Sebze toplam oranı için hedef yüzdeyi belirleyin."
+                "Et-Tavuk, Ekmek, Meyve-Sebze ve Donuk Meyve-Sebze toplam oranı için hedef yüzdeyi belirleyin."
             },
             initialValue = if (isCombinedDialog) storeCombinedTargetRatio else continuousTotalTargetRatio,
             onDismiss = { editingTargetDialogType = null },
@@ -651,6 +659,7 @@ fun InventoryTrackingScreen(
                 val comparator = compareByDescending<InventoryAuditEntity> { it.updatedAt }
                     .thenByDescending { it.auditDateMillis }
                     .thenByDescending { it.createdAt }
+                    .thenByDescending { it.id }
                 tabCategories.associate { spec ->
                     val normalizedSpecKey = normalizeInventoryCategoryKey(spec.key)
                     val latest = audits

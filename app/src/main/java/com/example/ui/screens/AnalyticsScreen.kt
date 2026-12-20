@@ -45,6 +45,7 @@ import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 internal data class SktBarItem(
     val title: String,
@@ -138,10 +139,7 @@ internal fun computeFireAnalyticsSummary(
                 else -> "%0"
             }
         }
-        totalSoldQty + totalFiredQty > 0 && totalSoldQty > 0 -> {
-            val sellRate = ((totalSoldQty.toDouble() / (totalSoldQty + totalFiredQty).toDouble()) * 100.0).roundToInt()
-            "↑ %$sellRate"
-        }
+        totalSoldQty > 0 -> "Yeni"
         else -> "%0"
     }
 
@@ -154,33 +152,31 @@ internal fun computeFireAnalyticsSummary(
                 else -> "%0"
             }
         }
-        totalSoldQty + totalFiredQty > 0 && totalFiredQty > 0 -> {
-            val fireRate = ((totalFiredQty.toDouble() / (totalSoldQty + totalFiredQty).toDouble()) * 100.0).roundToInt()
-            "%$fireRate"
-        }
+        totalFiredQty > 0 -> "Yeni"
         else -> "%0"
     }
 
+    val trLocale = Locale.forLanguageTag("tr-TR")
     val totalBatchCount = products
         .filter { !it.isDeleted && it.stokAdedi > 0 && it.sktTarihi > 0L }
         .distinctBy {
-            val key = if (it.barkod.isNotBlank() && !it.barkod.startsWith("NO_BARCODE_")) {
-                it.barkod.trim()
+            val normCode = normalizeAnalyticsBarcodeKey(it.barkod)
+            val key = if (normCode.isNotEmpty()) {
+                "B:$normCode"
             } else {
-                it.urunAdi.trim()
+                "N:${it.urunAdi.trim().lowercase(trLocale)}"
             }
             "${key}_${it.sktTarihi}"
         }.size
-
-    val trLocale = Locale.forLanguageTag("tr-TR")
     val priceByBarcode = HashMap<String, Double>()
     val priceByNormalizedCode = HashMap<String, Double>()
     val priceByName = HashMap<String, Double>()
 
-    products.forEach { prod ->
+    // Silinmiş kayıtlar aktif ürün fiyatını ezmesin diye önce silinmiş, sonra aktif ürünler işlenir
+    products.sortedBy { if (it.isDeleted) 0 else 1 }.forEach { prod ->
         val price = prod.fiyat?.takeIf { it > 0.0 } ?: 0.0
         if (price > 0.0) {
-            if (prod.barkod.isNotBlank() && !prod.barkod.startsWith("NO_BARCODE_")) {
+            if (prod.barkod.isNotBlank() && !prod.barkod.startsWith("NO_BARCODE_", ignoreCase = true)) {
                 priceByBarcode[prod.barkod.trim().lowercase(Locale.ROOT)] = price
                 val normKey = normalizeAnalyticsBarcodeKey(prod.barkod)
                 if (normKey.isNotEmpty()) priceByNormalizedCode[normKey] = price
@@ -228,7 +224,12 @@ internal fun computeFireAnalyticsSummary(
     fun groupAndRankLogs(actionType: String): List<RankedProductStat> {
         return periodLogs.filter { it.actionType == actionType && it.quantity > 0 }
             .groupBy { log ->
-                val normBarcode = normalizeAnalyticsBarcodeKey(log.barcode)
+                val rawBarcode = log.barcode.trim()
+                val normBarcode = if (rawBarcode.startsWith("NO_BARCODE_", ignoreCase = true)) {
+                    ""
+                } else {
+                    normalizeAnalyticsBarcodeKey(rawBarcode)
+                }
                 if (normBarcode.isNotEmpty()) {
                     "B:$normBarcode"
                 } else {
@@ -237,7 +238,7 @@ internal fun computeFireAnalyticsSummary(
             }
             .map { (_, logs) ->
                 val bestBarcode = logs.firstOrNull {
-                    it.barcode.isNotBlank() && !it.barcode.startsWith("NO_BARCODE_")
+                    it.barcode.isNotBlank() && !it.barcode.startsWith("NO_BARCODE_", ignoreCase = true)
                 }?.barcode?.trim().orEmpty()
                 val bestName = logs.firstOrNull { it.productName.isNotBlank() }
                     ?.productName?.trim().orEmpty().ifBlank { "Bilinmeyen" }
@@ -269,7 +270,7 @@ internal fun computeFireAnalyticsSummary(
 internal fun formatTurkishCurrency(amount: Double): String {
     val safeAmount = if (amount.isNaN() || amount.isInfinite() || amount < 0.0) 0.0 else amount
     val nf = NumberFormat.getIntegerInstance(Locale.forLanguageTag("tr-TR"))
-    return "₺${nf.format(safeAmount.roundToInt())}"
+    return "₺${nf.format(safeAmount.roundToLong())}"
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -320,9 +321,15 @@ fun AnalyticsScreen(
     val sktDistribution = remember(products, todayMidnight) {
         val activeWithSkt = products.filter { !it.isDeleted && it.stokAdedi > 0 && it.sktTarihi > 0L }
 
+        val trLocale = Locale.forLanguageTag("tr-TR")
         fun countVarieties(list: List<Product>): Int {
             return list.distinctBy {
-                if (it.barkod.isNotBlank() && !it.barkod.startsWith("NO_BARCODE_")) it.barkod.trim() else it.urunAdi.trim()
+                val normCode = normalizeAnalyticsBarcodeKey(it.barkod)
+                if (normCode.isNotEmpty()) {
+                    "B:$normCode"
+                } else {
+                    "N:${it.urunAdi.trim().lowercase(trLocale)}"
+                }
             }.size
         }
 
@@ -534,15 +541,27 @@ fun AnalyticsScreen(
                                         maxLines = 1,
                                         modifier = Modifier.testTag("fire_kpi_sold_qty")
                                     )
+                                    val soldBadgeBg = when {
+                                        soldTrendBadgeText.startsWith("↑") -> Color(0xFF16A34A).copy(alpha = 0.14f)
+                                        soldTrendBadgeText.startsWith("↓") -> Color(0xFFDC2626).copy(alpha = 0.14f)
+                                        soldTrendBadgeText == "Yeni" -> TurquoisePrimary.copy(alpha = 0.16f)
+                                        else -> Slate200.copy(alpha = 0.65f)
+                                    }
+                                    val soldBadgeTextColor = when {
+                                        soldTrendBadgeText.startsWith("↑") -> Color(0xFF15803D)
+                                        soldTrendBadgeText.startsWith("↓") -> Color(0xFFB91C1C)
+                                        soldTrendBadgeText == "Yeni" -> TurquoiseDark
+                                        else -> Slate700
+                                    }
                                     Surface(
-                                        color = Color(0xFF16A34A).copy(alpha = 0.14f),
+                                        color = soldBadgeBg,
                                         shape = RoundedCornerShape(5.dp)
                                     ) {
                                         Text(
                                             text = soldTrendBadgeText,
                                             fontSize = 9.5.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF15803D),
+                                            color = soldBadgeTextColor,
                                             modifier = Modifier
                                                 .padding(horizontal = 4.dp, vertical = 1.dp)
                                                 .testTag("fire_sold_trend_badge")
@@ -606,15 +625,27 @@ fun AnalyticsScreen(
                                         maxLines = 1,
                                         modifier = Modifier.testTag("fire_kpi_fired_qty")
                                     )
+                                    val fireBadgeBg = when {
+                                        fireTrendBadgeText.startsWith("↓") -> Color(0xFF16A34A).copy(alpha = 0.14f)
+                                        fireTrendBadgeText.startsWith("↑") -> Color(0xFFDC2626).copy(alpha = 0.14f)
+                                        fireTrendBadgeText == "Yeni" -> TurquoisePrimary.copy(alpha = 0.16f)
+                                        else -> Slate200.copy(alpha = 0.65f)
+                                    }
+                                    val fireBadgeTextColor = when {
+                                        fireTrendBadgeText.startsWith("↓") -> Color(0xFF15803D)
+                                        fireTrendBadgeText.startsWith("↑") -> Color(0xFFB91C1C)
+                                        fireTrendBadgeText == "Yeni" -> TurquoiseDark
+                                        else -> Slate700
+                                    }
                                     Surface(
-                                        color = Color(0xFFDC2626).copy(alpha = 0.14f),
+                                        color = fireBadgeBg,
                                         shape = RoundedCornerShape(5.dp)
                                     ) {
                                         Text(
                                             text = fireTrendBadgeText,
                                             fontSize = 9.5.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = Color(0xFFB91C1C),
+                                            color = fireBadgeTextColor,
                                             modifier = Modifier
                                                 .padding(horizontal = 4.dp, vertical = 1.dp)
                                                 .testTag("fire_loss_trend_badge")

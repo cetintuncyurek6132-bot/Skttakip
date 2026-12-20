@@ -90,10 +90,15 @@ import com.example.ui.theme.Slate800
 import com.example.ui.theme.Slate900
 import com.example.ui.theme.TurquoiseDark
 import com.example.ui.theme.TurquoisePrimary
+import com.example.ui.viewmodel.CONTINUOUS_AUDIT_CATEGORIES
 import com.example.ui.viewmodel.CombinedInventorySummary
+import com.example.ui.viewmodel.filterAuditsForContinuousPeriod
+import com.example.ui.viewmodel.formatContinuousPeriodKeyLabel
 import com.example.ui.viewmodel.isContinuousAuditCategory
+import com.example.ui.viewmodel.normalizeContinuousPeriodKey
 import com.example.ui.viewmodel.normalizeInventoryCategoryKey
 import com.example.ui.viewmodel.parseTurkishDecimalInput
+import com.example.ui.viewmodel.resolveContinuousRecordDateMillis
 import java.text.DecimalFormat
 import java.util.Calendar
 import java.util.concurrent.TimeUnit
@@ -153,49 +158,53 @@ fun CombinedStoreInventoryCard(
     )
 
     val hasCombinedRatio = summary.hasData && summary.combinedRatio != null
-    val isCombinedOverTarget = hasCombinedRatio && (summary.combinedRatio ?: 0.0) > combinedTargetRatio
-    val isContinuousOverTarget = summary.continuousRatio != null && summary.continuousRatio > continuousTargetRatio
+    val hasTotalZeroRevWithFire = summary.hasData && summary.totalHasZeroRevWithFire
+    val hasCombinedStatus = hasCombinedRatio || hasTotalZeroRevWithFire
+    val isCombinedOverTarget = hasTotalZeroRevWithFire ||
+        (hasCombinedRatio && (summary.combinedRatio ?: 0.0) > combinedTargetRatio)
+    val isContinuousOverTarget = summary.continuousHasZeroRevWithFire ||
+        (summary.continuousRatio != null && summary.continuousRatio > continuousTargetRatio)
     val isSystemRisky = isCombinedOverTarget
 
     val cardBg = Color.White
     val cardBorder = Slate200
 
     val totalAccentColor = when {
-        !hasCombinedRatio -> TurquoiseDark
+        !hasCombinedStatus -> TurquoiseDark
         isCombinedOverTarget -> ExpiredRedDark
         else -> NormalGreenDark
     }
     val totalBoxBorder = when {
-        !hasCombinedRatio -> TurquoisePrimary.copy(alpha = 0.35f)
+        !hasCombinedStatus -> TurquoisePrimary.copy(alpha = 0.35f)
         isCombinedOverTarget -> ExpiredRedBorder.copy(alpha = 0.7f)
         else -> NormalGreenBorder.copy(alpha = 0.7f)
     }
 
     val statusChipText = when {
-        !hasCombinedRatio -> "Veri Bekleniyor"
+        !hasCombinedStatus -> "Veri Bekleniyor"
         isSystemRisky -> "Durum: Riskli"
         else -> "Durum: İyi"
     }
     val statusChipBg = when {
-        !hasCombinedRatio -> TurquoisePrimary.copy(alpha = 0.12f)
+        !hasCombinedStatus -> TurquoisePrimary.copy(alpha = 0.12f)
         isSystemRisky -> ExpiredRedContainer
         else -> NormalGreenContainer
     }
     val statusChipBorder = when {
-        !hasCombinedRatio -> TurquoisePrimary.copy(alpha = 0.3f)
+        !hasCombinedStatus -> TurquoisePrimary.copy(alpha = 0.3f)
         isSystemRisky -> ExpiredRedBorder
         else -> NormalGreenBorder
     }
     val statusChipTextColor = when {
-        !hasCombinedRatio -> TurquoiseDark
+        !hasCombinedStatus -> TurquoiseDark
         isSystemRisky -> ExpiredRedDark
         else -> NormalGreenDark
     }
 
-    val formattedTotalRatio = if (summary.combinedRatio != null) {
-        "%${ratioFormatter.format(summary.combinedRatio)}"
-    } else {
-        "%-"
+    val formattedTotalRatio = when {
+        summary.combinedRatio != null -> "%${ratioFormatter.format(summary.combinedRatio)}"
+        hasTotalZeroRevWithFire -> "Ciro Yok"
+        else -> "%-"
     }
 
     Surface(
@@ -683,6 +692,7 @@ fun PeriodicCategoryCardsRow(
                     compareByDescending<InventoryAuditEntity> { it.updatedAt }
                         .thenByDescending { it.auditDateMillis }
                         .thenByDescending { it.createdAt }
+                        .thenByDescending { it.id }
                 )
             }
             val latestAudit = sortedCategoryAudits.getOrNull(0)
@@ -960,31 +970,42 @@ fun PeriodicCategoryCardsRow(
 
 private fun formatContinuousPeriodBadgeLabel(rawPeriod: String?, hasAudit: Boolean): String {
     if (!hasAudit) return "Kayıt Yok"
-    val trimmed = rawPeriod.orEmpty().trim()
+    val trimmed = rawPeriod.orEmpty().substringBefore("•").trim()
     if (trimmed.isEmpty()) return "Dönem Yok"
 
+    // ISO-hafta veya yıl-ay biçimleri dahil tüm dönem metinlerini normalize edip Türkçe ay adını çıkar
+    val hasExplicitRecognizablePeriod = Regex("^(\\d{1,2})[./-](\\d{4})$").matches(trimmed) ||
+        Regex("^(\\d{4})[./-](\\d{1,2})$").matches(trimmed) ||
+        Regex("^(\\d{4})-W\\d{1,2}$", RegexOption.IGNORE_CASE).matches(trimmed)
+    if (hasExplicitRecognizablePeriod) {
+        val normKey = normalizeContinuousPeriodKey(trimmed, System.currentTimeMillis())
+        val monthOnly = formatContinuousPeriodKeyLabel(normKey).substringBefore(" ")
+        if (monthOnly.isNotBlank()) return monthOnly
+    }
+
+    val normKey = normalizeContinuousPeriodKey(trimmed, System.currentTimeMillis())
+    val fullLabel = formatContinuousPeriodKeyLabel(normKey)
+    val firstWord = trimmed.split(Regex("\\s+")).firstOrNull().orEmpty()
     val trLocale = java.util.Locale.forLanguageTag("tr-TR")
     val turkishMonths = listOf(
         "Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran",
         "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"
     )
-    // "11-2026" veya "11/2026" formatı destekle
-    val numericMatch = Regex("^(\\d{1,2})[./-](\\d{4})$").matchEntire(trimmed)
-    if (numericMatch != null) {
-        val m = numericMatch.groupValues[1].toIntOrNull()
-        if (m != null && m in 1..12) {
-            return turkishMonths[m - 1]
+    val folded = firstWord.lowercase(trLocale)
+        .replace('ı', 'i').replace('ş', 's').replace('ğ', 'g').replace('ü', 'u')
+    val matchedMonth = turkishMonths.firstOrNull { month ->
+        val mLower = month.lowercase(trLocale)
+        mLower == firstWord.lowercase(trLocale) ||
+            mLower.replace('ı', 'i').replace('ş', 's').replace('ğ', 'g').replace('ü', 'u') == folded
+    }
+    if (matchedMonth != null) return matchedMonth
+    val fallbackMonth = fullLabel.substringBefore(" ")
+    return if (trimmed.contains("W", ignoreCase = true) && fallbackMonth.isNotBlank()) {
+        fallbackMonth
+    } else {
+        firstWord.lowercase(trLocale).replaceFirstChar { ch ->
+            if (ch.isLowerCase()) ch.titlecase(trLocale) else ch.toString()
         }
-    }
-
-    val firstWord = trimmed.split(Regex("\\s+")).firstOrNull().orEmpty()
-    val lowerWord = firstWord.lowercase(trLocale)
-    val matchedMonth = turkishMonths.firstOrNull { it.lowercase(trLocale) == lowerWord }
-    if (matchedMonth != null) {
-        return matchedMonth
-    }
-    return lowerWord.replaceFirstChar { ch ->
-        if (ch.isLowerCase()) ch.titlecase(trLocale) else ch.toString()
     }
 }
 
@@ -1010,10 +1031,26 @@ fun ContinuousCategoryCardsRow(
                     compareByDescending<InventoryAuditEntity> { it.updatedAt }
                         .thenByDescending { it.auditDateMillis }
                         .thenByDescending { it.createdAt }
+                        .thenByDescending { it.id }
                 )
             }
             val latestAudit = sortedCategoryAudits.getOrNull(0)
-            val previousAudit = sortedCategoryAudits.getOrNull(1)
+            val previousAudit = remember(sortedCategoryAudits, latestAudit) {
+                if (latestAudit == null) {
+                    null
+                } else {
+                    val activeKey = normalizeContinuousPeriodKey(
+                        rawPeriod = latestAudit.auditPeriod,
+                        fallbackDateMillis = resolveContinuousRecordDateMillis(latestAudit)
+                    )
+                    val samePeriodChron = filterAuditsForContinuousPeriod(
+                        audits = sortedCategoryAudits,
+                        activePeriod = activeKey,
+                        fallbackDateMillis = resolveContinuousRecordDateMillis(latestAudit)
+                    )
+                    if (samePeriodChron.size >= 2) samePeriodChron[samePeriodChron.lastIndex - 1] else null
+                }
+            }
 
             val currentRatioVal = remember(latestAudit) {
                 if (latestAudit != null && latestAudit.revenue > 0.0) {
@@ -1416,7 +1453,7 @@ fun ContinuousInventoryTotalCard(
                     border = BorderStroke(0.9.dp, cardBorder)
                 ) {
                     Text(
-                        text = "Hedef: %${ratioFormatter.format(continuousTargetRatio)} • ${latestAudits.size}/4",
+                        text = "Hedef: %${ratioFormatter.format(continuousTargetRatio)} • ${latestAudits.size}/${CONTINUOUS_AUDIT_CATEGORIES.size}",
                         fontSize = 10.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = accentColor,
@@ -1590,31 +1627,59 @@ fun WeeklyTrendSummaryCard(
 ) {
     val perCategorySorted = remember(audits, categories) {
         categories.map { spec ->
-            audits.filter {
-                normalizeInventoryCategoryKey(it.category) == normalizeInventoryCategoryKey(spec.key)
+            val specKey = normalizeInventoryCategoryKey(spec.key)
+            val isContinuousSpec = isContinuousAuditCategory(specKey)
+            val sorted = audits.filter {
+                normalizeInventoryCategoryKey(it.category) == specKey
             }.sortedWith(
                 compareByDescending<InventoryAuditEntity> { it.updatedAt }
                     .thenByDescending { it.auditDateMillis }
                     .thenByDescending { it.createdAt }
+                    .thenByDescending { it.id }
             )
+            if (sorted.size >= 2 && isContinuousSpec) {
+                val latest = sorted[0]
+                val latestPeriodKey = normalizeContinuousPeriodKey(
+                    rawPeriod = latest.auditPeriod,
+                    fallbackDateMillis = resolveContinuousRecordDateMillis(latest)
+                )
+                val samePeriodPrev = sorted.drop(1).firstOrNull { candidate ->
+                    normalizeContinuousPeriodKey(
+                        rawPeriod = candidate.auditPeriod,
+                        fallbackDateMillis = resolveContinuousRecordDateMillis(candidate)
+                    ) == latestPeriodKey
+                }
+                listOfNotNull(latest, samePeriodPrev)
+            } else {
+                sorted
+            }
         }
     }
 
-    val thisWeekEntries = remember(perCategorySorted) {
-        perCategorySorted.mapNotNull { it.getOrNull(0) }
+    // Yalnızca hem güncel hem önceki kaydı bulunan eşleşmiş kategorileri karşılaştırarak ağırlıklı oran sapmasını önle
+    val comparablePairs = remember(perCategorySorted) {
+        perCategorySorted.mapNotNull { list ->
+            val curr = list.getOrNull(0)
+            val prev = list.getOrNull(1)
+            if (curr != null && prev != null) curr to prev else null
+        }
     }
-    val lastWeekEntries = remember(perCategorySorted) {
-        perCategorySorted.mapNotNull { it.getOrNull(1) }
+    val thisWeekEntries = remember(perCategorySorted, comparablePairs) {
+        if (comparablePairs.isNotEmpty()) comparablePairs.map { it.first }
+        else perCategorySorted.mapNotNull { it.getOrNull(0) }
+    }
+    val lastWeekEntries = remember(comparablePairs) {
+        comparablePairs.map { it.second }
     }
 
-    val thisWeekTotalRevenue = thisWeekEntries.sumOf { it.revenue }
-    val thisWeekTotalFire = thisWeekEntries.sumOf { it.fireCost }
+    val thisWeekTotalRevenue = thisWeekEntries.sumOf { it.revenue.coerceAtLeast(0.0) }
+    val thisWeekTotalFire = thisWeekEntries.sumOf { it.fireCost.coerceAtLeast(0.0) }
     val thisWeekRatio = if (thisWeekTotalRevenue > 0.0) {
         (thisWeekTotalFire / thisWeekTotalRevenue) * 100.0
     } else null
 
-    val lastWeekTotalRevenue = lastWeekEntries.sumOf { it.revenue }
-    val lastWeekTotalFire = lastWeekEntries.sumOf { it.fireCost }
+    val lastWeekTotalRevenue = lastWeekEntries.sumOf { it.revenue.coerceAtLeast(0.0) }
+    val lastWeekTotalFire = lastWeekEntries.sumOf { it.fireCost.coerceAtLeast(0.0) }
     val lastWeekRatio = if (lastWeekTotalRevenue > 0.0) {
         (lastWeekTotalFire / lastWeekTotalRevenue) * 100.0
     } else null

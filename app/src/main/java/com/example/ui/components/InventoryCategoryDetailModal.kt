@@ -109,8 +109,16 @@ import com.example.ui.theme.Slate900
 import com.example.ui.theme.TurquoiseDark
 import com.example.ui.theme.TurquoisePrimary
 import com.example.ui.viewmodel.calculateMonthEndProjection
+import com.example.ui.viewmodel.chronologicalAuditComparator
+import com.example.ui.viewmodel.filterAuditsForContinuousPeriod
 import com.example.ui.viewmodel.isContinuousAuditCategory
+import com.example.ui.viewmodel.filterAuditsForLatestPeriodicCycle
+import com.example.ui.viewmodel.formatContinuousPeriodKeyLabel
+import com.example.ui.viewmodel.normalizeContinuousPeriodKey
 import com.example.ui.viewmodel.normalizeInventoryCategoryKey
+import com.example.ui.viewmodel.resolveAuditRecordTimestamp
+import com.example.ui.viewmodel.resolveContinuousRecordDateMillis
+import com.example.ui.viewmodel.shouldUseAuditDateDirectly
 import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
 import java.text.SimpleDateFormat
@@ -122,38 +130,15 @@ private fun formatDetailPeriodHeader(
     rawPeriod: String,
     fallbackDateMillis: Long
 ): String {
-    val trLocale = Locale.forLanguageTag("tr-TR")
-    val turkishMonths = listOf(
-        "Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran",
-        "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"
-    )
-    val fallbackYear = Calendar.getInstance().apply {
-        timeInMillis = if (fallbackDateMillis > 0L) fallbackDateMillis else System.currentTimeMillis()
-    }.get(Calendar.YEAR)
-
-    val cleaned = rawPeriod.substringBefore("•").trim()
-    if (cleaned.isEmpty()) {
-        val monthName = SimpleDateFormat("MMMM", trLocale)
-            .format(Date(if (fallbackDateMillis > 0L) fallbackDateMillis else System.currentTimeMillis()))
-            .lowercase(trLocale)
+    val safeFallback = if (fallbackDateMillis > 0L) fallbackDateMillis else System.currentTimeMillis()
+    val normKey = normalizeContinuousPeriodKey(rawPeriod, safeFallback)
+    val label = formatContinuousPeriodKeyLabel(normKey)
+    return label.ifBlank {
+        val trLocale = Locale.forLanguageTag("tr-TR")
+        SimpleDateFormat("MMMM yyyy", trLocale)
+            .format(Date(safeFallback))
             .replaceFirstChar { if (it.isLowerCase()) it.titlecase(trLocale) else it.toString() }
-        return "$monthName $fallbackYear"
     }
-
-    val numericMatch = Regex("^(\\d{1,2})[./-](\\d{4})$").matchEntire(cleaned)
-    if (numericMatch != null) {
-        val monthIdx = (numericMatch.groupValues[1].toIntOrNull() ?: 1).coerceIn(1, 12) - 1
-        return "${turkishMonths[monthIdx]} ${numericMatch.groupValues[2]}"
-    }
-
-    val parts = cleaned.split(Regex("\\s+")).filter { it.isNotBlank() }
-    val rawMonth = parts.firstOrNull().orEmpty().lowercase(trLocale)
-    val formattedMonth = turkishMonths.firstOrNull { it.lowercase(trLocale) == rawMonth }
-        ?: rawMonth.replaceFirstChar { if (it.isLowerCase()) it.titlecase(trLocale) else it.toString() }
-    val yearPart = parts.getOrNull(1)?.takeIf { it.all(Char::isDigit) && it.length == 4 }
-        ?: fallbackYear.toString()
-
-    return "$formattedMonth $yearPart"
 }
 
 private fun resolveCategoryVisuals(normalizedCategoryKey: String): Triple<ImageVector, Color, Color> {
@@ -249,6 +234,7 @@ fun InventoryCategoryDetailModal(
         val comparator = compareByDescending<InventoryAuditEntity> { it.updatedAt }
             .thenByDescending { it.auditDateMillis }
             .thenByDescending { it.createdAt }
+            .thenByDescending { it.id }
         safeCategoryList.map { catName ->
             val normKey = normalizeInventoryCategoryKey(catName)
             val fromAll = if (allAudits.isNotEmpty()) {
@@ -537,7 +523,10 @@ fun InventoryCategoryDetailModal(
                 val sortedHistory = sortedHistoryByPage.getOrElse(page) { emptyList() }
                 val pageLatestAudit = sortedHistory.firstOrNull()
                 val last4WeeksChronological = remember(sortedHistory) {
-                    sortedHistory.take(4).reversed()
+                    val useAuditDate = shouldUseAuditDateDirectly(sortedHistory)
+                    sortedHistory
+                        .sortedWith(chronologicalAuditComparator(useAuditDate))
+                        .takeLast(4)
                 }
 
                 val revenue = pageLatestAudit?.revenue ?: 0.0
@@ -554,7 +543,24 @@ fun InventoryCategoryDetailModal(
                 } else {
                     0.0
                 }
-                val previousAudit = sortedHistory.getOrNull(1)
+                val previousAudit = remember(sortedHistory, pageLatestAudit, isContinuous) {
+                    if (pageLatestAudit == null) {
+                        null
+                    } else if (isContinuous) {
+                        val activeKey = normalizeContinuousPeriodKey(
+                            rawPeriod = pageLatestAudit.auditPeriod,
+                            fallbackDateMillis = resolveContinuousRecordDateMillis(pageLatestAudit)
+                        )
+                        val periodChron = filterAuditsForContinuousPeriod(
+                            audits = sortedHistory,
+                            activePeriod = activeKey,
+                            fallbackDateMillis = resolveContinuousRecordDateMillis(pageLatestAudit)
+                        )
+                        if (periodChron.size >= 2) periodChron[periodChron.lastIndex - 1] else null
+                    } else {
+                        sortedHistory.getOrNull(1)
+                    }
+                }
                 val previousRatioPercent = if (previousAudit != null && previousAudit.revenue > 0.0) {
                     (previousAudit.fireCost / previousAudit.revenue) * 100.0
                 } else {
@@ -838,13 +844,15 @@ fun InventoryCategoryDetailModal(
                                 // Ay Sonu Projeksiyonu (Tahminleme) Hesaplaması:
                                 // İlk girilen veriden en son girilen veriye kadar olan gerçek takvim günü farkı kullanılır.
                                 val projectionRecords = remember(sortedHistory, latestAudit, isContinuous) {
-                                    val cleanPeriod = latestAudit.auditPeriod.trim()
-                                    if (isContinuous && cleanPeriod.isNotBlank()) {
-                                        sortedHistory.filter {
-                                            it.auditPeriod.trim().equals(cleanPeriod, ignoreCase = true)
-                                        }.ifEmpty { listOf(latestAudit) }
+                                    if (isContinuous) {
+                                        filterAuditsForContinuousPeriod(
+                                            audits = sortedHistory,
+                                            activePeriod = latestAudit.auditPeriod,
+                                            fallbackDateMillis = resolveContinuousRecordDateMillis(latestAudit)
+                                        ).ifEmpty { listOf(latestAudit) }
                                     } else {
-                                        sortedHistory.ifEmpty { listOf(latestAudit) }
+                                        filterAuditsForLatestPeriodicCycle(sortedHistory)
+                                            .ifEmpty { listOf(latestAudit) }
                                     }
                                 }
                                 val projection = remember(projectionRecords, latestAudit) {
@@ -1132,7 +1140,11 @@ fun InventoryCategoryDetailModal(
                                             textAlign = TextAlign.Center
                                         )
                                         Text(
-                                            text = "Sağ üstteki \"Düzenle\" veya aşağıdaki \"+ Yeni Haftalık Veri Gir\" butonuna dokunarak ciro, fire ve hedef oran bilgilerini girebilirsiniz.",
+                                            text = if (isContinuous) {
+                                                "Sağ üstteki \"Düzenle\" veya aşağıdaki \"+ Yeni Dönem Verisi Gir\" butonuna dokunarak ciro, fire ve hedef oran bilgilerini girebilirsiniz."
+                                            } else {
+                                                "Sağ üstteki \"Düzenle\" veya aşağıdaki \"+ Yeni Haftalık Veri Gir\" butonuna dokunarak ciro, fire ve hedef oran bilgilerini girebilirsiniz."
+                                            },
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.Medium,
                                             color = Slate700,
@@ -1273,13 +1285,32 @@ fun InventoryCategoryDetailModal(
                                             color = Color.White,
                                             border = BorderStroke(1.dp, Slate200)
                                         ) {
-                                            val chartRatios = remember(last4WeeksChronological) {
-                                                last4WeeksChronological.map { item ->
-                                                    if (item.revenue > 0.0) (item.fireCost / item.revenue) * 100.0 else 0.0
+                                            val useAuditDateForPeriodic = remember(sortedHistory) {
+                                                shouldUseAuditDateDirectly(sortedHistory)
+                                            }
+                                            val validChartEntries = remember(last4WeeksChronological) {
+                                                last4WeeksChronological.mapNotNull { item ->
+                                                    val rev = item.revenue.coerceAtLeast(0.0)
+                                                    val fire = item.fireCost.coerceAtLeast(0.0)
+                                                    if (rev <= 0.0 && fire > 0.0) {
+                                                        null
+                                                    } else {
+                                                        val ratio = if (rev > 0.0) (fire / rev) * 100.0 else 0.0
+                                                        item to ratio
+                                                    }
                                                 }
                                             }
-                                            val isDownwardTrend = chartRatios.size >= 2 && chartRatios.last() <= chartRatios.first()
-                                            val lineColor = if (isDownwardTrend) NormalGreenDark else ExpiredRedDark
+                                            val chartRatios = validChartEntries.map { it.second }
+                                            // Haftalık Gelişim rozeti ile tutarlı olması için son kayıt ile bir önceki kayıt karşılaştırılır
+                                            val latestVsPrevDiff = if (chartRatios.size >= 2) {
+                                                chartRatios.last() - chartRatios[chartRatios.lastIndex - 1]
+                                            } else null
+                                            val lineColor = when {
+                                                latestVsPrevDiff == null -> TurquoiseDark
+                                                latestVsPrevDiff < -0.0001 -> NormalGreenDark
+                                                latestVsPrevDiff > 0.0001 -> ExpiredRedDark
+                                                else -> TurquoiseDark
+                                            }
 
                                             Column(
                                                 modifier = Modifier
@@ -1398,13 +1429,13 @@ fun InventoryCategoryDetailModal(
                                                     modifier = Modifier.fillMaxWidth(),
                                                     horizontalArrangement = Arrangement.SpaceEvenly
                                                 ) {
-                                                    last4WeeksChronological.forEachIndexed { idx, item ->
-                                                        val ts = if (item.updatedAt > 0L) item.updatedAt else item.auditDateMillis
+                                                    validChartEntries.forEachIndexed { idx, (item, _) ->
+                                                        val ts = resolveAuditRecordTimestamp(item, useAuditDateForPeriodic)
                                                         val label = chartDateFormatter.format(Date(ts))
                                                         Text(
-                                                            text = if (idx == last4WeeksChronological.lastIndex) "$label (Son)" else label,
+                                                            text = if (idx == validChartEntries.lastIndex) "$label (Son)" else label,
                                                             fontSize = 10.5.sp,
-                                                            fontWeight = if (idx == last4WeeksChronological.lastIndex) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                                            fontWeight = if (idx == validChartEntries.lastIndex) FontWeight.ExtraBold else FontWeight.SemiBold,
                                                             color = Slate700,
                                                             textAlign = TextAlign.Center,
                                                             maxLines = 1,
@@ -1487,6 +1518,8 @@ fun InventoryCategoryDetailModal(
                                                             item = item,
                                                             olderItem = olderItem,
                                                             isLatest = index == 0,
+                                                            useAuditDateDirectly = shouldUseAuditDateDirectly(sortedHistory),
+                                                            effectiveTargetRatio = effectiveTargetRatio,
                                                             shortDateFormatter = shortDateFormatter,
                                                             moneyFormatter = moneyFormatter,
                                                             ratioFormatter = ratioFormatter
@@ -1553,7 +1586,11 @@ fun InventoryCategoryDetailModal(
                                             textAlign = TextAlign.Center
                                         )
                                         Text(
-                                            text = "Aşağıdaki \"+ Yeni Haftalık Veri Gir\" butonuna dokunarak ilk haftalık kaydınızı oluşturabilirsiniz.",
+                                            text = if (isContinuous) {
+                                                "Aşağıdaki \"+ Yeni Dönem Verisi Gir\" butonuna dokunarak ilk dönem kaydınızı oluşturabilirsiniz."
+                                            } else {
+                                                "Aşağıdaki \"+ Yeni Haftalık Veri Gir\" butonuna dokunarak ilk haftalık kaydınızı oluşturabilirsiniz."
+                                            },
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.Medium,
                                             color = Slate700,
@@ -1617,6 +1654,8 @@ private fun PeriodicHistoryItemRow(
     item: InventoryAuditEntity,
     olderItem: InventoryAuditEntity?,
     isLatest: Boolean,
+    useAuditDateDirectly: Boolean,
+    effectiveTargetRatio: Double,
     shortDateFormatter: SimpleDateFormat,
     moneyFormatter: DecimalFormat,
     ratioFormatter: DecimalFormat
@@ -1628,7 +1667,7 @@ private fun PeriodicHistoryItemRow(
         (olderItem.fireCost / olderItem.revenue) * 100.0
     } else null
     val diffFromOlder = if (olderRatio != null) itemRatio - olderRatio else null
-    val displayTimestamp = if (item.updatedAt > 0L) item.updatedAt else item.auditDateMillis
+    val displayTimestamp = resolveAuditRecordTimestamp(item, useAuditDateDirectly)
     val dateStr = shortDateFormatter.format(Date(displayTimestamp))
 
     Surface(
@@ -1687,7 +1726,8 @@ private fun PeriodicHistoryItemRow(
             Spacer(modifier = Modifier.width(8.dp))
 
             val isZeroRevWithFire = item.revenue <= 0.0 && item.fireCost > 0.0
-            val isItemOverTarget = isZeroRevWithFire || (item.targetRatio > 0.0 && itemRatio > item.targetRatio)
+            val itemTarget = if (item.targetRatio > 0.0) item.targetRatio else effectiveTargetRatio
+            val isItemOverTarget = isZeroRevWithFire || (itemTarget > 0.0 && itemRatio > itemTarget)
             val pillBg = if (isItemOverTarget) ExpiredRedContainer else NormalGreenContainer
             val pillColor = if (isItemOverTarget) ExpiredRedDark else NormalGreenDark
 
@@ -1730,6 +1770,10 @@ private fun AllAuditHistoryFullScreenDialog(
     ratioFormatter: DecimalFormat,
     onDismiss: () -> Unit
 ) {
+    val useAuditDateDirectly = remember(items) { shouldUseAuditDateDirectly(items) }
+    val fallbackTargetRatio = remember(items) {
+        items.firstOrNull { it.targetRatio > 0.0 }?.targetRatio ?: 1.0
+    }
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -1835,6 +1879,8 @@ private fun AllAuditHistoryFullScreenDialog(
                                 item = item,
                                 olderItem = items.getOrNull(index + 1),
                                 isLatest = index == 0,
+                                useAuditDateDirectly = useAuditDateDirectly,
+                                effectiveTargetRatio = fallbackTargetRatio,
                                 shortDateFormatter = shortDateFormatter,
                                 moneyFormatter = moneyFormatter,
                                 ratioFormatter = ratioFormatter

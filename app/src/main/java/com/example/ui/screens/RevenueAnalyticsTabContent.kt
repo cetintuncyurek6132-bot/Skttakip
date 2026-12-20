@@ -110,6 +110,7 @@ import kotlin.math.floor
 import kotlin.math.log10
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 private val GidaLineColor = Color(0xFF16A34A)       // Yeşil
 private val DolapLineColor = Color(0xFF2563EB)      // Mavi
@@ -136,7 +137,10 @@ internal data class RevenueTimelineSlot(
     val fullDateLabel: String,
     val gidaRevenue: Double?,
     val dolapRevenue: Double?,
-    val gidaDisiRevenue: Double?
+    val gidaDisiRevenue: Double?,
+    val gidaIsReset: Boolean = false,
+    val dolapIsReset: Boolean = false,
+    val gidaDisiIsReset: Boolean = false
 )
 
 internal data class RevenueChartDataset(
@@ -147,32 +151,40 @@ internal data class RevenueChartDataset(
     val dolapKpi: CategoryRevenueKpi,
     val gidaDisiKpi: CategoryRevenueKpi,
     val totalMaxAxisValue: Double,
-    val dailyMaxAxisValue: Double
+    val dailyMaxAxisValue: Double,
+    val hasAnyCycleReset: Boolean = false,
+    val latestCycleResetTimestamp: Long? = null
 )
 
-private fun normalizeToDayStartMillis(millis: Long): Long {
-    val cal = Calendar.getInstance(Locale.forLanguageTag("tr-TR")).apply {
-        timeInMillis = if (millis > 0L) millis else System.currentTimeMillis()
-        set(Calendar.HOUR_OF_DAY, 0)
-        set(Calendar.MINUTE, 0)
-        set(Calendar.SECOND, 0)
-        set(Calendar.MILLISECOND, 0)
-    }
-    return cal.timeInMillis
+private fun normalizeToDayStartMillis(millis: Long, zoneId: ZoneId): Long {
+    return millisToLocalDate(millis, zoneId)
+        .atStartOfDay(zoneId)
+        .toInstant()
+        .toEpochMilli()
 }
 
 private fun resolveSingleOrResetElapsedDays(
     audit: InventoryAuditEntity,
     zoneId: ZoneId,
     fallbackBaselineAudit: InventoryAuditEntity? = null,
-    useAuditDateDirectly: Boolean = true
+    useAuditDateDirectly: Boolean = true,
+    previousCycleAudit: InventoryAuditEntity? = null
 ): Long {
     val updateTs = when {
         audit.updatedAt > 0L -> audit.updatedAt
         audit.createdAt > 0L -> audit.createdAt
         else -> audit.auditDateMillis
     }
-    if (audit.auditDateMillis > 0L && updateTs > 0L &&
+    // Yeni sayım döngüsü başlarken auditDateMillis eski döngünün tarihine kilitli kaldıysa
+    // (ör. 15 Kas), yeni dönemin ilk gününü 20+ güne bölmek yerine 1 gün esas al.
+    val auditDateIsStaleLockedFromPrevCycle = previousCycleAudit != null &&
+        audit.auditDateMillis > 0L &&
+        previousCycleAudit.auditDateMillis > 0L &&
+        millisToLocalDate(audit.auditDateMillis, zoneId) ==
+            millisToLocalDate(previousCycleAudit.auditDateMillis, zoneId)
+
+    if (!auditDateIsStaleLockedFromPrevCycle &&
+        audit.auditDateMillis > 0L && updateTs > 0L &&
         millisToLocalDate(audit.auditDateMillis, zoneId).isBefore(millisToLocalDate(updateTs, zoneId))
     ) {
         return calculateCalendarDaysBetween(audit.auditDateMillis, updateTs, zoneId)
@@ -197,12 +209,20 @@ private fun isNewPeriodCycleReset(
 ): Boolean {
     val prevRev = previousRecord.revenue.coerceAtLeast(0.0)
     val currRev = currentRecord.revenue.coerceAtLeast(0.0)
-    if (currRev <= 0.0 || currRev >= prevRev) return false
+    if (currRev <= 0.0 || prevRev <= 0.0 || currRev >= prevRev) return false
     val prevMillis = resolveAuditRecordTimestamp(previousRecord, useAuditDateDirectly)
     val currMillis = resolveAuditRecordTimestamp(currentRecord, useAuditDateDirectly)
     if (prevMillis <= 0L || currMillis <= 0L) return false
-    return millisToLocalDate(currMillis, zoneId)
-        .isAfter(millisToLocalDate(prevMillis, zoneId))
+    if (!millisToLocalDate(currMillis, zoneId).isAfter(millisToLocalDate(prevMillis, zoneId))) {
+        return false
+    }
+    // Küçük yazım düzeltmeleri (ör. 3.320.895 -> 3.310.895) yeni dönem sıfırlaması sayılmamalı
+    val isMajorDropReset = currRev < (prevRev * 0.5)
+    val auditDateMovedForward = previousRecord.auditDateMillis > 0L &&
+        currentRecord.auditDateMillis > 0L &&
+        millisToLocalDate(currentRecord.auditDateMillis, zoneId)
+            .isAfter(millisToLocalDate(previousRecord.auditDateMillis, zoneId))
+    return isMajorDropReset || auditDateMovedForward
 }
 
 private fun consolidateAuditsByCalendarDay(
@@ -224,7 +244,8 @@ private fun consolidateAuditsByCalendarDay(
 private data class IntervalDailyComputation(
     val dailySales: Double?,
     val daysBetween: Long,
-    val isBaselineFallback: Boolean = false
+    val isBaselineFallback: Boolean = false,
+    val isCycleReset: Boolean = false
 )
 
 private fun computeIntervalDailyComputation(
@@ -288,12 +309,14 @@ private fun computeIntervalDailyComputation(
         val days = resolveSingleOrResetElapsedDays(
             audit = audit,
             zoneId = zoneId,
-            useAuditDateDirectly = useAuditDateDirectly
+            useAuditDateDirectly = useAuditDateDirectly,
+            previousCycleAudit = effectivePrev
         )
         return IntervalDailyComputation(
             dailySales = currentRev / days.toDouble(),
             daysBetween = days,
-            isBaselineFallback = true
+            isBaselineFallback = true,
+            isCycleReset = true
         )
     }
 
@@ -392,8 +415,10 @@ internal fun buildRevenueChartDataset(
 
     data class SlotKey(val dayMillis: Long, val seqIndex: Int)
 
-    val totalSlotMap = linkedMapOf<SlotKey, Triple<Long, MutableMap<String, Double>, Long>>()
-    val dailySlotMap = linkedMapOf<SlotKey, Triple<Long, MutableMap<String, Double>, Long>>()
+    val totalSlotMap = linkedMapOf<SlotKey, Triple<Long, MutableMap<String, Pair<Double, Boolean>>, Long>>()
+    val dailySlotMap = linkedMapOf<SlotKey, Triple<Long, MutableMap<String, Pair<Double, Boolean>>, Long>>()
+    var hasAnyCycleReset = false
+    var latestCycleResetTs: Long? = null
 
     fun addSeriesToSlots(
         categoryKey: String,
@@ -403,29 +428,36 @@ internal fun buildRevenueChartDataset(
         val perDayCounter = mutableMapOf<Long, Int>()
         items.forEachIndexed { idx, audit ->
             val ts = resolveAuditRecordTimestamp(audit, useAuditDateDirectly)
-            val dayStart = normalizeToDayStartMillis(ts)
+            val dayStart = normalizeToDayStartMillis(ts, zoneId)
             val seq = perDayCounter[dayStart] ?: 0
             perDayCounter[dayStart] = seq + 1
 
             val key = SlotKey(dayStart, seq)
             val currentRev = audit.revenue.coerceAtLeast(0.0)
-            val dailyDelta = computeIntervalDailyComputation(
+            val computation = computeIntervalDailyComputation(
                 items = items,
                 idx = idx,
                 useAuditDateDirectly = useAuditDateDirectly,
                 zoneId = zoneId
-            ).dailySales
+            )
+            val dailyDelta = computation.dailySales
+            if (computation.isCycleReset) {
+                hasAnyCycleReset = true
+                if (latestCycleResetTs == null || dayStart > (latestCycleResetTs ?: Long.MIN_VALUE)) {
+                    latestCycleResetTs = dayStart
+                }
+            }
 
             val totalEntry = totalSlotMap.getOrPut(key) {
                 Triple(dayStart, mutableMapOf(), ts)
             }
-            totalEntry.second[categoryKey] = currentRev
+            totalEntry.second[categoryKey] = currentRev to computation.isCycleReset
 
             if (dailyDelta != null) {
                 val dailyEntry = dailySlotMap.getOrPut(key) {
                     Triple(dayStart, mutableMapOf(), ts)
                 }
-                dailyEntry.second[categoryKey] = dailyDelta.coerceAtLeast(0.0)
+                dailyEntry.second[categoryKey] = dailyDelta to computation.isCycleReset
             }
         }
     }
@@ -446,10 +478,10 @@ internal fun buildRevenueChartDataset(
 
     val totalSlots = orderedTotalKeys.map { key ->
         val (_, catValues, ts) = totalSlotMap.getValue(key)
-        val gVal = catValues["GIDA"]
-        val dVal = catValues["DOLAP"]
-        val gdVal = catValues["GIDA DIŞI"]
-        listOfNotNull(gVal, dVal, gdVal).forEach { v ->
+        val gPair = catValues["GIDA"]
+        val dPair = catValues["DOLAP"]
+        val gdPair = catValues["GIDA DIŞI"]
+        listOfNotNull(gPair?.first, dPair?.first, gdPair?.first).forEach { v ->
             if (v > maxTotalRevenue) maxTotalRevenue = v
         }
         val dateObj = Date(ts)
@@ -460,18 +492,21 @@ internal fun buildRevenueChartDataset(
             timestampMillis = ts,
             shortLabel = if (hasMultiOnSameDay) "$baseShort #${key.seqIndex + 1}" else baseShort,
             fullDateLabel = if (hasMultiOnSameDay) "$baseFull (${key.seqIndex + 1}. kayıt)" else baseFull,
-            gidaRevenue = gVal,
-            dolapRevenue = dVal,
-            gidaDisiRevenue = gdVal
+            gidaRevenue = gPair?.first,
+            dolapRevenue = dPair?.first,
+            gidaDisiRevenue = gdPair?.first,
+            gidaIsReset = gPair?.second == true,
+            dolapIsReset = dPair?.second == true,
+            gidaDisiIsReset = gdPair?.second == true
         )
     }
 
     val dailySlots = orderedDailyKeys.map { key ->
         val (_, catValues, ts) = dailySlotMap.getValue(key)
-        val gVal = catValues["GIDA"]
-        val dVal = catValues["DOLAP"]
-        val gdVal = catValues["GIDA DIŞI"]
-        listOfNotNull(gVal, dVal, gdVal).forEach { v ->
+        val gPair = catValues["GIDA"]
+        val dPair = catValues["DOLAP"]
+        val gdPair = catValues["GIDA DIŞI"]
+        listOfNotNull(gPair?.first, dPair?.first, gdPair?.first).forEach { v ->
             if (v > maxDailySales) maxDailySales = v
         }
         val dateObj = Date(ts)
@@ -482,9 +517,12 @@ internal fun buildRevenueChartDataset(
             timestampMillis = ts,
             shortLabel = if (hasMultiOnSameDay) "$baseShort #${key.seqIndex + 1}" else baseShort,
             fullDateLabel = if (hasMultiOnSameDay) "$baseFull (${key.seqIndex + 1}. kayıt)" else baseFull,
-            gidaRevenue = gVal,
-            dolapRevenue = dVal,
-            gidaDisiRevenue = gdVal
+            gidaRevenue = gPair?.first,
+            dolapRevenue = dPair?.first,
+            gidaDisiRevenue = gdPair?.first,
+            gidaIsReset = gPair?.second == true,
+            dolapIsReset = dPair?.second == true,
+            gidaDisiIsReset = gdPair?.second == true
         )
     }
 
@@ -494,18 +532,33 @@ internal fun buildRevenueChartDataset(
             categoryLabel: String,
             categoryColor: Color,
             categoryBgColor: Color,
-            items: List<InventoryAuditEntity>,
+            allItems: List<InventoryAuditEntity>,
+            dailySeries: List<InventoryAuditEntity>,
             useAuditDateDirectly: Boolean
         ) {
-            items.forEachIndexed { idx, audit ->
-                val ts = resolveAuditRecordTimestamp(audit, useAuditDateDirectly)
-                val currentRev = audit.revenue.coerceAtLeast(0.0)
-                val dailyDelta = computeIntervalDailyComputation(
-                    items = items,
+            val consolidatedDailySalesById = mutableMapOf<Int, Double?>()
+            dailySeries.forEachIndexed { idx, consolidatedAudit ->
+                consolidatedDailySalesById[consolidatedAudit.id] = computeIntervalDailyComputation(
+                    items = dailySeries,
                     idx = idx,
                     useAuditDateDirectly = useAuditDateDirectly,
                     zoneId = zoneId
                 ).dailySales
+            }
+            allItems.forEachIndexed { idx, audit ->
+                val ts = resolveAuditRecordTimestamp(audit, useAuditDateDirectly)
+                val currentRev = audit.revenue.coerceAtLeast(0.0)
+                // Aynı günün konsolide kaydında KPI ve grafikle birebir aynı günlük satışı göster
+                val dailyDelta = if (consolidatedDailySalesById.containsKey(audit.id)) {
+                    consolidatedDailySalesById[audit.id]
+                } else {
+                    computeIntervalDailyComputation(
+                        items = allItems,
+                        idx = idx,
+                        useAuditDateDirectly = useAuditDateDirectly,
+                        zoneId = zoneId
+                    ).dailySales
+                }
                 add(
                     RevenueHistoryItem(
                         audit = audit,
@@ -527,7 +580,8 @@ internal fun buildRevenueChartDataset(
             categoryLabel = "Gıda",
             categoryColor = GidaLineColor,
             categoryBgColor = Color(0xFFDCFCE7),
-            items = gidaAudits,
+            allItems = gidaAudits,
+            dailySeries = gidaDailySeries,
             useAuditDateDirectly = useAuditDateGida
         )
         appendCategoryHistory(
@@ -535,7 +589,8 @@ internal fun buildRevenueChartDataset(
             categoryLabel = "Dolap",
             categoryColor = DolapLineColor,
             categoryBgColor = Color(0xFFDBEAFE),
-            items = dolapAudits,
+            allItems = dolapAudits,
+            dailySeries = dolapDailySeries,
             useAuditDateDirectly = useAuditDateDolap
         )
         appendCategoryHistory(
@@ -543,7 +598,8 @@ internal fun buildRevenueChartDataset(
             categoryLabel = "Gıda Dışı",
             categoryColor = GidaDisiLineColor,
             categoryBgColor = Color(0xFFFFEDD5),
-            items = gidaDisiAudits,
+            allItems = gidaDisiAudits,
+            dailySeries = gidaDisiDailySeries,
             useAuditDateDirectly = useAuditDateGidaDisi
         )
     }.sortedWith(
@@ -561,7 +617,9 @@ internal fun buildRevenueChartDataset(
         dolapKpi = dolapKpi,
         gidaDisiKpi = gidaDisiKpi,
         totalMaxAxisValue = calculateNiceMaxAxis(maxTotalRevenue),
-        dailyMaxAxisValue = calculateNiceMaxAxis(maxDailySales)
+        dailyMaxAxisValue = calculateNiceMaxAxis(maxDailySales),
+        hasAnyCycleReset = hasAnyCycleReset,
+        latestCycleResetTimestamp = latestCycleResetTs
     )
 }
 
@@ -588,16 +646,16 @@ internal fun calculateNiceMaxAxis(rawMax: Double): Double {
 internal fun formatRevenueFullTl(amount: Double): String {
     val safe = if (amount.isNaN() || amount.isInfinite() || amount < 0.0) 0.0 else amount
     val nf = NumberFormat.getIntegerInstance(Locale.forLanguageTag("tr-TR"))
-    return "₺${nf.format(safe.roundToInt())}"
+    return "₺${nf.format(safe.roundToLong())}"
 }
 
 internal fun formatSignedDiffTl(diff: Double): String {
     val safe = if (diff.isNaN() || diff.isInfinite()) 0.0 else diff
     val nf = NumberFormat.getIntegerInstance(Locale.forLanguageTag("tr-TR"))
-    val rounded = safe.roundToInt()
+    val rounded = safe.roundToLong()
     return when {
-        rounded > 0 -> "+₺${nf.format(rounded)}"
-        rounded < 0 -> "-₺${nf.format(abs(rounded))}"
+        rounded > 0L -> "+₺${nf.format(rounded)}"
+        rounded < 0L -> "-₺${nf.format(abs(rounded))}"
         else -> "₺0"
     }
 }
@@ -642,18 +700,38 @@ fun RevenueAnalyticsTabContent(
     }
 
     var chartMode by rememberSaveable { mutableStateOf(RevenueChartMode.TOTAL_REVENUE) }
-    val activeSlots = if (chartMode == RevenueChartMode.TOTAL_REVENUE) {
+    var showCurrentCycleOnly by rememberSaveable { mutableStateOf(false) }
+
+    val baseActiveSlots = if (chartMode == RevenueChartMode.TOTAL_REVENUE) {
         dataset.totalSlots
     } else {
         dataset.dailySlots
     }
-    val activeMaxAxisValue = if (chartMode == RevenueChartMode.TOTAL_REVENUE) {
-        dataset.totalMaxAxisValue
-    } else {
-        dataset.dailyMaxAxisValue
+    val activeSlots = remember(baseActiveSlots, showCurrentCycleOnly, dataset.latestCycleResetTimestamp) {
+        val resetTs = dataset.latestCycleResetTimestamp
+        if (showCurrentCycleOnly && resetTs != null) {
+            val filtered = baseActiveSlots.filter { it.timestampMillis >= resetTs }
+            filtered.ifEmpty { baseActiveSlots }
+        } else {
+            baseActiveSlots
+        }
+    }
+    val activeMaxAxisValue = remember(activeSlots, chartMode, dataset.totalMaxAxisValue, dataset.dailyMaxAxisValue, showCurrentCycleOnly) {
+        if (!showCurrentCycleOnly) {
+            if (chartMode == RevenueChartMode.TOTAL_REVENUE) {
+                dataset.totalMaxAxisValue
+            } else {
+                dataset.dailyMaxAxisValue
+            }
+        } else {
+            val maxVal = activeSlots.flatMap { slot ->
+                listOfNotNull(slot.gidaRevenue, slot.dolapRevenue, slot.gidaDisiRevenue)
+            }.maxOrNull() ?: 0.0
+            calculateNiceMaxAxis(maxVal)
+        }
     }
 
-    var selectedSlotIndex by remember(activeSlots.size, chartMode) {
+    var selectedSlotIndex by remember(activeSlots.size, chartMode, showCurrentCycleOnly) {
         mutableStateOf<Int?>(null)
     }
 
@@ -783,7 +861,7 @@ fun RevenueAnalyticsTabContent(
                             ) {
                                 Text(
                                     text = if (chartMode == RevenueChartMode.DAILY_SALES) {
-                                        "+${formatRevenueFullTl(badgeAmount)}"
+                                        "+${formatRevenueFullTl(badgeAmount)}/gün"
                                     } else {
                                         formatRevenueFullTl(badgeAmount)
                                     },
@@ -866,6 +944,45 @@ fun RevenueAnalyticsTabContent(
                         RevenueLegendItem(color = GidaDisiLineColor, label = "Gıda Dışı")
                     }
 
+                    // Sayım dönemi sıfırlaması varsa grafik ölçeğini net görmek için dönem filtresi
+                    if (dataset.hasAnyCycleReset) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            listOf(false to "Tüm Dönemler", true to "Güncel Dönem").forEach { (currentOnly, label) ->
+                                val isSelected = showCurrentCycleOnly == currentOnly
+                                Surface(
+                                    onClick = { showCurrentCycleOnly = currentOnly },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (isSelected) TurquoisePrimary.copy(alpha = 0.14f) else Color(0xFFF8FAFC),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (isSelected) TurquoisePrimary else Slate200
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag(if (currentOnly) "revenue_cycle_current_only" else "revenue_cycle_all")
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = label,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                            color = if (isSelected) TurquoiseDark else Slate700,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     Spacer(modifier = Modifier.height(14.dp))
 
                     if (activeSlots.isEmpty()) {
@@ -916,10 +1033,11 @@ fun RevenueAnalyticsTabContent(
                             )
                         }
                     } else {
-                        // Çoklu Çizgi + Area Grafik (Saf Compose Canvas - Path yapısı korunur)
+                        // Çoklu Çizgi + Area Grafik (Saf Compose Canvas - Dönem sıfırlamasında çizgi kırılır)
                         MultiLineRevenueCanvasChart(
                             slots = activeSlots,
                             maxAxisValue = activeMaxAxisValue,
+                            isDailyMode = chartMode == RevenueChartMode.DAILY_SALES,
                             selectedIndex = selectedSlotIndex,
                             onSelectIndex = { idx ->
                                 selectedSlotIndex = if (selectedSlotIndex == idx) null else idx
@@ -963,17 +1081,20 @@ fun RevenueAnalyticsTabContent(
                                         SelectedDateValuePill(
                                             label = "Gıda",
                                             value = activeSlot.gidaRevenue,
-                                            color = GidaLineColor
+                                            color = GidaLineColor,
+                                            isSignedDaily = chartMode == RevenueChartMode.DAILY_SALES
                                         )
                                         SelectedDateValuePill(
                                             label = "Dolap",
                                             value = activeSlot.dolapRevenue,
-                                            color = DolapLineColor
+                                            color = DolapLineColor,
+                                            isSignedDaily = chartMode == RevenueChartMode.DAILY_SALES
                                         )
                                         SelectedDateValuePill(
                                             label = "Gıda Dışı",
                                             value = activeSlot.gidaDisiRevenue,
-                                            color = GidaDisiLineColor
+                                            color = GidaDisiLineColor,
+                                            isSignedDaily = chartMode == RevenueChartMode.DAILY_SALES
                                         )
                                     }
                                 }
@@ -1378,15 +1499,15 @@ private fun RevenueCategoryKpiCard(
                 // Günlük Satış / Son Gelişim Farkı (Son Ciro - Önceki Ciro)
                 val dailyDiff = kpi.dailyDiff
                 if (dailyDiff != null) {
-                    val roundedDiff = dailyDiff.roundToInt()
+                    val roundedDiff = dailyDiff.roundToLong()
                     val diffTextColor = when {
-                        roundedDiff > 0 -> PositiveDiffColor
-                        roundedDiff < 0 -> NegativeDiffColor
+                        roundedDiff > 0L -> PositiveDiffColor
+                        roundedDiff < 0L -> NegativeDiffColor
                         else -> Slate700
                     }
                     val diffBadgeBg = when {
-                        roundedDiff > 0 -> Color(0xFF16A34A).copy(alpha = 0.12f)
-                        roundedDiff < 0 -> Color(0xFFDC2626).copy(alpha = 0.12f)
+                        roundedDiff > 0L -> Color(0xFF16A34A).copy(alpha = 0.12f)
+                        roundedDiff < 0L -> Color(0xFFDC2626).copy(alpha = 0.12f)
                         else -> Slate100
                     }
                     val formattedDiff = formatSignedDiffTl(dailyDiff)
@@ -1460,7 +1581,8 @@ private fun RevenueLegendItem(
 private fun SelectedDateValuePill(
     label: String,
     value: Double?,
-    color: Color
+    color: Color,
+    isSignedDaily: Boolean = false
 ) {
     Column(horizontalAlignment = Alignment.Start) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1478,11 +1600,21 @@ private fun SelectedDateValuePill(
                 fontWeight = FontWeight.Medium
             )
         }
+        val textValue = when {
+            value == null -> "—"
+            isSignedDaily -> formatSignedDiffTl(value)
+            else -> formatRevenueFullTl(value)
+        }
+        val valueColor = when {
+            value == null -> Slate400
+            isSignedDaily && value < 0.0 -> NegativeDiffColor
+            else -> Slate900
+        }
         Text(
-            text = value?.let { formatRevenueFullTl(it) } ?: "—",
+            text = textValue,
             fontSize = 11.5.sp,
             fontWeight = FontWeight.Bold,
-            color = if (value != null) Slate900 else Slate400
+            color = valueColor
         )
     }
 }
@@ -1491,6 +1623,7 @@ private fun SelectedDateValuePill(
 private fun MultiLineRevenueCanvasChart(
     slots: List<RevenueTimelineSlot>,
     maxAxisValue: Double,
+    isDailyMode: Boolean,
     selectedIndex: Int?,
     onSelectIndex: (Int) -> Unit,
     modifier: Modifier = Modifier
@@ -1635,84 +1768,139 @@ private fun MultiLineRevenueCanvasChart(
             )
         }
 
-        // 3. Her kategori için (x, y) noktalarını hazırla
-        val seriesConfigs = listOf(
-            GidaLineColor to slots.mapIndexedNotNull { idx, slot ->
-                slot.gidaRevenue?.let { rev -> idx to Offset(xForIndex(idx), yForRevenue(rev)) }
-            },
-            DolapLineColor to slots.mapIndexedNotNull { idx, slot ->
-                slot.dolapRevenue?.let { rev -> idx to Offset(xForIndex(idx), yForRevenue(rev)) }
-            },
-            GidaDisiLineColor to slots.mapIndexedNotNull { idx, slot ->
-                slot.gidaDisiRevenue?.let { rev -> idx to Offset(xForIndex(idx), yForRevenue(rev)) }
+        // 2b. Dönem sıfırlama noktalarına ince dikey ayırıcı çizgi (Toplam Ciro görünümünde)
+        if (!isDailyMode) {
+            val resetMarkerStyle = TextStyle(
+                color = Slate500,
+                fontSize = 8.5.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = fontFamily
+            )
+            val resetIndices = slots.indices.filter { idx ->
+                idx > 0 && (slots[idx].gidaIsReset || slots[idx].dolapIsReset || slots[idx].gidaDisiIsReset)
             }
-        )
-
-        // 3a. Area Chart Dolgusu (hafif alpha = 0.1f saydamlık)
-        seriesConfigs.forEach { (color, points) ->
-            if (points.size >= 2) {
-                val areaPath = Path().apply {
-                    moveTo(points.first().second.x, plotBottom)
-                    points.forEach { (_, pt) ->
-                        lineTo(pt.x, pt.y)
-                    }
-                    lineTo(points.last().second.x, plotBottom)
-                    close()
-                }
-                drawPath(
-                    path = areaPath,
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            color.copy(alpha = 0.12f),
-                            color.copy(alpha = 0.01f)
-                        ),
-                        startY = topPadding,
-                        endY = plotBottom
-                    )
+            resetIndices.forEach { idx ->
+                val rx = xForIndex(idx)
+                drawLine(
+                    color = Slate400.copy(alpha = 0.55f),
+                    start = Offset(rx, topPadding),
+                    end = Offset(rx, plotBottom),
+                    strokeWidth = 1.1.dp.toPx(),
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(5f, 5f), 0f)
                 )
+                if (resetIndices.size == 1) {
+                    val measured = textMeasurer.measure(text = "Yeni Dönem", style = resetMarkerStyle)
+                    val tx = (rx - measured.size.width / 2f)
+                        .coerceIn(leftPadding, size.width - rightPadding - measured.size.width)
+                    drawText(
+                        textLayoutResult = measured,
+                        topLeft = Offset(tx, (topPadding - measured.size.height - 1.dp.toPx()).coerceAtLeast(0f))
+                    )
+                }
             }
         }
 
-        // 3b. Noktaları Birleştiren Çizgiler (Path + moveTo / lineTo + 3.dp Stroke)
-        val lineStrokeWidth = 3.dp.toPx()
-        seriesConfigs.forEach { (color, points) ->
-            if (points.size >= 2) {
-                val linePath = Path().apply {
-                    moveTo(points.first().second.x, points.first().second.y)
-                    for (i in 1 until points.size) {
-                        lineTo(points[i].second.x, points[i].second.y)
+        // 3. Her kategori için dönem bazlı kırılmış segmentler oluştur (eski dönemden yeni döneme dikey uçurum çizme!)
+        fun buildSegments(
+            valueSelector: (RevenueTimelineSlot) -> Double?,
+            resetSelector: (RevenueTimelineSlot) -> Boolean
+        ): List<List<Pair<Int, Offset>>> {
+            val segments = mutableListOf<MutableList<Pair<Int, Offset>>>()
+            var currentSegment = mutableListOf<Pair<Int, Offset>>()
+            slots.forEachIndexed { idx, slot ->
+                val rev = valueSelector(slot)
+                if (rev != null) {
+                    if (!isDailyMode && resetSelector(slot) && currentSegment.isNotEmpty()) {
+                        segments.add(currentSegment)
+                        currentSegment = mutableListOf()
                     }
+                    val safePlotVal = if (isDailyMode) rev.coerceAtLeast(0.0) else rev
+                    currentSegment.add(idx to Offset(xForIndex(idx), yForRevenue(safePlotVal)))
                 }
-                drawPath(
-                    path = linePath,
-                    color = color,
-                    style = Stroke(
-                        width = lineStrokeWidth,
-                        cap = StrokeCap.Round,
-                        join = StrokeJoin.Round
+            }
+            if (currentSegment.isNotEmpty()) {
+                segments.add(currentSegment)
+            }
+            return segments
+        }
+
+        val seriesConfigs = listOf(
+            GidaLineColor to buildSegments({ it.gidaRevenue }, { it.gidaIsReset }),
+            DolapLineColor to buildSegments({ it.dolapRevenue }, { it.dolapIsReset }),
+            GidaDisiLineColor to buildSegments({ it.gidaDisiRevenue }, { it.gidaDisiIsReset })
+        )
+
+        // 3a. Area Chart Dolgusu (her dönem segmenti için ayrı)
+        seriesConfigs.forEach { (color, segments) ->
+            segments.forEach { points ->
+                if (points.size >= 2) {
+                    val areaPath = Path().apply {
+                        moveTo(points.first().second.x, plotBottom)
+                        points.forEach { (_, pt) ->
+                            lineTo(pt.x, pt.y)
+                        }
+                        lineTo(points.last().second.x, plotBottom)
+                        close()
+                    }
+                    drawPath(
+                        path = areaPath,
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                color.copy(alpha = 0.12f),
+                                color.copy(alpha = 0.01f)
+                            ),
+                            startY = topPadding,
+                            endY = plotBottom
+                        )
                     )
-                )
+                }
+            }
+        }
+
+        // 3b. Noktaları Birleştiren Çizgiler (her dönem segmenti için ayrı)
+        val lineStrokeWidth = 3.dp.toPx()
+        seriesConfigs.forEach { (color, segments) ->
+            segments.forEach { points ->
+                if (points.size >= 2) {
+                    val linePath = Path().apply {
+                        moveTo(points.first().second.x, points.first().second.y)
+                        for (i in 1 until points.size) {
+                            lineTo(points[i].second.x, points[i].second.y)
+                        }
+                    }
+                    drawPath(
+                        path = linePath,
+                        color = color,
+                        style = Stroke(
+                            width = lineStrokeWidth,
+                            cap = StrokeCap.Round,
+                            join = StrokeJoin.Round
+                        )
+                    )
+                }
             }
         }
 
         // 3c. Birleşim Noktalarına Yuvarlak Noktalar (Dot)
         val outerDotRadius = 5.dp.toPx()
         val innerDotRadius = 3.4.dp.toPx()
-        seriesConfigs.forEach { (color, points) ->
-            points.forEach { (idx, center) ->
-                val isSelected = idx == selectedIndex
-                val haloRadius = if (isSelected) 6.8.dp.toPx() else outerDotRadius
-                val coreRadius = if (isSelected) 4.6.dp.toPx() else innerDotRadius
-                drawCircle(
-                    color = Color.White,
-                    radius = haloRadius,
-                    center = center
-                )
-                drawCircle(
-                    color = color,
-                    radius = coreRadius,
-                    center = center
-                )
+        seriesConfigs.forEach { (color, segments) ->
+            segments.forEach { points ->
+                points.forEach { (idx, center) ->
+                    val isSelected = idx == selectedIndex
+                    val haloRadius = if (isSelected) 6.8.dp.toPx() else outerDotRadius
+                    val coreRadius = if (isSelected) 4.6.dp.toPx() else innerDotRadius
+                    drawCircle(
+                        color = Color.White,
+                        radius = haloRadius,
+                        center = center
+                    )
+                    drawCircle(
+                        color = color,
+                        radius = coreRadius,
+                        center = center
+                    )
+                }
             }
         }
     }

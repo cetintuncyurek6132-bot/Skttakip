@@ -64,7 +64,7 @@ import com.example.ui.theme.TurquoisePrimary
 import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.abs
-import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 data class RevenueHistoryItem(
     val audit: InventoryAuditEntity,
@@ -81,16 +81,16 @@ data class RevenueHistoryItem(
 private fun formatModalRevenueTl(amount: Double): String {
     val safe = if (amount.isNaN() || amount.isInfinite() || amount < 0.0) 0.0 else amount
     val nf = NumberFormat.getIntegerInstance(Locale.forLanguageTag("tr-TR"))
-    return "₺${nf.format(safe.roundToInt())}"
+    return "₺${nf.format(safe.roundToLong())}"
 }
 
 private fun formatModalSignedDiffTl(diff: Double): String {
     val safe = if (diff.isNaN() || diff.isInfinite()) 0.0 else diff
     val nf = NumberFormat.getIntegerInstance(Locale.forLanguageTag("tr-TR"))
-    val rounded = safe.roundToInt()
+    val rounded = safe.roundToLong()
     return when {
-        rounded > 0 -> "+₺${nf.format(rounded)}"
-        rounded < 0 -> "-₺${nf.format(abs(rounded))}"
+        rounded > 0L -> "+₺${nf.format(rounded)}"
+        rounded < 0L -> "-₺${nf.format(abs(rounded))}"
         else -> "₺0"
     }
 }

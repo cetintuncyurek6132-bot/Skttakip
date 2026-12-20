@@ -363,4 +363,155 @@ class AnalyticsCalculationTest {
         assertEquals(1, dataset.dailySlots.size)
         assertEquals(10_000.0, dataset.dailySlots.last().gidaRevenue ?: 0.0, 0.01)
     }
+
+    @Test
+    fun cycleResetScreenshot2Scenario_marksResetSegmentsAndComputesAccurateDailySales() {
+        val nov15 = millisFor(2026, 11, 15)
+        val dec4 = millisFor(2026, 12, 4)
+        val dec6 = millisFor(2026, 12, 6)
+        val dec19 = millisFor(2026, 12, 19)
+        val dec20 = millisFor(2026, 12, 20)
+
+        val audits = listOf(
+            // GIDA: eski döngü 3.3M -> yeni döngü 100K -> 431.868 -> 469.791 (+37.923/gün)
+            InventoryAuditEntity(id = 1, category = "GIDA", auditDateMillis = nov15, revenue = 2_500_000.0, createdAt = nov15, updatedAt = nov15),
+            InventoryAuditEntity(id = 2, category = "GIDA", auditDateMillis = nov15, revenue = 3_320_000.0, createdAt = dec4, updatedAt = dec4),
+            InventoryAuditEntity(id = 3, category = "GIDA", auditDateMillis = dec6, revenue = 100_000.0, createdAt = dec6, updatedAt = dec6),
+            InventoryAuditEntity(id = 4, category = "GIDA", auditDateMillis = dec6, revenue = 431_868.0, createdAt = dec19, updatedAt = dec19),
+            InventoryAuditEntity(id = 5, category = "GIDA", auditDateMillis = dec6, revenue = 469_791.0, createdAt = dec20, updatedAt = dec20),
+            // DOLAP: eski döngü 360K -> yeni döngü 15K -> 154.412 -> 168.405 (+13.993/gün)
+            InventoryAuditEntity(id = 6, category = "DOLAP", auditDateMillis = nov15, revenue = 360_000.0, createdAt = dec4, updatedAt = dec4),
+            InventoryAuditEntity(id = 7, category = "DOLAP", auditDateMillis = dec6, revenue = 15_000.0, createdAt = dec6, updatedAt = dec6),
+            InventoryAuditEntity(id = 8, category = "DOLAP", auditDateMillis = dec6, revenue = 154_412.0, createdAt = dec19, updatedAt = dec19),
+            InventoryAuditEntity(id = 9, category = "DOLAP", auditDateMillis = dec6, revenue = 168_405.0, createdAt = dec20, updatedAt = dec20),
+            // GIDA DIŞI: sıfırlama yok, kesintisiz yükseliş
+            InventoryAuditEntity(id = 10, category = "GIDA DIŞI", auditDateMillis = nov15, revenue = 500_000.0, createdAt = nov15, updatedAt = nov15),
+            InventoryAuditEntity(id = 11, category = "GIDA DIŞI", auditDateMillis = nov15, revenue = 930_000.0, createdAt = dec4, updatedAt = dec4),
+            InventoryAuditEntity(id = 12, category = "GIDA DIŞI", auditDateMillis = nov15, revenue = 1_193_925.0, createdAt = dec19, updatedAt = dec19),
+            InventoryAuditEntity(id = 13, category = "GIDA DIŞI", auditDateMillis = nov15, revenue = 1_215_262.0, createdAt = dec20, updatedAt = dec20)
+        )
+
+        val dataset = buildRevenueChartDataset(audits, zoneId = testZone, locale = trLocale)
+
+        assertTrue(dataset.hasAnyCycleReset)
+        assertNotNull(dataset.latestCycleResetTimestamp)
+
+        // Grafik slotlarında 06 Ara sıfırlama olarak işaretlenmeli (Gıda ve Dolap için true, Gıda Dışı için false)
+        val dec6Slot = dataset.totalSlots.first { it.shortLabel == "06 Ara" }
+        assertTrue(dec6Slot.gidaIsReset)
+        assertTrue(dec6Slot.dolapIsReset)
+        assertTrue(!dec6Slot.gidaDisiIsReset)
+
+        // Günlük satış rakamları KPI ve geçmişle birebir aynı olmalı
+        assertEquals(37_923.0, dataset.gidaKpi.dailyDiff ?: 0.0, 0.01)
+        assertEquals(13_993.0, dataset.dolapKpi.dailyDiff ?: 0.0, 0.01)
+        assertEquals(21_337.0, dataset.gidaDisiKpi.dailyDiff ?: 0.0, 0.01)
+
+        val latestGidaHistory = dataset.historyItems.first { it.audit.id == 5 }
+        assertEquals(37_923.0, latestGidaHistory.dailySales ?: 0.0, 0.01)
+    }
+
+    @Test
+    fun smallDownwardTypoCorrection_doesNotTriggerFalseCycleResetSpike() {
+        val nov15 = millisFor(2026, 11, 15)
+        val dec5 = millisFor(2026, 12, 5)
+        val dec6 = millisFor(2026, 12, 6)
+
+        val audits = listOf(
+            InventoryAuditEntity(id = 1, category = "GIDA", auditDateMillis = nov15, revenue = 2_500_000.0, createdAt = nov15, updatedAt = nov15),
+            InventoryAuditEntity(id = 2, category = "GIDA", auditDateMillis = nov15, revenue = 3_320_895.0, createdAt = dec5, updatedAt = dec5),
+            // Küçük düzeltme: 10.000 TL geri alındı -> +3.310.895 gibi sahte sıçrama olmamalı!
+            InventoryAuditEntity(id = 3, category = "GIDA", auditDateMillis = nov15, revenue = 3_310_895.0, createdAt = dec6, updatedAt = dec6)
+        )
+
+        val dataset = buildRevenueChartDataset(audits, zoneId = testZone, locale = trLocale)
+
+        assertTrue(!dataset.hasAnyCycleReset)
+        assertEquals(-10_000.0, dataset.gidaKpi.dailyDiff ?: 0.0, 0.01)
+        assertEquals(-10_000.0, dataset.dailySlots.last().gidaRevenue ?: 0.0, 0.01)
+    }
+
+    @Test
+    fun cycleResetWithStaleLockedOldAuditDate_doesNotDivideByOldCycleDays() {
+        val nov15 = millisFor(2026, 11, 15)
+        val dec4 = millisFor(2026, 12, 4)
+        val dec6 = millisFor(2026, 12, 6)
+
+        val audits = listOf(
+            InventoryAuditEntity(id = 1, category = "GIDA", auditDateMillis = nov15, revenue = 3_300_000.0, createdAt = dec4, updatedAt = dec4),
+            // Eski döngüden kilitli kalan nov15 tarihiyle başlayan yeni dönem kaydı (42.000 TL)
+            InventoryAuditEntity(id = 2, category = "GIDA", auditDateMillis = nov15, revenue = 42_000.0, createdAt = dec6, updatedAt = dec6)
+        )
+
+        val dataset = buildRevenueChartDataset(audits, zoneId = testZone, locale = trLocale)
+
+        assertTrue(dataset.hasAnyCycleReset)
+        assertEquals(42_000.0, dataset.gidaKpi.dailyDiff ?: 0.0, 0.01)
+        assertEquals(1L, dataset.gidaKpi.daysBetween)
+    }
+
+    @Test
+    fun fireAnalyticsSummary_mergesNoBarcodeLogsByNameAndPrefersActiveProductPrice() {
+        val todayMidnight = millisFor(2026, 12, 20, hour = 0)
+        val inPeriodTs = todayMidnight - (2 * 86400000L)
+        val products = listOf(
+            Product(id = 1, barkod = "8691111111111", urunKodu = "5001", urunAdi = "Peynir", kategori = "Dolap", sktTarihi = todayMidnight + 86400000L, stokAdedi = 3, fiyat = 100.0, isDeleted = false),
+            // Silinmiş eski kayıt aktif ürünün fiyatını ezmemeli
+            Product(id = 2, barkod = "8691111111111", urunKodu = "5001", urunAdi = "Peynir", kategori = "Dolap", sktTarihi = todayMidnight + 86400000L, stokAdedi = 0, fiyat = 999.0, isDeleted = true)
+        )
+        val logs = listOf(
+            StockLog(id = 1, barcode = "8691111111111", productName = "Peynir", actionType = "FIRE", quantity = 2, sktDate = null, daysRemaining = null, timestamp = inPeriodTs),
+            StockLog(id = 2, barcode = "NO_BARCODE_abc", productName = "Poğaça", actionType = "FIRE", quantity = 3, sktDate = null, daysRemaining = null, timestamp = inPeriodTs),
+            StockLog(id = 3, barcode = "NO_BARCODE_xyz", productName = "Poğaça", actionType = "FIRE", quantity = 4, sktDate = null, daysRemaining = null, timestamp = inPeriodTs)
+        )
+
+        val summary = computeFireAnalyticsSummary(
+            products = products,
+            stockLogs = logs,
+            selectedDays = 30,
+            todayMidnight = todayMidnight
+        )
+
+        // Aktif fiyat 100 TL * 2 = 200 TL (silinmiş 999 TL değil!)
+        assertEquals(200.0, summary.fireLossCost, 0.01)
+        // İki farklı NO_BARCODE_ kimliği tek "Poğaça" satırında birleşmeli (3 + 4 = 7)
+        val pogacaStat = summary.topFiredProducts.first { it.name == "Poğaça" }
+        assertEquals(7, pogacaStat.quantity)
+    }
+
+    @Test
+    fun fireAnalyticsSummary_deduplicatesLeadingZeroBatches_handlesPrevZeroAsNew_andLargeCurrency() {
+        val todayMidnight = millisFor(2026, 12, 20, hour = 0)
+        val inPeriodTs = todayMidnight - (2 * 86400000L)
+        val sharedSkt = todayMidnight + (5 * 86400000L)
+
+        val products = listOf(
+            Product(id = 1, barkod = "08690000123", urunKodu = "1001", urunAdi = "Süt 1L", kategori = "Dolap", sktTarihi = sharedSkt, stokAdedi = 5, fiyat = 40.0),
+            Product(id = 2, barkod = "8690000123", urunKodu = "1001", urunAdi = "Süt 1L", kategori = "Dolap", sktTarihi = sharedSkt, stokAdedi = 3, fiyat = 40.0),
+            Product(id = 3, barkod = "no_barcode_1", urunKodu = "", urunAdi = "Simit", kategori = "Ekmek", sktTarihi = sharedSkt, stokAdedi = 4, fiyat = 15.0),
+            Product(id = 4, barkod = "NO_BARCODE_2", urunKodu = "", urunAdi = "simit", kategori = "Ekmek", sktTarihi = sharedSkt, stokAdedi = 2, fiyat = 15.0)
+        )
+        val logs = listOf(
+            StockLog(id = 1, barcode = "8690000123", productName = "Süt 1L", actionType = "SATIS", quantity = 3, sktDate = null, daysRemaining = null, timestamp = inPeriodTs),
+            StockLog(id = 2, barcode = "no_barcode_1", productName = "Simit", actionType = "FIRE", quantity = 1, sktDate = null, daysRemaining = null, timestamp = inPeriodTs)
+        )
+
+        val summary = computeFireAnalyticsSummary(
+            products = products,
+            stockLogs = logs,
+            selectedDays = 30,
+            todayMidnight = todayMidnight
+        )
+
+        // Baştaki sıfır farklılığı ve küçük/büyük harf NO_BARCODE_ tekrar sayılmamalı (toplam 2 parti)
+        assertEquals(2, summary.totalBatchCount)
+        // Önceki dönem verisi yokken sahte "↑ %75" yerine "Yeni" yazmalı
+        assertEquals("Yeni", summary.soldTrendBadgeText)
+        assertEquals("Yeni", summary.fireTrendBadgeText)
+
+        // Int.MAX_VALUE üstü tutarlarda taşma olmamalı
+        val formattedLarge = com.example.ui.screens.formatTurkishCurrency(3_500_000_000.0)
+        assertEquals("₺3.500.000.000", formattedLarge)
+    }
 }
+
