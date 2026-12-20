@@ -489,135 +489,145 @@ fun InventoryTrackingScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.White)
+            .background(Slate50)
             .statusBarsPadding()
             .testTag("inventory_tracking_screen")
     ) {
-        // 1. ÜST BAR: "Envanter Takibi" başlığı + Yeni Ekle butonu
+        // 1. ÜST BAR: Kurumsal Başlık + Ekle ve Analiz Aksiyonları
         Surface(
             color = Color.White,
-            shadowElevation = 1.dp,
+            shadowElevation = 0.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .clickable { onBackClick() }
-                            .testTag("inventory_tracking_back_button"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = Slate50,
-                            modifier = Modifier.size(40.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = "Geri",
-                                    tint = Slate900,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        }
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column {
-                        Text(
-                            text = "Envanter Takibi",
-                            fontSize = 19.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = Slate900,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "Parçalı (90g) & Sürekli (Haftalık) analiz",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = Slate700,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Surface(
-                        onClick = {
-                            editingAuditForModal = null
-                            isWeeklyEntryModalMode = false
-                            val isContinuousTabSelected = selectedTabIndex == 1
-                            isContinuousModalMode = isContinuousTabSelected
-                            isBulkContinuousModalMode = isContinuousTabSelected
-                            selectedContinuousCategoryForModal = null
-                            weeklyLockedDateMillis = null
-                            weeklyInitialTargetRatio = null
-                            singleAuditInitialPeriod = ""
-                            activeCategoryForAddModal = if (isContinuousTabSelected) "ET_TAVUK" else "GIDA"
-                        },
-                        shape = RoundedCornerShape(12.dp),
-                        color = TurquoisePrimary.copy(alpha = 0.14f),
-                        border = BorderStroke(1.dp, TurquoisePrimary.copy(alpha = 0.35f)),
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("inventory_tracking_add_button")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Add,
-                                contentDescription = "Envanter Ekle",
-                                tint = TurquoiseDark,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "Ekle",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = TurquoiseDark
-                            )
-                        }
-                    }
-
-                    IconButton(
-                        onClick = onNavigateToAnalytics,
-                        modifier = Modifier.testTag("inventory_to_analytics_button")
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(38.dp)
+                                .size(48.dp)
                                 .clip(CircleShape)
-                                .background(Slate200.copy(alpha = 0.6f)),
+                                .clickable { onBackClick() }
+                                .testTag("inventory_tracking_back_button"),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Analytics,
-                                contentDescription = "Analiz Sayfasına Git",
-                                tint = Slate900,
-                                modifier = Modifier.size(21.dp)
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = Slate50,
+                                border = BorderStroke(1.dp, Slate200),
+                                modifier = Modifier.size(38.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                        contentDescription = "Geri",
+                                        tint = Slate900,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Envanter Takibi",
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = (-0.2).sp,
+                                color = Slate900,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "Dönemlik ve sürekli fire analizi",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Slate700.copy(alpha = 0.78f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Surface(
+                            onClick = {
+                                editingAuditForModal = null
+                                isWeeklyEntryModalMode = false
+                                val isContinuousTabSelected = selectedTabIndex == 1
+                                isContinuousModalMode = isContinuousTabSelected
+                                isBulkContinuousModalMode = isContinuousTabSelected
+                                selectedContinuousCategoryForModal = null
+                                weeklyLockedDateMillis = null
+                                weeklyInitialTargetRatio = null
+                                singleAuditInitialPeriod = ""
+                                activeCategoryForAddModal = if (isContinuousTabSelected) "ET_TAVUK" else "GIDA"
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            color = TurquoiseDark,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("inventory_tracking_add_button")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Add,
+                                    contentDescription = "Envanter Ekle",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "Ekle",
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
+                            }
+                        }
+
+                        IconButton(
+                            onClick = onNavigateToAnalytics,
+                            modifier = Modifier.testTag("inventory_to_analytics_button")
+                        ) {
+                            Surface(
+                                modifier = Modifier.size(38.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                color = Slate50,
+                                border = BorderStroke(1.dp, Slate200)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.Analytics,
+                                        contentDescription = "Analiz Sayfasına Git",
+                                        tint = Slate900,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(Slate200)
+                )
             }
         }
 
@@ -629,10 +639,10 @@ fun InventoryTrackingScreen(
             onEditCombinedTargetClick = { editingTargetDialogType = "COMBINED" },
             moneyFormatter = moneyFormatter,
             ratioFormatter = ratioFormatter,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+            modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 10.dp)
         )
 
-        // 3. SEKME YAPISI: "Periyodik Envanter" / "Sürekli Envanter"
+        // 3. SEKME YAPISI: "Parçalı Envanter" / "Sürekli Envanter"
         InventoryTrackingTabRow(
             selectedTabIndex = selectedTabIndex,
             onTabSelected = { selectedTabIndex = it },

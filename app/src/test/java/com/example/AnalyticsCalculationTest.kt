@@ -63,8 +63,13 @@ class AnalyticsCalculationTest {
         assertEquals(10_000.0, dataset.dolapKpi.dailyDiff ?: 0.0, 0.01)
         assertEquals(4L, dataset.dolapKpi.daysBetween)
 
-        assertEquals(1, dataset.dailySlots.size)
-        assertEquals(15_000.0, dataset.dailySlots.first().gidaRevenue ?: 0.0, 0.01)
+        // Giriş günü (05 Ara) hariç tamamlanan günlere dağıtılmalı:
+        // DOLAP: 01–04 Ara (4 gün x 10.000), GIDA: 04 Ara (1 gün x 15.000)
+        assertEquals(4, dataset.dailySlots.size)
+        assertEquals(listOf("01 Ara", "02 Ara", "03 Ara", "04 Ara"), dataset.dailySlots.map { it.shortLabel })
+        assertEquals(15_000.0, dataset.dailySlots.last().gidaRevenue ?: 0.0, 0.01)
+        assertEquals(10_000.0, dataset.dailySlots.last().dolapRevenue ?: 0.0, 0.01)
+        assertEquals(null, dataset.dailySlots.first().gidaRevenue)
         assertEquals(10_000.0, dataset.dailySlots.first().dolapRevenue ?: 0.0, 0.01)
         assertTrue(dataset.dailyMaxAxisValue >= 15_000.0)
         assertEquals(2, dataset.historyItems.size)
@@ -102,9 +107,10 @@ class AnalyticsCalculationTest {
         assertEquals(4L, dataset.gidaKpi.daysBetween)
 
         assertEquals(2, dataset.totalSlots.size)
-        // Baseline slot (dec1) must NOT plot a bogus 0.0 point on the daily sales chart
-        assertEquals(1, dataset.dailySlots.size)
-        assertEquals(10_000.0, dataset.dailySlots.first().gidaRevenue ?: 0.0, 0.01)
+        // 01 Ara -> 05 Ara = 4 tamamlanmış satış günü: 01, 02, 03, 04 Ara (05 Ara hariç!)
+        assertEquals(4, dataset.dailySlots.size)
+        assertEquals(listOf("01 Ara", "02 Ara", "03 Ara", "04 Ara"), dataset.dailySlots.map { it.shortLabel })
+        assertTrue(dataset.dailySlots.all { kotlin.math.abs((it.gidaRevenue ?: 0.0) - 10_000.0) < 0.01 })
     }
 
     @Test
@@ -144,7 +150,9 @@ class AnalyticsCalculationTest {
 
         assertEquals(210_000.0, dataset.gidaKpi.latestRevenue, 0.01)
         assertEquals(10_000.0, dataset.gidaKpi.dailyDiff ?: 0.0, 0.01)
-        assertEquals(2, dataset.dailySlots.size)
+        // 16 Kas -> 06 Ara arası 20 tamamlanmış satış günü (06 Ara hariç, son gün 05 Ara)
+        assertEquals(20, dataset.dailySlots.size)
+        assertEquals("05 Ara", dataset.dailySlots.last().shortLabel)
         assertEquals(10_000.0, dataset.dailySlots.last().gidaRevenue ?: 0.0, 0.01)
     }
 
@@ -308,9 +316,9 @@ class AnalyticsCalculationTest {
         assertEquals(10L, dataset.gidaDisiKpi.daysBetween)
         assertEquals(22_974.7, dataset.gidaDisiKpi.dailyDiff ?: 0.0, 0.01)
 
-        // Grafik son nokta (06 Ara) hiçbir kategoride 0'a çakılmamalı ve aynı gün #1/#2 çoğaltmamalı
+        // Grafik son nokta (05 Ara; 06 Ara cirosu ertesi gün çıkar) hiçbir kategoride 0'a çakılmamalı
         val lastDailySlot = dataset.dailySlots.last()
-        assertEquals("06 Ara", lastDailySlot.shortLabel)
+        assertEquals("05 Ara", lastDailySlot.shortLabel)
         assertEquals(39_600.0, lastDailySlot.gidaRevenue ?: 0.0, 0.01)
         assertEquals(16_619.0, lastDailySlot.dolapRevenue ?: 0.0, 0.01)
         assertEquals(22_974.7, lastDailySlot.gidaDisiRevenue ?: 0.0, 0.01)
@@ -360,7 +368,9 @@ class AnalyticsCalculationTest {
 
         assertEquals(140_000.0, dataset.gidaKpi.latestRevenue, 0.01)
         assertEquals(10_000.0, dataset.gidaKpi.dailyDiff ?: 0.0, 0.01)
-        assertEquals(1, dataset.dailySlots.size)
+        // 01 Ara -> 05 Ara = 4 tamamlanmış gün: 01–04 Ara
+        assertEquals(4, dataset.dailySlots.size)
+        assertEquals("04 Ara", dataset.dailySlots.last().shortLabel)
         assertEquals(10_000.0, dataset.dailySlots.last().gidaRevenue ?: 0.0, 0.01)
     }
 
@@ -512,6 +522,58 @@ class AnalyticsCalculationTest {
         // Int.MAX_VALUE üstü tutarlarda taşma olmamalı
         val formattedLarge = com.example.ui.screens.formatTurkishCurrency(3_500_000_000.0)
         assertEquals("₺3.500.000.000", formattedLarge)
+    }
+
+    @Test
+    fun dailySales_consecutiveDays_100kTo123765_attributesSalesToPreviousDayOnly() {
+        val dec18 = millisFor(2026, 12, 18)
+        val dec19 = millisFor(2026, 12, 19)
+
+        val audits = listOf(
+            InventoryAuditEntity(id = 1, category = "DOLAP", auditDateMillis = dec18, revenue = 100_000.0, createdAt = dec18, updatedAt = dec18),
+            InventoryAuditEntity(id = 2, category = "DOLAP", auditDateMillis = dec19, revenue = 123_765.0, createdAt = dec19, updatedAt = dec19)
+        )
+
+        val dataset = buildRevenueChartDataset(audits, zoneId = testZone, locale = trLocale)
+
+        assertEquals(123_765.0, dataset.dolapKpi.latestRevenue, 0.01)
+        assertEquals(23_765.0, dataset.dolapKpi.dailyDiff ?: 0.0, 0.01)
+        assertEquals(1L, dataset.dolapKpi.daysBetween)
+        assertEquals("18 Ara", dataset.dolapKpi.coveredPeriodLabel)
+
+        // 19 Ara henüz kapanmadığı için yalnızca 18 Ara çizilmeli
+        assertEquals(1, dataset.dailySlots.size)
+        assertEquals("18 Ara", dataset.dailySlots.first().shortLabel)
+        assertEquals(23_765.0, dataset.dailySlots.first().dolapRevenue ?: 0.0, 0.01)
+
+        val latestHistory = dataset.historyItems.first { it.audit.id == 2 }
+        assertEquals("18 Ara", latestHistory.coveredPeriodLabel)
+    }
+
+    @Test
+    fun dailySales_twoDayGap_17DecTo19Dec_splitsAcross17And18AndExcludes19() {
+        val dec17 = millisFor(2026, 12, 17)
+        val dec19 = millisFor(2026, 12, 19)
+
+        val audits = listOf(
+            InventoryAuditEntity(id = 1, category = "DOLAP", auditDateMillis = dec17, revenue = 100_000.0, createdAt = dec17, updatedAt = dec17),
+            InventoryAuditEntity(id = 2, category = "DOLAP", auditDateMillis = dec19, revenue = 141_256.0, createdAt = dec19, updatedAt = dec19)
+        )
+
+        val dataset = buildRevenueChartDataset(audits, zoneId = testZone, locale = trLocale)
+
+        assertEquals(141_256.0, dataset.dolapKpi.latestRevenue, 0.01)
+        assertEquals(20_628.0, dataset.dolapKpi.dailyDiff ?: 0.0, 0.01)
+        assertEquals(2L, dataset.dolapKpi.daysBetween)
+        assertEquals("17–18 Ara", dataset.dolapKpi.coveredPeriodLabel)
+
+        // 18 Ara girilmediğinde fark (41.256) 17 Ara ve 18 Ara'ya bölünür; 19 Ara hesaba katılmaz
+        assertEquals(listOf("17 Ara", "18 Ara"), dataset.dailySlots.map { it.shortLabel })
+        assertEquals(20_628.0, dataset.dailySlots[0].dolapRevenue ?: 0.0, 0.01)
+        assertEquals(20_628.0, dataset.dailySlots[1].dolapRevenue ?: 0.0, 0.01)
+
+        val latestHistory = dataset.historyItems.first { it.audit.id == 2 }
+        assertEquals("17–18 Ara (2g)", latestHistory.coveredPeriodLabel)
     }
 }
 

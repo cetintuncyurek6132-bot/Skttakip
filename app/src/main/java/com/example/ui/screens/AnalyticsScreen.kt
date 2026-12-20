@@ -39,6 +39,7 @@ import androidx.compose.ui.platform.testTag
 import com.example.data.InventoryAuditEntity
 import com.example.data.Product
 import com.example.data.StockLog
+import com.example.ui.components.AutoSizeMetricText
 import com.example.ui.theme.*
 import com.example.util.rememberTodayMidnight
 import java.text.NumberFormat
@@ -355,60 +356,92 @@ fun AnalyticsScreen(
 
     Column(modifier = Modifier.fillMaxSize().background(Slate50)) {
         // ÜST BAR VE SEKME YAPISI (Ciro / Fire)
-        Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp) {
+        Surface(color = Color.White, shadowElevation = 0.dp) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .statusBarsPadding()
-                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick = onBackClick) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Geri", tint = Slate900)
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .clickable { onBackClick() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = Slate50,
+                            border = BorderStroke(1.dp, Slate200),
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = "Geri",
+                                    tint = Slate900,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                        }
                     }
-                    Icon(Icons.Default.Analytics, contentDescription = null, tint = TurquoisePrimary, modifier = Modifier.size(20.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Satış ve Fire Analizi",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Slate900,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Satış ve Fire Analizi",
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = (-0.2).sp,
+                            color = Slate900,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "Günlük satış hızı ve fire performansı",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Slate700.copy(alpha = 0.78f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                     IconButton(
                         onClick = onNavigateToInventory,
                         modifier = Modifier.testTag("analytics_to_inventory_button")
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(Slate200.copy(alpha = 0.6f)),
-                            contentAlignment = Alignment.Center
+                        Surface(
+                            modifier = Modifier.size(38.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            color = Slate50,
+                            border = BorderStroke(1.dp, Slate200)
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Inventory2,
-                                contentDescription = "Envanter Takibine Git",
-                                tint = Slate900,
-                                modifier = Modifier.size(21.dp)
-                            )
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Default.Inventory2,
+                                    contentDescription = "Envanter Takibine Git",
+                                    tint = Slate900,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                         }
                     }
                 }
 
                 TabRow(
                     selectedTabIndex = selectedTabIndex,
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    contentColor = TurquoisePrimary,
+                    containerColor = Color.White,
+                    contentColor = TurquoiseDark,
                     indicator = { tabPositions ->
                         if (selectedTabIndex < tabPositions.size) {
                             TabRowDefaults.SecondaryIndicator(
-                                modifier = Modifier.tabIndicatorOffset(tabPositions[selectedTabIndex]),
+                                modifier = Modifier
+                                    .tabIndicatorOffset(tabPositions[selectedTabIndex])
+                                    .padding(horizontal = 24.dp),
                                 height = 3.dp,
-                                color = TurquoisePrimary
+                                color = TurquoiseDark
                             )
                         }
                     },
@@ -420,13 +453,13 @@ fun AnalyticsScreen(
                         selected = selectedTabIndex == 0,
                         onClick = { selectedTabIndex = 0 },
                         modifier = Modifier.testTag("analytics_tab_ciro"),
-                        selectedContentColor = TurquoisePrimary,
-                        unselectedContentColor = Slate500,
+                        selectedContentColor = Slate900,
+                        unselectedContentColor = Slate700.copy(alpha = 0.65f),
                         text = {
                             Text(
                                 text = "Ciro",
-                                fontSize = 14.sp,
-                                fontWeight = if (selectedTabIndex == 0) FontWeight.Bold else FontWeight.Medium
+                                fontSize = 13.5.sp,
+                                fontWeight = if (selectedTabIndex == 0) FontWeight.ExtraBold else FontWeight.SemiBold
                             )
                         }
                     )
@@ -434,13 +467,13 @@ fun AnalyticsScreen(
                         selected = selectedTabIndex == 1,
                         onClick = { selectedTabIndex = 1 },
                         modifier = Modifier.testTag("analytics_tab_fire"),
-                        selectedContentColor = TurquoisePrimary,
-                        unselectedContentColor = Slate500,
+                        selectedContentColor = Slate900,
+                        unselectedContentColor = Slate700.copy(alpha = 0.65f),
                         text = {
                             Text(
                                 text = "Fire",
-                                fontSize = 14.sp,
-                                fontWeight = if (selectedTabIndex == 1) FontWeight.Bold else FontWeight.Medium
+                                fontSize = 13.5.sp,
+                                fontWeight = if (selectedTabIndex == 1) FontWeight.ExtraBold else FontWeight.SemiBold
                             )
                         }
                     )
@@ -457,95 +490,129 @@ fun AnalyticsScreen(
         } else {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            contentPadding = PaddingValues(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // TARİH FİLTRELERİ
+            // TARİH FİLTRELERİ (Kurumsal Segmented Container)
             item {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(7, 30, 60).forEach { days ->
-                        val isSelected = selectedDays == days
-                        Surface(
-                            onClick = { selectedDays = days },
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (isSelected) TurquoisePrimary else Color.White,
-                            border = BorderStroke(1.dp, if (isSelected) TurquoisePrimary else Slate200),
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("fire_filter_${days}_days")
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(
-                                    "Son $days Gün",
-                                    color = if (isSelected) Color.White else Slate700,
-                                    fontSize = 12.sp,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                                )
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    color = Slate100,
+                    border = BorderStroke(1.dp, Slate200)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        listOf(7, 30, 60).forEach { days ->
+                            val isSelected = selectedDays == days
+                            Surface(
+                                onClick = { selectedDays = days },
+                                shape = RoundedCornerShape(9.dp),
+                                color = if (isSelected) Color.White else Color.Transparent,
+                                shadowElevation = if (isSelected) 1.dp else 0.dp,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("fire_filter_${days}_days")
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        "Son $days Gün",
+                                        color = if (isSelected) Slate900 else Slate700.copy(alpha = 0.78f),
+                                        fontSize = 12.sp,
+                                        fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
 
-            // 1. ÖZET KARTLARI (3 KÜÇÜK KUTU: Satılan, Fire Edilen, Toplam Parti)
+            // 1. ÖZET KARTLARI (3 KURUMSAL BEYAZ KART: Satılan, Fire Edilen, Toplam Parti)
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    // Kutu 1 (Mint/Yeşil Dikey Gradyan): Satılan
+                    // Kutu 1: Satılan
                     Card(
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-                        border = BorderStroke(1.dp, Color(0xFFBBF7D0))
+                        shape = RoundedCornerShape(14.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        border = BorderStroke(1.dp, Slate200),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 1.5.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(
-                                    Brush.verticalGradient(
-                                        colors = listOf(Color(0xFFFFFFFF), Color(0xFFDCFCE7))
-                                    )
-                                )
-                                .padding(10.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.ShoppingCart,
-                                contentDescription = null,
-                                tint = Color(0xFF16A34A).copy(alpha = 0.12f),
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Box(
                                 modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .size(32.dp)
+                                    .fillMaxWidth()
+                                    .height(3.dp)
+                                    .background(Color(0xFF16A34A))
                             )
-
-                            Column(horizontalAlignment = Alignment.Start) {
-                                Text(
-                                    "Satılan",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = Color(0xFF166534),
-                                    maxLines = 1
-                                )
-                                Spacer(Modifier.height(6.dp))
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 9.dp, vertical = 10.dp),
+                                horizontalAlignment = Alignment.Start
+                            ) {
                                 Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        "$totalSoldQty",
-                                        fontSize = 18.sp,
-                                        fontWeight = FontWeight.Black,
-                                        color = Color(0xFF15803D),
-                                        maxLines = 1,
-                                        modifier = Modifier.testTag("fire_kpi_sold_qty")
+                                        "Satılan",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF166534),
+                                        maxLines = 1
+                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = Color(0xFFDCFCE7),
+                                        modifier = Modifier.size(22.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Default.ShoppingCart,
+                                                contentDescription = null,
+                                                tint = Color(0xFF16A34A),
+                                                modifier = Modifier.size(13.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                Spacer(Modifier.height(7.dp))
+                                Text(
+                                    "$totalSoldQty",
+                                    fontSize = 20.sp,
+                                    fontWeight = FontWeight.Black,
+                                    color = Slate900,
+                                    maxLines = 1,
+                                    modifier = Modifier.testTag("fire_kpi_sold_qty")
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        "Adet",
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = Slate700.copy(alpha = 0.72f)
                                     )
                                     val soldBadgeBg = when {
-                                        soldTrendBadgeText.startsWith("↑") -> Color(0xFF16A34A).copy(alpha = 0.14f)
-                                        soldTrendBadgeText.startsWith("↓") -> Color(0xFFDC2626).copy(alpha = 0.14f)
-                                        soldTrendBadgeText == "Yeni" -> TurquoisePrimary.copy(alpha = 0.16f)
-                                        else -> Slate200.copy(alpha = 0.65f)
+                                        soldTrendBadgeText.startsWith("↑") -> Color(0xFF16A34A).copy(alpha = 0.13f)
+                                        soldTrendBadgeText.startsWith("↓") -> Color(0xFFDC2626).copy(alpha = 0.13f)
+                                        soldTrendBadgeText == "Yeni" -> TurquoisePrimary.copy(alpha = 0.15f)
+                                        else -> Slate100
                                     }
                                     val soldBadgeTextColor = when {
                                         soldTrendBadgeText.startsWith("↑") -> Color(0xFF15803D)
@@ -563,73 +630,89 @@ fun AnalyticsScreen(
                                             fontWeight = FontWeight.Bold,
                                             color = soldBadgeTextColor,
                                             modifier = Modifier
-                                                .padding(horizontal = 4.dp, vertical = 1.dp)
+                                                .padding(horizontal = 5.dp, vertical = 1.5.dp)
                                                 .testTag("fire_sold_trend_badge")
                                         )
                                     }
                                 }
-                                Spacer(Modifier.height(2.dp))
-                                Text(
-                                    "Adet",
-                                    fontSize = 10.sp,
-                                    color = Color(0xFF166534)
-                                )
                             }
                         }
                     }
 
-                    // Kutu 2 (Kırmızı/Pembe Dikey Gradyan): Fire Edilen
+                    // Kutu 2: Fire Edilen
                     Card(
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-                        border = BorderStroke(1.dp, Color(0xFFFECACA))
+                        shape = RoundedCornerShape(14.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        border = BorderStroke(1.dp, Slate200),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 1.5.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(
-                                    Brush.verticalGradient(
-                                        colors = listOf(Color(0xFFFFFFFF), Color(0xFFFEE2E2))
-                                    )
-                                )
-                                .padding(10.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.LocalFireDepartment,
-                                contentDescription = null,
-                                tint = Color(0xFFDC2626).copy(alpha = 0.12f),
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Box(
                                 modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .size(32.dp)
+                                    .fillMaxWidth()
+                                    .height(3.dp)
+                                    .background(Color(0xFFDC2626))
                             )
-
-                            Column(horizontalAlignment = Alignment.Start) {
-                                Text(
-                                    "Fire Edilen",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = Color(0xFF991B1B),
-                                    maxLines = 1
-                                )
-                                Spacer(Modifier.height(6.dp))
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 9.dp, vertical = 10.dp),
+                                horizontalAlignment = Alignment.Start
+                            ) {
                                 Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        "$totalFiredQty",
-                                        fontSize = 18.sp,
-                                        fontWeight = FontWeight.Black,
-                                        color = Color(0xFFB91C1C),
-                                        maxLines = 1,
-                                        modifier = Modifier.testTag("fire_kpi_fired_qty")
+                                        "Fire",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF991B1B),
+                                        maxLines = 1
+                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = Color(0xFFFEE2E2),
+                                        modifier = Modifier.size(22.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Default.LocalFireDepartment,
+                                                contentDescription = null,
+                                                tint = Color(0xFFDC2626),
+                                                modifier = Modifier.size(13.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                Spacer(Modifier.height(7.dp))
+                                Text(
+                                    "$totalFiredQty",
+                                    fontSize = 20.sp,
+                                    fontWeight = FontWeight.Black,
+                                    color = Slate900,
+                                    maxLines = 1,
+                                    modifier = Modifier.testTag("fire_kpi_fired_qty")
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        "Adet",
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = Slate700.copy(alpha = 0.72f)
                                     )
                                     val fireBadgeBg = when {
-                                        fireTrendBadgeText.startsWith("↓") -> Color(0xFF16A34A).copy(alpha = 0.14f)
-                                        fireTrendBadgeText.startsWith("↑") -> Color(0xFFDC2626).copy(alpha = 0.14f)
-                                        fireTrendBadgeText == "Yeni" -> TurquoisePrimary.copy(alpha = 0.16f)
-                                        else -> Slate200.copy(alpha = 0.65f)
+                                        fireTrendBadgeText.startsWith("↓") -> Color(0xFF16A34A).copy(alpha = 0.13f)
+                                        fireTrendBadgeText.startsWith("↑") -> Color(0xFFDC2626).copy(alpha = 0.13f)
+                                        fireTrendBadgeText == "Yeni" -> TurquoisePrimary.copy(alpha = 0.15f)
+                                        else -> Slate100
                                     }
                                     val fireBadgeTextColor = when {
                                         fireTrendBadgeText.startsWith("↓") -> Color(0xFF15803D)
@@ -647,69 +730,85 @@ fun AnalyticsScreen(
                                             fontWeight = FontWeight.Bold,
                                             color = fireBadgeTextColor,
                                             modifier = Modifier
-                                                .padding(horizontal = 4.dp, vertical = 1.dp)
+                                                .padding(horizontal = 5.dp, vertical = 1.5.dp)
                                                 .testTag("fire_loss_trend_badge")
                                         )
                                     }
                                 }
-                                Spacer(Modifier.height(2.dp))
-                                Text(
-                                    "Adet",
-                                    fontSize = 10.sp,
-                                    color = Color(0xFF991B1B)
-                                )
                             }
                         }
                     }
 
-                    // Kutu 3 (Mavi Dikey Gradyan): Toplam Parti
+                    // Kutu 3: Toplam Parti
                     Card(
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-                        border = BorderStroke(1.dp, Color(0xFFBFDBFE))
+                        shape = RoundedCornerShape(14.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        border = BorderStroke(1.dp, Slate200),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 1.5.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(
-                                    Brush.verticalGradient(
-                                        colors = listOf(Color(0xFFFFFFFF), Color(0xFFDBEAFE))
-                                    )
-                                )
-                                .padding(10.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Inventory2,
-                                contentDescription = null,
-                                tint = Color(0xFF2563EB).copy(alpha = 0.12f),
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Box(
                                 modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .size(32.dp)
+                                    .fillMaxWidth()
+                                    .height(3.dp)
+                                    .background(Color(0xFF2563EB))
                             )
-
-                            Column(horizontalAlignment = Alignment.Start) {
-                                Text(
-                                    "Toplam Parti",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = Color(0xFF1E40AF),
-                                    maxLines = 1
-                                )
-                                Spacer(Modifier.height(6.dp))
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 9.dp, vertical = 10.dp),
+                                horizontalAlignment = Alignment.Start
+                            ) {
                                 Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        "$totalBatchCount",
-                                        fontSize = 18.sp,
-                                        fontWeight = FontWeight.Black,
-                                        color = Color(0xFF1D4ED8),
+                                        "Parti",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF1E40AF),
                                         maxLines = 1
                                     )
                                     Surface(
-                                        color = Color(0xFF2563EB).copy(alpha = 0.14f),
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = Color(0xFFDBEAFE),
+                                        modifier = Modifier.size(22.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Default.Inventory2,
+                                                contentDescription = null,
+                                                tint = Color(0xFF2563EB),
+                                                modifier = Modifier.size(13.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                Spacer(Modifier.height(7.dp))
+                                Text(
+                                    "$totalBatchCount",
+                                    fontSize = 20.sp,
+                                    fontWeight = FontWeight.Black,
+                                    color = Slate900,
+                                    maxLines = 1
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        "Çeşit",
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = Slate700.copy(alpha = 0.72f)
+                                    )
+                                    Surface(
+                                        color = Color(0xFF2563EB).copy(alpha = 0.12f),
                                         shape = RoundedCornerShape(5.dp)
                                     ) {
                                         Text(
@@ -717,47 +816,42 @@ fun AnalyticsScreen(
                                             fontSize = 9.5.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = Color(0xFF1D4ED8),
-                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.5.dp)
                                         )
                                     }
                                 }
-                                Spacer(Modifier.height(2.dp))
-                                Text(
-                                    "Parti",
-                                    fontSize = 10.sp,
-                                    color = Color(0xFF1E40AF)
-                                )
                             }
                         }
                     }
                 }
             }
 
-            // 2. FİNANSAL CİRO & FİRE ŞERİDİ (Grafiğin Hemen Üstüne)
+            // 2. FİNANSAL CİRO & FİRE ŞERİDİ (Taşmasız dikey yerleşim)
             item {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(14.dp),
                     color = Color.White,
                     border = BorderStroke(1.dp, Slate200),
-                    shadowElevation = 1.dp
+                    shadowElevation = 1.5.dp
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                            .height(IntrinsicSize.Max)
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Sol: Kurtarılan Ciro (Yeşil Kalkan İkonu)
+                        // Sol: Kurtarılan Ciro
                         Row(
                             modifier = Modifier.weight(1f),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(30.dp)
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(9.dp))
                                     .background(Color(0xFFDCFCE7)),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -765,24 +859,25 @@ fun AnalyticsScreen(
                                     imageVector = Icons.Default.VerifiedUser,
                                     contentDescription = "Kurtarılan Ciro",
                                     tint = Color(0xFF16A34A),
-                                    modifier = Modifier.size(17.dp)
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Column {
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Kurtarılan: ${formatTurkishCurrency(savedRevenue)}",
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = Color(0xFF15803D),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.testTag("fire_saved_revenue_text")
+                                    text = "Kurtarılan Ciro",
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Slate700.copy(alpha = 0.78f),
+                                    maxLines = 1
                                 )
-                                Text(
-                                    text = "Satış Cirosu",
-                                    fontSize = 10.sp,
-                                    color = Slate500
+                                AutoSizeMetricText(
+                                    text = formatTurkishCurrency(savedRevenue),
+                                    maxFontSize = 15.sp,
+                                    minFontSize = 11.sp,
+                                    fontWeight = FontWeight.Black,
+                                    color = Color(0xFF15803D),
+                                    modifier = Modifier.testTag("fire_saved_revenue_text")
                                 )
                             }
                         }
@@ -790,22 +885,22 @@ fun AnalyticsScreen(
                         // Orta Ayırıcı Çizgi
                         Box(
                             modifier = Modifier
-                                .padding(horizontal = 8.dp)
+                                .padding(horizontal = 10.dp)
                                 .width(1.dp)
-                                .height(28.dp)
+                                .fillMaxHeight()
+                                .padding(vertical = 2.dp)
                                 .background(Slate200)
                         )
 
-                        // Sağ: Fire Zararı (Kırmızı Atık/Çöp İkonu)
+                        // Sağ: Fire Zararı
                         Row(
                             modifier = Modifier.weight(1f),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.End
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(30.dp)
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(9.dp))
                                     .background(Color(0xFFFEE2E2)),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -816,21 +911,22 @@ fun AnalyticsScreen(
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Column {
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Fire Zararı: ${formatTurkishCurrency(fireLossCost)}",
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = Color(0xFFB91C1C),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.testTag("fire_loss_cost_text")
+                                    text = "Fire Zararı",
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Slate700.copy(alpha = 0.78f),
+                                    maxLines = 1
                                 )
-                                Text(
-                                    text = "Fire Maliyeti",
-                                    fontSize = 10.sp,
-                                    color = Slate500
+                                AutoSizeMetricText(
+                                    text = formatTurkishCurrency(fireLossCost),
+                                    maxFontSize = 15.sp,
+                                    minFontSize = 11.sp,
+                                    fontWeight = FontWeight.Black,
+                                    color = Color(0xFFB91C1C),
+                                    modifier = Modifier.testTag("fire_loss_cost_text")
                                 )
                             }
                         }
@@ -840,11 +936,15 @@ fun AnalyticsScreen(
 
             // 3. YAKLAŞAN SKT DAĞILIMI ÇUBUK GRAFİĞİ (ANLIK DURUM)
             item {
+                val totalSktVarieties = remember(sktDistribution) {
+                    sktDistribution.sumOf { it.count }
+                }
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
                     colors = CardDefaults.cardColors(containerColor = Color.White),
-                    border = BorderStroke(1.dp, Slate200)
+                    border = BorderStroke(1.dp, Slate200),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.5.dp)
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Row(
@@ -852,71 +952,124 @@ fun AnalyticsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     "Yaklaşan SKT Dağılımı",
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.ExtraBold,
                                     fontSize = 15.sp,
                                     color = Slate900
                                 )
                                 Text(
-                                    "Kalan gün vadelerine göre ürün çeşidi sayısı (Anlık)",
+                                    "Kalan gün vadelerine göre anlık çeşit dağılımı",
                                     fontSize = 11.sp,
-                                    color = Slate500
+                                    color = Slate700.copy(alpha = 0.72f)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = Slate100,
+                                border = BorderStroke(0.8.dp, Slate200)
+                            ) {
+                                Text(
+                                    text = "$totalSktVarieties Çeşit",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Slate700,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                 )
                             }
                         }
 
-                        Spacer(Modifier.height(18.dp))
+                        Spacer(Modifier.height(16.dp))
 
                         val maxCount = remember(sktDistribution) {
                             maxOf(1, sktDistribution.maxOfOrNull { it.count } ?: 1)
                         }
 
-                        Row(
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(130.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.Bottom
+                                .height(136.dp)
                         ) {
-                            sktDistribution.forEach { item ->
-                                val heightFraction = if (item.count > 0) {
-                                    maxOf(0.12f, item.count.toFloat() / maxCount.toFloat())
-                                } else {
-                                    0.04f
-                                }
-
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Bottom
-                                ) {
-                                    Text(
-                                        text = "${item.count}",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (item.count > 0) item.color else Slate400
-                                    )
-                                    Spacer(modifier = Modifier.height(4.dp))
+                            // İnce yatay kılavuz çizgileri
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(86.dp)
+                                    .align(Alignment.BottomCenter)
+                                    .padding(bottom = 22.dp),
+                                verticalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                repeat(3) {
                                     Box(
                                         modifier = Modifier
-                                            .width(26.dp)
-                                            .height(80.dp * heightFraction)
-                                            .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
-                                            .background(
-                                                if (item.count > 0) item.color else Slate200
-                                            )
+                                            .fillMaxWidth()
+                                            .height(1.dp)
+                                            .background(Slate100)
                                     )
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    Text(
-                                        text = item.shortLabel,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = Slate700,
-                                        textAlign = TextAlign.Center,
-                                        maxLines = 1
-                                    )
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxSize(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.Bottom
+                            ) {
+                                sktDistribution.forEach { item ->
+                                    val heightFraction = if (item.count > 0) {
+                                        maxOf(0.10f, item.count.toFloat() / maxCount.toFloat())
+                                    } else {
+                                        0f
+                                    }
+
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Bottom
+                                    ) {
+                                        Text(
+                                            text = "${item.count}",
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = if (item.count > 0) item.color else Slate400
+                                        )
+                                        Spacer(modifier = Modifier.height(5.dp))
+                                        Box(
+                                            modifier = Modifier
+                                                .width(26.dp)
+                                                .height(84.dp)
+                                                .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
+                                                .background(Slate100.copy(alpha = 0.7f)),
+                                            contentAlignment = Alignment.BottomCenter
+                                        ) {
+                                            if (heightFraction > 0f) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .fillMaxHeight(heightFraction)
+                                                        .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
+                                                        .background(item.color)
+                                                )
+                                            } else {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .height(3.dp)
+                                                        .background(Slate200)
+                                                )
+                                            }
+                                        }
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        Text(
+                                            text = item.shortLabel,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Slate700,
+                                            textAlign = TextAlign.Center,
+                                            maxLines = 1
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -924,66 +1077,87 @@ fun AnalyticsScreen(
                 }
             }
 
-            // 4. EN ÇOK SATANLAR
+            // 4. EN ÇOK SATAN ÜRÜNLER
             item {
+                val maxSoldQty = remember(topSoldProducts) {
+                    maxOf(1, topSoldProducts.maxOfOrNull { it.quantity } ?: 1)
+                }
                 val topSoldName = topSoldProducts.firstOrNull()?.name ?: "Veri yok"
-                val topFiredName = topFiredProducts.firstOrNull()?.name ?: "Veri yok"
 
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
                     colors = CardDefaults.cardColors(containerColor = Color.White),
-                    border = BorderStroke(1.dp, Slate200)
+                    border = BorderStroke(1.dp, Slate200),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.5.dp)
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
-                        Text("En Çok Satan Ürünler", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Slate900)
-                        Spacer(Modifier.height(10.dp))
-
-                        // 💡 Akıllı Mağaza Özeti Kutusu
-                        Surface(
+                        Row(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(10.dp),
-                            color = Color(0xFFF0FDFA),
-                            border = BorderStroke(1.dp, TurquoisePrimary.copy(alpha = 0.3f))
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = buildAnnotatedString {
-                                    append("💡 ")
-                                    withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = TurquoiseDark)) {
-                                        append("Akıllı Mağaza Özeti: ")
-                                    }
-                                    append("Bu dönemin en hızlı eriyen ürünü: ")
-                                    withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = Slate900)) {
-                                        append(topSoldName)
-                                    }
-                                    if (topFiredProducts.isNotEmpty()) {
-                                        append(". Dikkat: En çok fireyi ")
-                                        withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = ExpiredRedDark)) {
-                                            append(topFiredName)
-                                        }
-                                        append(" verdi, sipariş miktarını gözden geçirin.")
-                                    } else {
-                                        append(". Satış ivmesi dengeli seyrediyor.")
-                                    }
-                                },
-                                fontSize = 11.5.sp,
-                                color = Slate700,
-                                lineHeight = 16.sp,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                                "En Çok Satan Ürünler",
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 15.sp,
+                                color = Slate900
                             )
+                            Surface(
+                                color = Color(0xFFDCFCE7),
+                                shape = RoundedCornerShape(6.dp)
+                            ) {
+                                Text(
+                                    text = "Satış Liderleri",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF15803D),
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                )
+                            }
                         }
-
                         Spacer(Modifier.height(10.dp))
+
+                        if (topSoldProducts.isNotEmpty()) {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(10.dp),
+                                color = Color(0xFFF0FDFA),
+                                border = BorderStroke(0.8.dp, TurquoisePrimary.copy(alpha = 0.28f))
+                            ) {
+                                Text(
+                                    text = buildAnnotatedString {
+                                        withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = TurquoiseDark)) {
+                                            append("Öne Çıkan: ")
+                                        }
+                                        append("Seçili dönemde en hızlı satan ürün ")
+                                        withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = Slate900)) {
+                                            append(topSoldName)
+                                        }
+                                        append(" oldu.")
+                                    },
+                                    fontSize = 11.5.sp,
+                                    color = Slate700,
+                                    lineHeight = 16.sp,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                                )
+                            }
+                            Spacer(Modifier.height(10.dp))
+                        }
 
                         if (topSoldProducts.isEmpty()) {
                             Text("Henüz satış kaydı yok.", fontSize = 12.sp, color = Slate400)
                         } else {
                             topSoldProducts.forEachIndexed { index, item ->
+                                if (index > 0) {
+                                    HorizontalDivider(color = Slate100, thickness = 0.8.dp)
+                                }
                                 val initialLetter = item.name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "Ü"
+                                val barFraction = (item.quantity.toFloat() / maxSoldQty.toFloat()).coerceIn(0.06f, 1f)
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .defaultMinSize(minHeight = 48.dp)
+                                        .defaultMinSize(minHeight = 52.dp)
                                         .clip(RoundedCornerShape(10.dp))
                                         .clickable {
                                             val matchedProduct = findMatchingProduct(item.barcode, item.name)
@@ -993,50 +1167,72 @@ fun AnalyticsScreen(
                                                 Toast.makeText(context, "Ürün detayı bulunamadı", Toast.LENGTH_SHORT).show()
                                             }
                                         }
-                                        .padding(vertical = 6.dp, horizontal = 4.dp),
+                                        .padding(vertical = 8.dp, horizontal = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    // 36x36 dp Soft Avatar Rozeti (Turkuaz/Yeşil Zemin)
                                     Box(
                                         modifier = Modifier
-                                            .size(36.dp)
-                                            .clip(RoundedCornerShape(10.dp))
+                                            .size(34.dp)
+                                            .clip(RoundedCornerShape(9.dp))
                                             .background(Color(0xFFCCFBF1)),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
                                             text = initialLetter,
                                             fontWeight = FontWeight.ExtraBold,
-                                            fontSize = 14.sp,
+                                            fontSize = 13.5.sp,
                                             color = Color(0xFF0F766E)
                                         )
                                     }
 
                                     Spacer(modifier = Modifier.width(10.dp))
 
-                                    Text(
-                                        "${index + 1}.",
-                                        fontWeight = FontWeight.Bold,
-                                        color = TurquoiseDark,
-                                        fontSize = 13.5.sp,
-                                        modifier = Modifier.width(22.dp)
-                                    )
-                                    Text(
-                                        item.name,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = Slate800,
+                                    Column(
                                         modifier = Modifier.weight(1f),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
+                                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(
+                                                "${index + 1}.",
+                                                fontWeight = FontWeight.Bold,
+                                                color = TurquoiseDark,
+                                                fontSize = 12.5.sp,
+                                                modifier = Modifier.width(20.dp)
+                                            )
+                                            Text(
+                                                item.name,
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = Slate900,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(4.dp)
+                                                .clip(RoundedCornerShape(99.dp))
+                                                .background(Slate100)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth(barFraction)
+                                                    .fillMaxHeight()
+                                                    .clip(RoundedCornerShape(99.dp))
+                                                    .background(Color(0xFF16A34A))
+                                            )
+                                        }
+                                    }
+
+                                    Spacer(modifier = Modifier.width(10.dp))
                                     Surface(color = Color(0xFFF0FDF4), shape = RoundedCornerShape(6.dp)) {
                                         Text(
                                             "${item.quantity} Adet",
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF16A34A),
+                                            color = Color(0xFF15803D),
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                         )
                                     }
@@ -1049,52 +1245,76 @@ fun AnalyticsScreen(
 
             // 5. EN ÇOK FİRE VERİLENLER
             item {
+                val maxFiredQty = remember(topFiredProducts) {
+                    maxOf(1, topFiredProducts.maxOfOrNull { it.quantity } ?: 1)
+                }
                 val topFiredName = topFiredProducts.firstOrNull()?.name ?: "Veri yok"
-                val topSoldName = topSoldProducts.firstOrNull()?.name ?: "Veri yok"
 
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
                     colors = CardDefaults.cardColors(containerColor = Color.White),
-                    border = BorderStroke(1.dp, Slate200)
+                    border = BorderStroke(1.dp, Slate200),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.5.dp)
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
-                        Text("En Çok Fire Verilenler", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Slate900)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "En Çok Fire Verilenler",
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 15.sp,
+                                color = Slate900
+                            )
+                            Surface(
+                                color = Color(0xFFFEE2E2),
+                                shape = RoundedCornerShape(6.dp)
+                            ) {
+                                Text(
+                                    text = "Öncelikli Kontrol",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = ExpiredRedDark,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
                         Spacer(Modifier.height(10.dp))
 
-                        // 💡 Akıllı Mağaza Özeti Kutusu
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(10.dp),
-                            color = Color(0xFFFEF2F2),
-                            border = BorderStroke(1.dp, Color(0xFFFECACA))
+                            color = if (topFiredProducts.isNotEmpty()) Color(0xFFFEF2F2) else Color(0xFFF0FDF4),
+                            border = BorderStroke(
+                                0.8.dp,
+                                if (topFiredProducts.isNotEmpty()) Color(0xFFFECACA) else Color(0xFFBBF7D0)
+                            )
                         ) {
                             Text(
                                 text = buildAnnotatedString {
-                                    append("💡 ")
-                                    withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = ExpiredRedDark)) {
-                                        append("Akıllı Mağaza Özeti: ")
-                                    }
                                     if (topFiredProducts.isNotEmpty()) {
-                                        append("Dikkat: En çok fireyi ")
                                         withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = ExpiredRedDark)) {
+                                            append("Aksiyon Önerisi: ")
+                                        }
+                                        append("En yüksek fire ")
+                                        withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = Slate900)) {
                                             append(topFiredName)
                                         }
-                                        append(" verdi, sipariş miktarını gözden geçirin.")
-                                        if (topSoldProducts.isNotEmpty()) {
-                                            append(" En hızlı eriyen ürün: ")
-                                            withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = Slate900)) {
-                                                append("$topSoldName.")
-                                            }
-                                        }
+                                        append(" ürününde; sipariş adedini gözden geçirin.")
                                     } else {
+                                        withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = NormalGreenDark)) {
+                                            append("Durum İyi: ")
+                                        }
                                         append("Bu dönemde fire kaydı bulunmuyor, raf rotasyonu sağlıklı.")
                                     }
                                 },
                                 fontSize = 11.5.sp,
                                 color = Slate700,
                                 lineHeight = 16.sp,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
                             )
                         }
 
@@ -1104,11 +1324,15 @@ fun AnalyticsScreen(
                             Text("Henüz fire kaydı yok.", fontSize = 12.sp, color = Slate400)
                         } else {
                             topFiredProducts.forEachIndexed { index, item ->
+                                if (index > 0) {
+                                    HorizontalDivider(color = Slate100, thickness = 0.8.dp)
+                                }
                                 val initialLetter = item.name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "F"
+                                val barFraction = (item.quantity.toFloat() / maxFiredQty.toFloat()).coerceIn(0.06f, 1f)
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .defaultMinSize(minHeight = 48.dp)
+                                        .defaultMinSize(minHeight = 52.dp)
                                         .clip(RoundedCornerShape(10.dp))
                                         .clickable {
                                             val matchedProduct = findMatchingProduct(item.barcode, item.name)
@@ -1118,50 +1342,72 @@ fun AnalyticsScreen(
                                                 Toast.makeText(context, "Ürün detayı bulunamadı", Toast.LENGTH_SHORT).show()
                                             }
                                         }
-                                        .padding(vertical = 6.dp, horizontal = 4.dp),
+                                        .padding(vertical = 8.dp, horizontal = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    // 36x36 dp Soft Avatar Rozeti (Kırmızı/Turuncu Zemin)
                                     Box(
                                         modifier = Modifier
-                                            .size(36.dp)
-                                            .clip(RoundedCornerShape(10.dp))
+                                            .size(34.dp)
+                                            .clip(RoundedCornerShape(9.dp))
                                             .background(Color(0xFFFFE4E6)),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
                                             text = initialLetter,
                                             fontWeight = FontWeight.ExtraBold,
-                                            fontSize = 14.sp,
+                                            fontSize = 13.5.sp,
                                             color = Color(0xFFBE123C)
                                         )
                                     }
 
                                     Spacer(modifier = Modifier.width(10.dp))
 
-                                    Text(
-                                        "${index + 1}.",
-                                        fontWeight = FontWeight.Bold,
-                                        color = ExpiredRed,
-                                        fontSize = 13.5.sp,
-                                        modifier = Modifier.width(22.dp)
-                                    )
-                                    Text(
-                                        item.name,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = Slate800,
+                                    Column(
                                         modifier = Modifier.weight(1f),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
+                                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(
+                                                "${index + 1}.",
+                                                fontWeight = FontWeight.Bold,
+                                                color = ExpiredRedDark,
+                                                fontSize = 12.5.sp,
+                                                modifier = Modifier.width(20.dp)
+                                            )
+                                            Text(
+                                                item.name,
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = Slate900,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(4.dp)
+                                                .clip(RoundedCornerShape(99.dp))
+                                                .background(Slate100)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth(barFraction)
+                                                    .fillMaxHeight()
+                                                    .clip(RoundedCornerShape(99.dp))
+                                                    .background(ExpiredRed)
+                                            )
+                                        }
+                                    }
+
+                                    Spacer(modifier = Modifier.width(10.dp))
                                     Surface(color = Color(0xFFFEF2F2), shape = RoundedCornerShape(6.dp)) {
                                         Text(
                                             "${item.quantity} Adet",
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = ExpiredRed,
+                                            color = ExpiredRedDark,
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                         )
                                     }

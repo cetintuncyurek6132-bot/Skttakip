@@ -75,7 +75,8 @@ data class RevenueHistoryItem(
     val timestampMillis: Long,
     val formattedDate: String,
     val totalRevenue: Double,
-    val dailySales: Double?
+    val dailySales: Double?,
+    val coveredPeriodLabel: String = ""
 )
 
 private fun formatModalRevenueTl(amount: Double): String {
@@ -382,11 +383,17 @@ fun AllRevenueHistoryModal(
                                         color = amountColor
                                     )
                                     if (isDailyAmount) {
+                                        val detailText = if (item.coveredPeriodLabel.isNotBlank()) {
+                                            "${item.coveredPeriodLabel} • Toplam: ${formatModalRevenueTl(item.totalRevenue)}"
+                                        } else {
+                                            "Toplam: ${formatModalRevenueTl(item.totalRevenue)}"
+                                        }
                                         Text(
-                                            text = "Toplam: ${formatModalRevenueTl(item.totalRevenue)}",
+                                            text = detailText,
                                             fontSize = 10.sp,
                                             color = Slate500,
-                                            maxLines = 1
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }

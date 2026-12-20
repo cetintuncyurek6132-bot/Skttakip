@@ -83,6 +83,7 @@ import com.example.ui.theme.ExpiredRedContainer
 import com.example.ui.theme.Slate100
 import com.example.ui.theme.Slate200
 import com.example.ui.theme.Slate400
+import com.example.ui.theme.Slate50
 import com.example.ui.theme.Slate500
 import com.example.ui.theme.Slate700
 import com.example.ui.theme.Slate800
@@ -100,6 +101,7 @@ import com.example.ui.viewmodel.resolveAuditRecordTimestamp
 import com.example.ui.viewmodel.shouldUseAuditDateDirectly
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
+import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Calendar
 import java.util.Date
@@ -125,10 +127,11 @@ internal enum class RevenueChartMode {
 
 internal data class CategoryRevenueKpi(
     val latestRevenue: Double,
-    val dailyDiff: Double?, // (Son Ciro - Önceki Ciro) / gecenGun (veya tek kayıt için ciro / geçen gün)
+    val dailyDiff: Double?, // (Son Ciro - Önceki Ciro) / gecenGun (giriş günü hariç önceki günlere bölünür)
     val daysBetween: Long,
     val recordCount: Int,
-    val isSingleRecordBaseline: Boolean = false
+    val isSingleRecordBaseline: Boolean = false,
+    val coveredPeriodLabel: String = ""
 )
 
 internal data class RevenueTimelineSlot(
@@ -153,7 +156,8 @@ internal data class RevenueChartDataset(
     val totalMaxAxisValue: Double,
     val dailyMaxAxisValue: Double,
     val hasAnyCycleReset: Boolean = false,
-    val latestCycleResetTimestamp: Long? = null
+    val latestCycleResetTimestamp: Long? = null,
+    val latestDailyCycleResetTimestamp: Long? = null
 )
 
 private fun normalizeToDayStartMillis(millis: Long, zoneId: ZoneId): Long {
@@ -241,12 +245,54 @@ private fun consolidateAuditsByCalendarDay(
     return byDay.values.toList()
 }
 
+private const val MAX_DAILY_EXPANSION_DAYS = 180L
+
+private fun formatCoveredSalesPeriod(
+    startDate: LocalDate,
+    endDate: LocalDate,
+    zoneId: ZoneId,
+    shortDateFormat: SimpleDateFormat,
+    locale: Locale
+): String {
+    val startMillis = startDate.atStartOfDay(zoneId).toInstant().toEpochMilli()
+    val endMillis = endDate.atStartOfDay(zoneId).toInstant().toEpochMilli()
+    return when {
+        startDate == endDate -> shortDateFormat.format(Date(startMillis))
+        startDate.year == endDate.year && startDate.month == endDate.month -> {
+            val monthShort = SimpleDateFormat("MMM", locale).apply {
+                timeZone = java.util.TimeZone.getTimeZone(zoneId)
+            }.format(Date(endMillis))
+            val startDay = String.format(Locale.US, "%02d", startDate.dayOfMonth)
+            val endDay = String.format(Locale.US, "%02d", endDate.dayOfMonth)
+            "$startDay–$endDay $monthShort"
+        }
+        else -> "${shortDateFormat.format(Date(startMillis))}–${shortDateFormat.format(Date(endMillis))}"
+    }
+}
+
 private data class IntervalDailyComputation(
     val dailySales: Double?,
     val daysBetween: Long,
     val isBaselineFallback: Boolean = false,
-    val isCycleReset: Boolean = false
+    val isCycleReset: Boolean = false,
+    val coveredStartDate: LocalDate? = null,
+    val coveredEndDate: LocalDate? = null
 )
+
+/**
+ * Bir kaydın (currDate) temsil ettiği gerçek tamamlanmış satış günlerini [start, currDate - 1] olarak döndürür.
+ * Giriş günü (currDate) ciro/firesi ertesi gün çıktığı için hesaba katılmaz.
+ * Örn: 17.12 -> 19.12 arası 2 gündür: 17.12 ve 18.12.
+ */
+private fun resolveCoveredSalesRange(
+    endExclusiveDate: LocalDate,
+    daysBetween: Long
+): Pair<LocalDate, LocalDate> {
+    val safeDays = daysBetween.coerceAtLeast(1L)
+    val coveredEnd = endExclusiveDate.minusDays(1L)
+    val coveredStart = endExclusiveDate.minusDays(safeDays)
+    return coveredStart to coveredEnd
+}
 
 private fun computeIntervalDailyComputation(
     items: List<InventoryAuditEntity>,
@@ -256,6 +302,8 @@ private fun computeIntervalDailyComputation(
 ): IntervalDailyComputation {
     val audit = items[idx]
     val currentRev = audit.revenue.coerceAtLeast(0.0)
+    val currTs = resolveAuditRecordTimestamp(audit, useAuditDateDirectly)
+    val currDate = millisToLocalDate(currTs, zoneId)
     if (idx == 0) {
         return if (items.size == 1 && currentRev > 0.0) {
             val days = resolveSingleOrResetElapsedDays(
@@ -263,10 +311,13 @@ private fun computeIntervalDailyComputation(
                 zoneId = zoneId,
                 useAuditDateDirectly = useAuditDateDirectly
             )
+            val (start, end) = resolveCoveredSalesRange(currDate, days)
             IntervalDailyComputation(
                 dailySales = currentRev / days.toDouble(),
                 daysBetween = days,
-                isBaselineFallback = true
+                isBaselineFallback = true,
+                coveredStartDate = start,
+                coveredEndDate = end
             )
         } else {
             IntervalDailyComputation(dailySales = null, daysBetween = 1L)
@@ -294,10 +345,13 @@ private fun computeIntervalDailyComputation(
                 fallbackBaselineAudit = items.firstOrNull(),
                 useAuditDateDirectly = useAuditDateDirectly
             )
+            val (start, end) = resolveCoveredSalesRange(currDate, days)
             return IntervalDailyComputation(
                 dailySales = currentRev / days.toDouble(),
                 daysBetween = days,
-                isBaselineFallback = true
+                isBaselineFallback = true,
+                coveredStartDate = start,
+                coveredEndDate = end
             )
         }
         foundAnchor
@@ -312,11 +366,14 @@ private fun computeIntervalDailyComputation(
             useAuditDateDirectly = useAuditDateDirectly,
             previousCycleAudit = effectivePrev
         )
+        val (start, end) = resolveCoveredSalesRange(currDate, days)
         return IntervalDailyComputation(
             dailySales = currentRev / days.toDouble(),
             daysBetween = days,
             isBaselineFallback = true,
-            isCycleReset = true
+            isCycleReset = true,
+            coveredStartDate = start,
+            coveredEndDate = end
         )
     }
 
@@ -326,17 +383,21 @@ private fun computeIntervalDailyComputation(
         useAuditDateDirectly = useAuditDateDirectly,
         zoneId = zoneId
     )
+    val (start, end) = resolveCoveredSalesRange(currDate, days)
     return IntervalDailyComputation(
         dailySales = dailyAvg,
         daysBetween = days,
-        isBaselineFallback = false
+        isBaselineFallback = false,
+        coveredStartDate = start,
+        coveredEndDate = end
     )
 }
 
 internal fun computeCategoryKpi(
     chronologicalAudits: List<InventoryAuditEntity>,
     useAuditDateDirectly: Boolean,
-    zoneId: ZoneId = ZoneId.systemDefault()
+    zoneId: ZoneId = ZoneId.systemDefault(),
+    locale: Locale = Locale.forLanguageTag("tr-TR")
 ): CategoryRevenueKpi {
     if (chronologicalAudits.isEmpty()) {
         return CategoryRevenueKpi(
@@ -344,7 +405,8 @@ internal fun computeCategoryKpi(
             dailyDiff = null,
             daysBetween = 1L,
             recordCount = 0,
-            isSingleRecordBaseline = false
+            isSingleRecordBaseline = false,
+            coveredPeriodLabel = ""
         )
     }
     val dailySeries = consolidateAuditsByCalendarDay(
@@ -360,12 +422,27 @@ internal fun computeCategoryKpi(
         useAuditDateDirectly = useAuditDateDirectly,
         zoneId = zoneId
     )
+    val shortDateFormat = SimpleDateFormat("dd MMM", locale).apply {
+        timeZone = java.util.TimeZone.getTimeZone(zoneId)
+    }
+    val periodLabel = if (computation.coveredStartDate != null && computation.coveredEndDate != null) {
+        formatCoveredSalesPeriod(
+            startDate = computation.coveredStartDate,
+            endDate = computation.coveredEndDate,
+            zoneId = zoneId,
+            shortDateFormat = shortDateFormat,
+            locale = locale
+        )
+    } else {
+        ""
+    }
     return CategoryRevenueKpi(
         latestRevenue = latestRev,
         dailyDiff = computation.dailySales,
         daysBetween = computation.daysBetween,
         recordCount = chronologicalAudits.size,
-        isSingleRecordBaseline = computation.isBaselineFallback
+        isSingleRecordBaseline = computation.isBaselineFallback,
+        coveredPeriodLabel = periodLabel
     )
 }
 
@@ -374,8 +451,9 @@ internal fun buildRevenueChartDataset(
     zoneId: ZoneId = ZoneId.systemDefault(),
     locale: Locale = Locale.forLanguageTag("tr-TR")
 ): RevenueChartDataset {
-    val shortDateFormat = SimpleDateFormat("dd MMM", locale)
-    val fullDateFormat = SimpleDateFormat("dd MMM yyyy", locale)
+    val dateFormatTz = java.util.TimeZone.getTimeZone(zoneId)
+    val shortDateFormat = SimpleDateFormat("dd MMM", locale).apply { timeZone = dateFormatTz }
+    val fullDateFormat = SimpleDateFormat("dd MMM yyyy", locale).apply { timeZone = dateFormatTz }
 
     // SADECE GIDA, DOLAP ve GIDA DIŞI kayıtları (Sürekli Envanter kategorileri kesinlikle hariç)
     val strictPeriodic = revenueAudits.filter {
@@ -409,9 +487,9 @@ internal fun buildRevenueChartDataset(
     val dolapDailySeries = consolidateAuditsByCalendarDay(dolapAudits, useAuditDateDolap, zoneId)
     val gidaDisiDailySeries = consolidateAuditsByCalendarDay(gidaDisiAudits, useAuditDateGidaDisi, zoneId)
 
-    val gidaKpi = computeCategoryKpi(gidaAudits, useAuditDateGida, zoneId)
-    val dolapKpi = computeCategoryKpi(dolapAudits, useAuditDateDolap, zoneId)
-    val gidaDisiKpi = computeCategoryKpi(gidaDisiAudits, useAuditDateGidaDisi, zoneId)
+    val gidaKpi = computeCategoryKpi(gidaAudits, useAuditDateGida, zoneId, locale)
+    val dolapKpi = computeCategoryKpi(dolapAudits, useAuditDateDolap, zoneId, locale)
+    val gidaDisiKpi = computeCategoryKpi(gidaDisiAudits, useAuditDateGidaDisi, zoneId, locale)
 
     data class SlotKey(val dayMillis: Long, val seqIndex: Int)
 
@@ -419,6 +497,7 @@ internal fun buildRevenueChartDataset(
     val dailySlotMap = linkedMapOf<SlotKey, Triple<Long, MutableMap<String, Pair<Double, Boolean>>, Long>>()
     var hasAnyCycleReset = false
     var latestCycleResetTs: Long? = null
+    var latestDailyCycleResetTs: Long? = null
 
     fun addSeriesToSlots(
         categoryKey: String,
@@ -446,6 +525,11 @@ internal fun buildRevenueChartDataset(
                 if (latestCycleResetTs == null || dayStart > (latestCycleResetTs ?: Long.MIN_VALUE)) {
                     latestCycleResetTs = dayStart
                 }
+                val dailyResetDayStart = computation.coveredStartDate
+                    ?.atStartOfDay(zoneId)?.toInstant()?.toEpochMilli() ?: dayStart
+                if (latestDailyCycleResetTs == null || dailyResetDayStart > (latestDailyCycleResetTs ?: Long.MIN_VALUE)) {
+                    latestDailyCycleResetTs = dailyResetDayStart
+                }
             }
 
             val totalEntry = totalSlotMap.getOrPut(key) {
@@ -453,11 +537,26 @@ internal fun buildRevenueChartDataset(
             }
             totalEntry.second[categoryKey] = currentRev to computation.isCycleReset
 
-            if (dailyDelta != null) {
-                val dailyEntry = dailySlotMap.getOrPut(key) {
-                    Triple(dayStart, mutableMapOf(), ts)
+            // Giriş günü (currDate) ciro/firesi ertesi gün çıktığı için, günlük satış farkını
+            // [coveredStartDate, coveredEndDate] aralığındaki tamamlanmış her güne eşit dağıt.
+            val coveredStart = computation.coveredStartDate
+            val coveredEnd = computation.coveredEndDate
+            if (dailyDelta != null && coveredStart != null && coveredEnd != null && !coveredStart.isAfter(coveredEnd)) {
+                val effectiveStart = if (java.time.temporal.ChronoUnit.DAYS.between(coveredStart, coveredEnd) >= MAX_DAILY_EXPANSION_DAYS) {
+                    coveredEnd.minusDays(MAX_DAILY_EXPANSION_DAYS - 1L)
+                } else {
+                    coveredStart
                 }
-                dailyEntry.second[categoryKey] = dailyDelta to computation.isCycleReset
+                var day = effectiveStart
+                while (!day.isAfter(coveredEnd)) {
+                    val salesDayMillis = day.atStartOfDay(zoneId).toInstant().toEpochMilli()
+                    val salesKey = SlotKey(salesDayMillis, 0)
+                    val dailyEntry = dailySlotMap.getOrPut(salesKey) {
+                        Triple(salesDayMillis, mutableMapOf(), salesDayMillis)
+                    }
+                    dailyEntry.second[categoryKey] = dailyDelta to (computation.isCycleReset && day == effectiveStart)
+                    day = day.plusDays(1L)
+                }
             }
         }
     }
@@ -536,28 +635,36 @@ internal fun buildRevenueChartDataset(
             dailySeries: List<InventoryAuditEntity>,
             useAuditDateDirectly: Boolean
         ) {
-            val consolidatedDailySalesById = mutableMapOf<Int, Double?>()
+            val consolidatedCompById = mutableMapOf<Int, IntervalDailyComputation>()
             dailySeries.forEachIndexed { idx, consolidatedAudit ->
-                consolidatedDailySalesById[consolidatedAudit.id] = computeIntervalDailyComputation(
+                consolidatedCompById[consolidatedAudit.id] = computeIntervalDailyComputation(
                     items = dailySeries,
                     idx = idx,
                     useAuditDateDirectly = useAuditDateDirectly,
                     zoneId = zoneId
-                ).dailySales
+                )
             }
             allItems.forEachIndexed { idx, audit ->
                 val ts = resolveAuditRecordTimestamp(audit, useAuditDateDirectly)
                 val currentRev = audit.revenue.coerceAtLeast(0.0)
-                // Aynı günün konsolide kaydında KPI ve grafikle birebir aynı günlük satışı göster
-                val dailyDelta = if (consolidatedDailySalesById.containsKey(audit.id)) {
-                    consolidatedDailySalesById[audit.id]
+                // Aynı günün konsolide kaydında KPI ve grafikle birebir aynı günlük satışı ve dönem etiketini göster
+                val comp = consolidatedCompById[audit.id] ?: computeIntervalDailyComputation(
+                    items = allItems,
+                    idx = idx,
+                    useAuditDateDirectly = useAuditDateDirectly,
+                    zoneId = zoneId
+                )
+                val coveredLabel = if (comp.dailySales != null && comp.coveredStartDate != null && comp.coveredEndDate != null) {
+                    val base = formatCoveredSalesPeriod(
+                        startDate = comp.coveredStartDate,
+                        endDate = comp.coveredEndDate,
+                        zoneId = zoneId,
+                        shortDateFormat = shortDateFormat,
+                        locale = locale
+                    )
+                    if (comp.daysBetween > 1L) "$base (${comp.daysBetween}g)" else base
                 } else {
-                    computeIntervalDailyComputation(
-                        items = allItems,
-                        idx = idx,
-                        useAuditDateDirectly = useAuditDateDirectly,
-                        zoneId = zoneId
-                    ).dailySales
+                    ""
                 }
                 add(
                     RevenueHistoryItem(
@@ -569,7 +676,8 @@ internal fun buildRevenueChartDataset(
                         timestampMillis = ts,
                         formattedDate = fullDateFormat.format(Date(ts)),
                         totalRevenue = currentRev,
-                        dailySales = dailyDelta
+                        dailySales = comp.dailySales,
+                        coveredPeriodLabel = coveredLabel
                     )
                 )
             }
@@ -619,7 +727,8 @@ internal fun buildRevenueChartDataset(
         totalMaxAxisValue = calculateNiceMaxAxis(maxTotalRevenue),
         dailyMaxAxisValue = calculateNiceMaxAxis(maxDailySales),
         hasAnyCycleReset = hasAnyCycleReset,
-        latestCycleResetTimestamp = latestCycleResetTs
+        latestCycleResetTimestamp = latestCycleResetTs,
+        latestDailyCycleResetTimestamp = latestDailyCycleResetTs
     )
 }
 
@@ -707,10 +816,14 @@ fun RevenueAnalyticsTabContent(
     } else {
         dataset.dailySlots
     }
-    val activeSlots = remember(baseActiveSlots, showCurrentCycleOnly, dataset.latestCycleResetTimestamp) {
-        val resetTs = dataset.latestCycleResetTimestamp
-        if (showCurrentCycleOnly && resetTs != null) {
-            val filtered = baseActiveSlots.filter { it.timestampMillis >= resetTs }
+    val activeResetTs = if (chartMode == RevenueChartMode.TOTAL_REVENUE) {
+        dataset.latestCycleResetTimestamp
+    } else {
+        dataset.latestDailyCycleResetTimestamp ?: dataset.latestCycleResetTimestamp
+    }
+    val activeSlots = remember(baseActiveSlots, showCurrentCycleOnly, activeResetTs) {
+        if (showCurrentCycleOnly && activeResetTs != null) {
+            val filtered = baseActiveSlots.filter { it.timestampMillis >= activeResetTs }
             filtered.ifEmpty { baseActiveSlots }
         } else {
             baseActiveSlots
@@ -748,10 +861,90 @@ fun RevenueAnalyticsTabContent(
         modifier = modifier
             .fillMaxSize()
             .testTag("analytics_revenue_tab_list"),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        contentPadding = PaddingValues(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 1. ÜST KISIM: 3 PASTEL RENKLİ KÜÇÜK KPI KARTI (SON CİRO + GÜNLÜK SATIŞ FARKI)
+        // 0. KURUMSAL MAĞAZA TOPLAM ÖZETİ KARTI
+        item {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("revenue_store_executive_summary"),
+                shape = RoundedCornerShape(16.dp),
+                color = Slate900,
+                shadowElevation = 2.dp
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1.15f)) {
+                        Text(
+                            text = "TOPLAM MAĞAZA CİROSU",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.6.sp,
+                            color = Color.White.copy(alpha = 0.65f),
+                            maxLines = 1
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        AutoSizeMetricText(
+                            text = formatRevenueFullTl(latestCombinedStoreRevenue),
+                            maxFontSize = 23.sp,
+                            minFontSize = 15.sp,
+                            fontWeight = FontWeight.Black,
+                            color = Color.White
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "Gıda + Dolap + Gıda Dışı güncel toplamı",
+                            fontSize = 10.5.sp,
+                            color = Color.White.copy(alpha = 0.58f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(12.dp))
+
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = TurquoisePrimary.copy(alpha = 0.16f),
+                        border = BorderStroke(1.dp, TurquoisePrimary.copy(alpha = 0.4f))
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            horizontalAlignment = Alignment.End
+                        ) {
+                            Text(
+                                text = "Günlük Hız",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = TurquoiseLight,
+                                maxLines = 1
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            AutoSizeMetricText(
+                                text = if (latestCombinedDailySales > 0.0) {
+                                    "+${formatRevenueFullTl(latestCombinedDailySales)}"
+                                } else {
+                                    "—"
+                                },
+                                maxFontSize = 15.sp,
+                                minFontSize = 11.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = TurquoisePrimary
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 1. ÜST KISIM: 3 KURUMSAL BEYAZ KPI KARTI (ÜST VURGU ÇİZGİLİ)
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -763,9 +956,9 @@ fun RevenueAnalyticsTabContent(
                     icon = Icons.Default.Storefront,
                     accentColor = GidaLineColor,
                     titleColor = Color(0xFF166534),
-                    valueColor = Color(0xFF15803D),
-                    gradientBottomColor = Color(0xFFDCFCE7),
-                    borderColor = Color(0xFFBBF7D0),
+                    valueColor = Slate900,
+                    iconBgColor = Color(0xFFDCFCE7),
+                    borderColor = Slate200,
                     modifier = Modifier
                         .weight(1f)
                         .testTag("kpi_card_gida")
@@ -776,9 +969,9 @@ fun RevenueAnalyticsTabContent(
                     icon = Icons.Default.Kitchen,
                     accentColor = DolapLineColor,
                     titleColor = Color(0xFF1E40AF),
-                    valueColor = Color(0xFF1D4ED8),
-                    gradientBottomColor = Color(0xFFDBEAFE),
-                    borderColor = Color(0xFFBFDBFE),
+                    valueColor = Slate900,
+                    iconBgColor = Color(0xFFDBEAFE),
+                    borderColor = Slate200,
                     modifier = Modifier
                         .weight(1f)
                         .testTag("kpi_card_dolap")
@@ -789,9 +982,9 @@ fun RevenueAnalyticsTabContent(
                     icon = Icons.Default.Inventory2,
                     accentColor = GidaDisiLineColor,
                     titleColor = Color(0xFF9A3412),
-                    valueColor = Color(0xFFC2410C),
-                    gradientBottomColor = Color(0xFFFFEDD5),
-                    borderColor = Color(0xFFFED7AA),
+                    valueColor = Slate900,
+                    iconBgColor = Color(0xFFFFEDD5),
+                    borderColor = Slate200,
                     modifier = Modifier
                         .weight(1f)
                         .testTag("kpi_card_gida_disi")
@@ -824,7 +1017,7 @@ fun RevenueAnalyticsTabContent(
                     val chartSubtitle = if (chartMode == RevenueChartMode.TOTAL_REVENUE) {
                         "Parçalı envanter kümülatif ciro seyri (₺)"
                     } else {
-                        "Kayıtlar arası günlük ortalama satış (₺/gün)"
+                        "Giriş günü hariç tamamlanan günlere göre satış (₺/gün)"
                     }
                     val badgeAmount = if (chartMode == RevenueChartMode.TOTAL_REVENUE) {
                         latestCombinedStoreRevenue
@@ -879,7 +1072,7 @@ fun RevenueAnalyticsTabContent(
 
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    // Grafik Modu Seçici: Toplam Ciro / Günlük Satış (SingleChoiceSegmentedButtonRow)
+                    // Grafik Modu Seçici: Toplam Ciro / Günlük Satış (Kurumsal Slate100 track)
                     val modeOptions = listOf(
                         RevenueChartMode.TOTAL_REVENUE to "Toplam Ciro",
                         RevenueChartMode.DAILY_SALES to "Günlük Satış"
@@ -897,13 +1090,13 @@ fun RevenueAnalyticsTabContent(
                                 shape = SegmentedButtonDefaults.itemShape(
                                     index = index,
                                     count = modeOptions.size,
-                                    baseShape = RoundedCornerShape(12.dp)
+                                    baseShape = RoundedCornerShape(10.dp)
                                 ),
                                 colors = SegmentedButtonDefaults.colors(
-                                    activeContainerColor = TurquoisePrimary,
+                                    activeContainerColor = Slate900,
                                     activeContentColor = Color.White,
-                                    activeBorderColor = TurquoisePrimary,
-                                    inactiveContainerColor = Color(0xFFF8FAFC),
+                                    activeBorderColor = Slate900,
+                                    inactiveContainerColor = Slate50,
                                     inactiveContentColor = Slate700,
                                     inactiveBorderColor = Slate200
                                 ),
@@ -929,13 +1122,13 @@ fun RevenueAnalyticsTabContent(
 
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    // Renk Lejantı (Yeşil kare = Gıda, Mavi kare = Dolap, Turuncu kare = Gıda Dışı)
+                    // Renk Lejantı
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
-                            .background(Color(0xFFF8FAFC))
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                            .background(Slate50)
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -1286,11 +1479,17 @@ fun RevenueAnalyticsTabContent(
                                             color = amountColor
                                         )
                                         if (isDailyAmount) {
+                                            val detailText = if (historyItem.coveredPeriodLabel.isNotBlank()) {
+                                                "${historyItem.coveredPeriodLabel} • Top: ${formatRevenueFullTl(historyItem.totalRevenue)}"
+                                            } else {
+                                                "Top: ${formatRevenueFullTl(historyItem.totalRevenue)}"
+                                            }
                                             Text(
-                                                text = "Top: ${formatRevenueFullTl(historyItem.totalRevenue)}",
+                                                text = detailText,
                                                 fontSize = 9.5.sp,
                                                 color = Slate500,
-                                                maxLines = 1
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                         }
                                     }
@@ -1431,61 +1630,68 @@ private fun RevenueCategoryKpiCard(
     accentColor: Color,
     titleColor: Color,
     valueColor: Color,
-    gradientBottomColor: Color,
+    iconBgColor: Color,
     borderColor: Color,
     modifier: Modifier = Modifier
 ) {
     val formattedValue = formatRevenueFullTl(kpi.latestRevenue)
     val valueFontSize = when {
-        formattedValue.length <= 8 -> 15.sp
-        formattedValue.length <= 11 -> 13.sp
-        else -> 11.5.sp
+        formattedValue.length <= 8 -> 14.5.sp
+        formattedValue.length <= 11 -> 12.5.sp
+        else -> 11.sp
     }
 
     Card(
         modifier = modifier,
         shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-        border = BorderStroke(1.dp, borderColor)
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        border = BorderStroke(1.dp, borderColor),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.5.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(Color.White, gradientBottomColor)
-                    )
-                )
-                .padding(10.dp)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = accentColor.copy(alpha = 0.13f),
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // Kategori renk üst vurgu şeridi
+            Box(
                 modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .size(28.dp)
+                    .fillMaxWidth()
+                    .height(3.dp)
+                    .background(accentColor)
             )
-
-            Column(horizontalAlignment = Alignment.Start) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(7.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(accentColor)
-                    )
-                    Spacer(modifier = Modifier.width(5.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 9.dp, vertical = 10.dp),
+                horizontalAlignment = Alignment.Start
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Text(
                         text = title,
                         fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Bold,
                         color = titleColor,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = iconBgColor,
+                        modifier = Modifier.size(22.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                                tint = accentColor,
+                                modifier = Modifier.size(13.dp)
+                            )
+                        }
+                    }
                 }
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(7.dp))
                 AutoSizeMetricText(
                     text = formattedValue,
                     maxFontSize = valueFontSize,
@@ -1494,9 +1700,11 @@ private fun RevenueCategoryKpiCard(
                     color = valueColor,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(6.dp))
+                HorizontalDivider(thickness = 0.7.dp, color = Slate100)
+                Spacer(modifier = Modifier.height(5.dp))
 
-                // Günlük Satış / Son Gelişim Farkı (Son Ciro - Önceki Ciro)
+                // Günlük Satış / Tamamlanan Gün Bilgisi
                 val dailyDiff = kpi.dailyDiff
                 if (dailyDiff != null) {
                     val roundedDiff = dailyDiff.roundToLong()
@@ -1506,30 +1714,42 @@ private fun RevenueCategoryKpiCard(
                         else -> Slate700
                     }
                     val diffBadgeBg = when {
-                        roundedDiff > 0L -> Color(0xFF16A34A).copy(alpha = 0.12f)
-                        roundedDiff < 0L -> Color(0xFFDC2626).copy(alpha = 0.12f)
+                        roundedDiff > 0L -> Color(0xFF16A34A).copy(alpha = 0.11f)
+                        roundedDiff < 0L -> Color(0xFFDC2626).copy(alpha = 0.11f)
                         else -> Slate100
                     }
                     val formattedDiff = formatSignedDiffTl(dailyDiff)
 
+                    val periodSuffix = kpi.coveredPeriodLabel
                     Text(
                         text = when {
-                            kpi.isSingleRecordBaseline && kpi.daysBetween > 1L -> "İlk Kayıt (${kpi.daysBetween}g)"
-                            kpi.isSingleRecordBaseline -> "İlk Kayıt Ort."
-                            kpi.daysBetween > 1L -> "Günlük Ort. (${kpi.daysBetween}g)"
-                            else -> "Günlük Satış"
+                            kpi.isSingleRecordBaseline && periodSuffix.isNotBlank() && kpi.daysBetween > 1L ->
+                                "İlk ($periodSuffix)"
+                            kpi.isSingleRecordBaseline && periodSuffix.isNotBlank() ->
+                                "$periodSuffix (İlk)"
+                            kpi.isSingleRecordBaseline ->
+                                "İlk Kayıt Ort."
+                            periodSuffix.isNotBlank() && kpi.daysBetween > 1L ->
+                                "$periodSuffix (${kpi.daysBetween}g)"
+                            periodSuffix.isNotBlank() ->
+                                "$periodSuffix satışı"
+                            kpi.daysBetween > 1L ->
+                                "Ort. (${kpi.daysBetween}g)"
+                            else ->
+                                "Günlük Satış"
                         },
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Medium,
-                        color = titleColor.copy(alpha = 0.78f),
+                        color = Slate700.copy(alpha = 0.72f),
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Spacer(modifier = Modifier.height(2.dp))
+                    Spacer(modifier = Modifier.height(3.dp))
                     Surface(
                         shape = RoundedCornerShape(6.dp),
-                        color = diffBadgeBg
+                        color = diffBadgeBg,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         AutoSizeMetricText(
                             text = formattedDiff,
@@ -1537,14 +1757,18 @@ private fun RevenueCategoryKpiCard(
                             minFontSize = 8.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = diffTextColor,
-                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp, vertical = 2.5.dp)
                         )
                     }
                 } else {
                     Text(
                         text = if (kpi.recordCount > 0) "İlk kayıt" else "Kayıt yok",
                         fontSize = 10.sp,
-                        color = titleColor.copy(alpha = 0.75f),
+                        fontWeight = FontWeight.Medium,
+                        color = Slate700.copy(alpha = 0.65f),
                         maxLines = 1
                     )
                 }
