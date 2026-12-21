@@ -177,6 +177,36 @@ class ReleaseNotesTranslatorTest {
         assertEquals("Kamera izni verilmediğinde barkod tarayıcıda oluşan çökme sorunu giderildi.", bullets[1])
     }
 
+    @Test
+    fun testDistinctModuleUpdatesAreNotCollapsed() {
+        val raw = """
+            1. Fix month end projection ratio calculation
+            2. Add weekday sales analysis sheet for category cards
+            3. Fix truncated text overflow on dashboard cards
+            4. Redesign scanner modal and QR fix banner
+            5. Redesign notification sheet layout
+            6. Redesign app update dialog and release notes
+        """.trimIndent()
+        val bullets = ReleaseNotesTranslator.translateToBulletPoints(raw, "44.8")
+        assertEquals(6, bullets.size)
+        for (bullet in bullets) {
+            assertNoEnglishResiduals(bullet)
+        }
+        val categorized = ReleaseNotesTranslator.categorizeNotes(bullets)
+        assertEquals(ReleaseNotesTranslator.ReleaseNoteCategory.FIX, categorized[0].category)
+        assertEquals(ReleaseNotesTranslator.ReleaseNoteCategory.ANALYTICS, categorized[1].category)
+        assertEquals(ReleaseNotesTranslator.ReleaseNoteCategory.FIX, categorized[2].category)
+        assertEquals(ReleaseNotesTranslator.ReleaseNoteCategory.UI, categorized[3].category)
+    }
+
+    @Test
+    fun testTurkishWordsPanelTrendModelAreNotRejected() {
+        val input = "Hızlı kontrol paneli ve haftalık trend görünümü yenilendi."
+        assertFalse(ReleaseNotesTranslator.containsForbiddenEnglish(input))
+        val result = ReleaseNotesTranslator.translateSingleLine(input)
+        assertEquals(input, result)
+    }
+
     private fun assertNoEnglishResiduals(text: String) {
         val englishWords = listOf(
             "\\band\\b", "\\bthe\\b", "\\bto\\b", "\\bwith\\b", "\\bfeatures\\b",

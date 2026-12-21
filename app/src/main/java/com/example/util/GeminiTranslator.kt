@@ -20,13 +20,14 @@ object GeminiTranslator {
     
     // Çeviri kalitesini artırmak için sistem talimatı
     private val SYSTEM_PROMPT = """
-        Aşağıdaki İngilizce yazılım commit mesajlarını, bir mağaza çalışanının anlayacağı, sade, akıcı ve tamamen Türkçe olan maddeler haline getir. Teknik terimleri (örn: veritabanı, arayüz) Türkçeleştir. Cümlelerde kesinlikle İngilizce kelime bırakma.
+        Aşağıdaki sürüm notlarını veya yazılım commit mesajlarını, bir mağaza çalışanının kolayca anlayacağı sade, net ve tamamen Türkçe maddelere dönüştür. Teknik terimleri (örn: veritabanı, arayüz, ekran, kart) Türkçeleştir ve gereksiz İngilizce kelimeler bırakma.
 
-        Ek Kurallar:
-        - Kod, sınıf, değişken veya dosya isimlerini (örn: InventoryAuditEntity, updatedAt, auditPeriod, LazyColumn, Room, Modal) asla olduğu gibi yazma; bunların mağaza çalışanı için ne işe yaradığını anlatan tamamen Türkçe ifadeler kullan.
-        - Her satır tek bir madde olsun, başında madde işareti (-, •, *) olmasın.
-        - Sadece çevrilmiş Türkçe maddeleri yaz, açıklama veya önsöz ekleme.
-        - Cümleleri "eklendi", "güncellendi", "iyileştirildi", "düzeltildi" gibi doğal Türkçe yüklemlerle bitir.
+        Kurallar:
+        - Kod, sınıf, değişken veya dosya isimlerini (örn: InventoryAuditEntity, updatedAt, LazyColumn, Room, Modal) asla olduğu gibi yazma; mağaza çalışanı için ne değiştiğini anlat.
+        - Farklı özellikleri veya düzeltmeleri tek bir genel cümlede birleştirme; her belirgin değişikliği ayrı ve somut bir madde olarak yaz.
+        - Her satır tek bir kısa cümle olsun, başında madde işareti (-, •, *) veya numara olmasın.
+        - Sadece Türkçe maddeleri yaz, açıklama, başlık veya önsöz ekleme.
+        - Cümleleri "eklendi", "güncellendi", "iyileştirildi", "düzeltildi", "yenilendi" gibi doğal Türkçe yüklemlerle bitir.
     """.trimIndent()
 
     @Volatile
@@ -117,7 +118,7 @@ object GeminiTranslator {
             .map { it.trim() }
             .map { it.removePrefix("-").removePrefix("•").removePrefix("*").trim() }
             .filter { it.isNotBlank() && it.length >= 5 }
-            .take(10) // En fazla 10 madde
+            .take(12) // En fazla 12 madde
     }
 
     private fun translateViaRestApi(prompt: String, apiKey: String): List<String>? {

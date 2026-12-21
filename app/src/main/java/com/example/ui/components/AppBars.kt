@@ -189,7 +189,7 @@ fun SktTopAppBar(
                 .padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // SKT Özel Grafik Logo Rozeti (Ferah Beyaz Kapsül & Kurumsal Terminal Tasarımı)
+            // Kurumsal SKT Marka Rozeti (yeni kalkan emblemi + net tipografi)
             // Ana sayfa harici sayfalarda tıklandığında ana sayfaya döner
             Surface(
                 onClick = {
@@ -199,7 +199,7 @@ fun SktTopAppBar(
                 },
                 enabled = showHomeButton,
                 modifier = Modifier
-                    .height(34.dp)
+                    .height(36.dp)
                     .graphicsLayer {
                         this.rotationY = rotationY.value
                         cameraDistance = 12f * density
@@ -211,76 +211,27 @@ fun SktTopAppBar(
                     1.dp,
                     if (showHomeButton) Color(0xFF0D9488) else Color(0xFF0D9488).copy(alpha = 0.25f)
                 ),
-                shadowElevation = if (showHomeButton) 3.dp else 2.dp
+                shadowElevation = if (showHomeButton) 3.dp else 1.dp
             ) {
                 Row(
                     modifier = Modifier
-                        .padding(horizontal = 11.dp, vertical = 4.dp),
+                        .padding(start = 5.dp, end = 9.dp, top = 4.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    Text(
-                        text = "S",
-                        fontWeight = FontWeight.Black,
-                        fontSize = 15.5.sp,
-                        color = Color(0xFF0F766E)
+                    androidx.compose.foundation.Image(
+                        painter = androidx.compose.ui.res.painterResource(id = com.example.R.drawable.skt_launcher_icon),
+                        contentDescription = "SKT Takip",
+                        modifier = Modifier
+                            .size(24.dp)
+                            .clip(RoundedCornerShape(6.dp))
                     )
-
-                    // K Harfi (Özel Çizgili Vurgu & Lazer Tarayıcı Etkisi)
-                    Box(
-                        contentAlignment = Alignment.Center
-                    ) {
-                        // Hafif turuncu ışıltı (Glow)
-                        Box(
-                            modifier = Modifier
-                                .width(13.dp)
-                                .height(3.5.dp)
-                                .clip(RoundedCornerShape(2.dp))
-                                .background(
-                                    Brush.horizontalGradient(
-                                        listOf(
-                                            Color.Transparent,
-                                            Color(0x40F97316),
-                                            Color(0x80F97316),
-                                            Color(0x40F97316),
-                                            Color.Transparent
-                                        )
-                                    )
-                                )
-                        )
-
-                        Text(
-                            text = "K",
-                            fontWeight = FontWeight.Black,
-                            fontSize = 15.5.sp,
-                            color = Color(0xFF0D9488)
-                        )
-
-                        // Ortasından geçen canlı mercan/turuncu lazer tarama çizgisi
-                        Box(
-                            modifier = Modifier
-                                .width(11.dp)
-                                .height(1.5.dp)
-                                .clip(RoundedCornerShape(1.dp))
-                                .background(
-                                    Brush.horizontalGradient(
-                                        listOf(
-                                            Color(0xFFEA580C),
-                                            Color(0xFFF97316),
-                                            Color(0xFFFDBA74),
-                                            Color(0xFFF97316),
-                                            Color(0xFFEA580C)
-                                        )
-                                    )
-                                )
-                        )
-                    }
-
                     Text(
-                        text = "T",
-                        fontWeight = FontWeight.Black,
-                        fontSize = 15.5.sp,
-                        color = Color(0xFF0F766E)
+                        text = "SKT",
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 13.5.sp,
+                        letterSpacing = 0.6.sp,
+                        color = Slate900
                     )
                 }
             }

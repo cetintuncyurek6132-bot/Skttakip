@@ -5,116 +5,54 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- 1. SHIELD SHADOW & GLOW BASE -->
+    <!-- Top Calendar Header (Mint Accent) -->
     <path
-        android:fillColor="#03161A"
-        android:pathData="M 54,24.5 C 62,24.5 70,26.5 76,28.5 C 76,44 73,63 54,83 C 35,63 32,44 32,28.5 C 38,26.5 46,24.5 54,24.5 Z" />
+        android:fillColor="#2DD4BF"
+        android:pathData="M 33,31 C 33,27 36,24 40,24 L 68,24 C 72,24 75,27 75,31 L 75,35.5 C 68,33 61,31 54,28.5 C 47,31 40,33 33,35.5 Z" />
 
-    <!-- 2. MAIN SHIELD (FOOD SAFETY & EXPIRY SHIELD) -->
+    <!-- Calendar Ring Cutouts -->
     <path
-        android:fillColor="#07272F"
-        android:strokeColor="#00A8B5"
-        android:strokeWidth="2.2"
-        android:pathData="M 54,23 C 62,23 70,25 76,27 C 76,43 73,62 54,82 C 35,62 32,43 32,27 C 38,25 46,23 54,23 Z" />
+        android:fillColor="#141C2F"
+        android:pathData="M 41.5,20 C 41.5,17.8 43.2,16.2 45.2,16.2 C 47.2,16.2 48.9,17.8 48.9,20 L 48.9,27.5 C 48.9,29.6 47.2,31.2 45.2,31.2 C 43.2,31.2 41.5,29.6 41.5,27.5 Z" />
+    <path
+        android:fillColor="#141C2F"
+        android:pathData="M 59.1,20 C 59.1,17.8 60.8,16.2 62.8,16.2 C 64.8,16.2 66.5,17.8 66.5,20 L 66.5,27.5 C 66.5,29.6 64.8,31.2 62.8,31.2 C 60.8,31.2 59.1,29.6 59.1,27.5 Z" />
 
-    <!-- 3. INNER ACCENT CONTOUR -->
+    <!-- Calendar Ring Pins (Bright Mint) -->
     <path
-        android:fillColor="#0B353E"
-        android:strokeColor="#00E5FF"
-        android:strokeWidth="0.9"
-        android:pathData="M 54,26.5 C 60.5,26.5 67,28.2 72,29.8 C 72,42.5 69.5,57.5 54,75 C 38.5,57.5 36,42.5 36,29.8 C 41,28.2 47.5,26.5 54,26.5 Z" />
+        android:fillColor="#34D399"
+        android:pathData="M 43.2,20.4 C 43.2,19.1 44.1,18.2 45.2,18.2 C 46.3,18.2 47.2,19.1 47.2,20.4 L 47.2,27 C 47.2,28.2 46.3,29.1 45.2,29.1 C 44.1,29.1 43.2,28.2 43.2,27 Z" />
+    <path
+        android:fillColor="#34D399"
+        android:pathData="M 60.8,20.4 C 60.8,19.1 61.7,18.2 62.8,18.2 C 63.9,18.2 64.8,19.1 64.8,20.4 L 64.8,27 C 64.8,28.2 63.9,29.1 62.8,29.1 C 61.7,29.1 60.8,28.2 60.8,27 Z" />
 
-    <!-- 4. TOP CALENDAR DATE / INSPECTION NOTCHES -->
+    <!-- Main Shield Outer Left Half (Deep Teal) -->
     <path
-        android:strokeColor="#00E5FF"
-        android:strokeWidth="2.0"
-        android:strokeLineCap="round"
-        android:pathData="M 45,20 L 45,24.5 M 54,19.5 L 54,24 M 63,20 L 63,24.5" />
+        android:fillColor="#0D9488"
+        android:pathData="M 54,32.5 C 47,35.2 40,37.2 33,39.2 L 33,53.5 C 33,69 42.5,81 54,88.5 L 54,32.5 Z" />
 
-    <!-- 5. FRESHNESS CHECKMARK BADGE (TAZELİK & KONTROL ROZETİ) -->
+    <!-- Main Shield Outer Right Half (Vibrant Mint-Teal) -->
     <path
-        android:fillColor="#064E3B"
-        android:strokeColor="#10B981"
-        android:strokeWidth="1.0"
-        android:pathData="M 54,29 A 5.5,5.5 0 1,1 53.99,29 Z" />
+        android:fillColor="#34D399"
+        android:pathData="M 54,32.5 C 61,35.2 68,37.2 75,39.2 L 75,53.5 C 75,69 65.5,81 54,88.5 L 54,32.5 Z" />
 
+    <!-- Main Shield Inner Left Surface -->
     <path
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="1.8"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:pathData="M 51.2,34.2 L 53.4,36.4 L 57.2,32.2" />
+        android:fillColor="#0F2C38"
+        android:pathData="M 54,36.8 C 48.2,39 42.5,40.8 36.8,42.5 L 36.8,53.2 C 36.8,66 44.5,76.4 54,82.8 L 54,36.8 Z" />
 
-    <!-- 6. SKT TYPOGRAPHY DROP SHADOW (DERİNLİK GÖLGESİ) -->
-    <!-- Shadow 'S' -->
+    <!-- Main Shield Inner Right Surface -->
     <path
-        android:strokeColor="#021417"
-        android:strokeWidth="4.2"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:pathData="M 43,48.5 C 42,45.5 39.5,45 38,45 C 35.5,45 34.5,47 34.5,50.5 C 34.5,54 37,55 40,56 C 43,57 44,58.5 44,61.5 C 44,64 41.5,65.5 38.5,65.5 C 36,65.5 34,64 34,61.5" />
-    <!-- Shadow 'K' -->
-    <path
-        android:strokeColor="#021417"
-        android:strokeWidth="4.2"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:pathData="M 48.5,45 L 48.5,65.5 M 49,55.5 L 59.5,45 M 53,53 L 60,65.5" />
-    <!-- Shadow 'T' -->
-    <path
-        android:strokeColor="#021417"
-        android:strokeWidth="4.2"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:pathData="M 63.5,45 L 74.5,45 M 69,45 L 69,65.5" />
+        android:fillColor="#0F766E"
+        android:pathData="M 54,36.8 C 59.8,39 65.5,40.8 71.2,42.5 L 71.2,53.2 C 71.2,66 63.5,76.4 54,82.8 L 54,36.8 Z" />
 
-    <!-- 7. SKT BOLD WHITE TYPOGRAPHY (BÜYÜK 'SKT' YAZISI) -->
-    <!-- Letter 'S' -->
+    <!-- Crisp Pure White Checkmark -->
     <path
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="3.9"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:pathData="M 43,47.5 C 42,44.5 39.5,44 38,44 C 35.5,44 34.5,46 34.5,49.5 C 34.5,53 37,54 40,55 C 43,56 44,57.5 44,60.5 C 44,63 41.5,64.5 38.5,64.5 C 36,64.5 34,63 34,60.5" />
+        android:fillColor="#FFFFFF"
+        android:pathData="M 45,54.5 L 49,50.5 L 53.2,54.7 L 62.6,45.2 L 66.6,49.2 L 53.2,62.8 Z" />
 
-    <!-- Letter 'K' -->
+    <!-- Minimal Corporate Barcode Bars -->
     <path
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="3.9"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:pathData="M 48.5,44 L 48.5,64.5 M 49,54.5 L 59.5,44 M 53,52 L 60,64.5" />
-
-    <!-- Letter 'T' -->
-    <path
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="3.9"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:pathData="M 63.5,44 L 74.5,44 M 69,44 L 69,64.5" />
-
-    <!-- 8. OPTICAL BARCODE SCANNER LASER (OPTİK LAZER IŞINI) -->
-    <path
-        android:strokeColor="#00E5FF"
-        android:strokeWidth="1.8"
-        android:strokeLineCap="round"
-        android:pathData="M 36,69.5 L 72,69.5" />
-
-    <!-- 9. DIGITAL RETAIL BARCODE TICKS (BARKOD DİGİTAL ÇİZGİLERİ) -->
-    <path
-        android:strokeColor="#00E5FF"
-        android:strokeWidth="1.2"
-        android:pathData="M 39,72 L 39,75 M 46,72 L 46,75 M 53,72 L 53,75 M 60,72 L 60,75 M 67,72 L 67,75" />
-    <path
-        android:strokeColor="#00E5FF"
-        android:strokeWidth="2.0"
-        android:pathData="M 42.5,72 L 42.5,75 M 49.5,72 L 49.5,75 M 56.5,72 L 56.5,75 M 63.5,72 L 63.5,75 M 70,72 L 70,75" />
-
-    <!-- 10. CORNER FRESHNESS SPARKLE HIGHLIGHT -->
-    <path
-        android:strokeColor="#00E5FF"
-        android:strokeWidth="0.9"
-        android:strokeLineCap="round"
-        android:pathData="M 71,33.5 L 71,38.5 M 68.5,36 L 73.5,36" />
-
+        android:fillColor="#34D399"
+        android:pathData="M 43,67.5 h2.2 v6.2 h-2.2 z M 46.8,67.5 h1.4 v6.2 h-1.4 z M 49.8,67.5 h3.0 v6.2 h-3.0 z M 54.4,67.5 h1.4 v6.2 h-1.4 z M 57.4,67.5 h2.4 v6.2 h-2.4 z M 61.4,67.5 h1.8 v6.2 h-1.8 z M 64.6,67.5 h1.2 v6.2 h-1.2 z" />
 </vector>

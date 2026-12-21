@@ -4,7 +4,12 @@
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
+    <!-- Calendar Tabs -->
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M12,2L4,5.5V11.09C4,16.14 7.41,20.85 12,22C16.59,20.85 20,16.14 20,11.09V5.5L12,2ZM10.94,15.54L7.4,12L8.81,10.59L10.94,12.71L15.18,8.47L16.59,9.88L10.94,15.54Z" />
+        android:pathData="M8.4,2.5a1.1,1.1 0,0 1,2.2 0v2.1h-2.2z M13.4,2.5a1.1,1.1 0,0 1,2.2 0v2.1h-2.2z" />
+    <!-- Shield Body with Check Cutout -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12,4.2L4.5,7v5.3c0,4.55 3.2,8.76 7.5,9.7c4.3,-0.94 7.5,-5.15 7.5,-9.7V7L12,4.2z M10.6,16.1l-3.3,-3.3l1.35,-1.35l1.95,1.95l4.75,-4.75l1.35,1.35L10.6,16.1z" />
 </vector>

@@ -135,11 +135,11 @@ fun AppSplashScreen(
         }
     }
 
-    // Tam siyah zemin ve dokunmaları emen koruma katmanı
+    // Kurumsal koyu lacivert (#141C2F) zemin ve dokunmaları emen koruma katmanı
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .background(Color(0xFF141C2F))
             .graphicsLayer {
                 alpha = exitAlpha.value
             }
@@ -162,18 +162,18 @@ fun AppSplashScreen(
                 },
             contentAlignment = Alignment.Center
         ) {
-            // Arka plandaki modern turkuaz ışık derinliği
+            // Arka plandaki dengeli kurumsal turkuaz derinlik
             Box(
                 modifier = Modifier
                     .size(280.dp)
                     .graphicsLayer {
-                        alpha = glowAlpha.value * 0.5f
+                        alpha = glowAlpha.value * 0.45f
                     }
                     .background(
                         brush = Brush.radialGradient(
                             colors = listOf(
-                                Color(0xFF0D9488).copy(alpha = 0.35f),
-                                Color(0xFF0D9488).copy(alpha = 0.1f),
+                                Color(0xFF0D9488).copy(alpha = 0.28f),
+                                Color(0xFF0D9488).copy(alpha = 0.08f),
                                 Color.Transparent
                             )
                         ),
@@ -185,12 +185,12 @@ fun AppSplashScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                // Klasik SKT Kalkan Logosu
+                // Yeni Kurumsal SKT Takip Logosu
                 Image(
                     painter = painterResource(id = R.drawable.ic_skt_shield_logo),
                     contentDescription = "SKT Takip Logo",
                     modifier = Modifier
-                        .size(160.dp)
+                        .size(136.dp)
                         .graphicsLayer {
                             alpha = logoAlpha.value
                             scaleX = logoScale.value
@@ -198,16 +198,42 @@ fun AppSplashScreen(
                         }
                 )
 
-                Spacer(modifier = Modifier.height(28.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
-                // Şık Yükleme Göstergesi
+                Text(
+                    text = "SKT TAKİP",
+                    color = Color.White,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 2.2.sp,
+                    modifier = Modifier.graphicsLayer {
+                        alpha = logoAlpha.value
+                    }
+                )
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Text(
+                    text = "Mağaza Operasyon & Envanter",
+                    color = Color(0xFF94A3B8),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 0.4.sp,
+                    modifier = Modifier.graphicsLayer {
+                        alpha = footerAlpha.value
+                    }
+                )
+
+                Spacer(modifier = Modifier.height(26.dp))
+
                 CircularProgressIndicator(
                     modifier = Modifier
-                        .size(24.dp)
+                        .size(22.dp)
                         .graphicsLayer {
                             alpha = footerAlpha.value
                         },
                     color = TurquoisePrimary,
+                    trackColor = Color(0xFF1E293B),
                     strokeWidth = 2.5.dp
                 )
             }
@@ -224,11 +250,11 @@ fun AppSplashScreen(
                 }
         ) {
             Text(
-                text = "Versiyon ${com.example.BuildConfig.VERSION_NAME}",
-                color = Color(0xFF94A3B8),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-                letterSpacing = 1.sp
+                text = "Sürüm v${com.example.BuildConfig.VERSION_NAME}",
+                color = Color(0xFF64748B),
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.6.sp
             )
         }
     }

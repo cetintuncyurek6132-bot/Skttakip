@@ -12,12 +12,61 @@ object ReleaseNotesTranslator {
 
     const val SINGLE_FALLBACK_NOTE = "Sistem altyapısı ve performans iyileştirmeleri yapıldı."
 
+    enum class ReleaseNoteCategory(val label: String) {
+        FEATURE("Yeni"),
+        FIX("Düzeltme"),
+        ANALYTICS("Analiz"),
+        PERFORMANCE("Performans"),
+        UI("Arayüz"),
+        IMPROVEMENT("İyileştirme")
+    }
+
+    data class CategorizedReleaseNote(
+        val category: ReleaseNoteCategory,
+        val text: String
+    )
+
     val DEFAULT_CORPORATE_NOTES = listOf(
         SINGLE_FALLBACK_NOTE
     )
 
     fun getCorporateFallback(versionName: String = ""): List<String> {
         return listOf(SINGLE_FALLBACK_NOTE)
+    }
+
+    fun categorizeNote(text: String): ReleaseNoteCategory {
+        val trLocale = Locale.forLanguageTag("tr-TR")
+        val lower = text.lowercase(trLocale)
+        return when {
+            lower.contains("çökme") || lower.contains("giderildi") || lower.contains("düzeltildi") ||
+                lower.contains("düzeltme") || lower.contains("hata") || lower.contains("sorun") ||
+                lower.contains("kesilen") || lower.contains("taşan") || lower.contains("sığmayan") ->
+                ReleaseNoteCategory.FIX
+            lower.contains("performans") || lower.contains("hız") || lower.contains("optimize") ||
+                lower.contains("optimizasyon") || lower.contains("kararlı") || lower.contains("akıcı") ||
+                lower.contains("altyapı") || lower.contains("bellek") ->
+                ReleaseNoteCategory.PERFORMANCE
+            lower.contains("analiz") || lower.contains("tahmin") || lower.contains("ciro") ||
+                lower.contains("fire") || lower.contains("grafik") || lower.contains("rapor") ||
+                lower.contains("oran") || lower.contains("envanter") || lower.contains("satış") ->
+                ReleaseNoteCategory.ANALYTICS
+            lower.contains("arayüz") || lower.contains("tasarım") || lower.contains("görünüm") ||
+                lower.contains("tema") || lower.contains("karanlık") || lower.contains("modernize") ||
+                lower.contains("hizalama") || lower.contains("düzen") || lower.contains("yazı tipi") ->
+                ReleaseNoteCategory.UI
+            lower.contains("eklendi") || lower.contains("yeni ") || lower.startsWith("yeni") ||
+                lower.contains("desteği") || lower.contains("kısayol") || lower.contains("özelliği") ->
+                ReleaseNoteCategory.FEATURE
+            else -> ReleaseNoteCategory.IMPROVEMENT
+        }
+    }
+
+    fun categorizeNotes(notes: List<String>): List<CategorizedReleaseNote> {
+        return notes
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .map { CategorizedReleaseNote(category = categorizeNote(it), text = it) }
     }
 
     // Kesinlikle ekranda görünmemesi gereken İngilizce kelimeler ve teknik terimler
@@ -33,7 +82,7 @@ object ReleaseNotesTranslator {
         "remove", "removed", "removing", "delete", "deleted", "implement", "implemented",
         "introduce", "introduced", "refactor", "refactored", "resolve", "resolved",
         "create", "created", "improve", "improved", "optimize", "optimized",
-        "screen", "screens", "modal", "modals", "dialog", "dialogs", "panel", "panels",
+        "screen", "screens", "modal", "modals", "dialog", "dialogs",
         "button", "buttons", "card", "cards", "column", "row", "box", "surface",
         "padding", "margin", "scroll", "verticalscroll", "overscroll", "weight",
         "state", "flow", "dao", "database", "table", "schema", "backup", "restore",
@@ -42,17 +91,17 @@ object ReleaseNotesTranslator {
         "layout", "ui", "ux", "icon", "icons", "color", "colors", "theme", "font", "fonts",
         "locale", "string", "strings", "number", "numbers", "list", "lists", "item", "items",
         "detail", "details", "category", "categories", "history", "chart", "charts",
-        "trend", "trends", "weekly", "daily", "monthly", "target", "ratio", "revenue",
+        "weekly", "daily", "monthly", "target", "ratio", "revenue",
         "cost", "firecost", "targetratio", "createdat", "millis", "auditdatemillis",
         "readonly", "locked", "initial", "current", "latest", "previous", "next",
         "handle", "handler", "handling", "manager", "helper", "util", "utils",
-        "repository", "model", "component", "components", "section", "header", "footer",
+        "repository", "component", "components", "section", "header", "footer",
         "topbar", "bottombar", "sheet", "bottomsheet", "wrapper", "bug", "bugs",
         "issue", "issues", "crash", "crashes", "error", "errors", "warning", "warnings",
         "potential", "reductions", "tagging", "metrics", "summary", "tracking", "inventory",
         "scanner", "camera", "barcode", "stock", "product", "products", "expiry", "expiration",
         "notification", "notifications", "dark", "light", "jdk", "desugaring", "kotlin",
-        "android", "firebase", "gradle", "build", "compile", "lint", "test", "tests",
+        "firebase", "gradle", "build", "compile", "lint", "tests",
         "null", "true", "false", "fun", "val", "var", "class", "object", "interface", "suspend"
     )
 
@@ -168,6 +217,8 @@ object ReleaseNotesTranslator {
             .removePrefix("###")
             .removePrefix("##")
             .removePrefix("#")
+            .replace(Regex("^\\s*\\[([xX ])\\]\\s*"), "")
+            .replace(Regex("^\\s*\\d+[.)]\\s+"), "")
             .removePrefix("*")
             .removePrefix("-")
             .removePrefix("•")
@@ -333,7 +384,10 @@ object ReleaseNotesTranslator {
         }
 
         // Kalıp 3: Barkod Tarayıcı & Kamera İzni Çökmesi / Hata Giderimi
-        if ((lower.contains("barcode") || lower.contains("barkod") || lower.contains("scanner") || lower.contains("tarayıcı")) &&
+        val isScannerUiRedesign = (lower.contains("redesign") || lower.contains("banner")) &&
+            !lower.contains("crash") && !lower.contains("permission") && !lower.contains("error")
+        if (!isScannerUiRedesign &&
+            (lower.contains("barcode") || lower.contains("barkod") || lower.contains("scanner") || lower.contains("tarayıcı")) &&
             (lower.contains("crash") || lower.contains("fix") || lower.contains("error") || lower.contains("denied") || lower.contains("permission"))
         ) {
             if (lower.contains("permission") || lower.contains("camera") || lower.contains("izin") || lower.contains("kamera")) {
@@ -408,9 +462,57 @@ object ReleaseNotesTranslator {
             return "Veritabanı yedekleme ve geri yükleme işlemleri daha kararlı hâle getirildi."
         }
 
-        // Kalıp 12: Karanlık Tema & Arayüz Düzeni
+        // Kalıp 12: Ekran & Modül Bazlı Arayüz Düzenlemeleri (hepsini tek cümleye indirmemek için özel eşleştirme)
         if (lower.contains("dark mode") || lower.contains("karanlık tema")) {
             return "Karanlık tema uyumluluğu ve görsel kontrast iyileştirildi."
+        }
+        if (lower.contains("month end") || lower.contains("ay sonu") || lower.contains("projection") || lower.contains("tahmin")) {
+            if (lower.contains("ratio") || lower.contains("oran")) {
+                return "Envanter takip ekranına ay sonu oran tahmini eklendi ve hesaplamalar düzeltildi."
+            }
+            return "Ay sonu ciro ve fire tahmin hesaplamaları düzeltildi."
+        }
+        if ((lower.contains("weekday") || lower.contains("hafta") || lower.contains("günlük")) &&
+            (lower.contains("sales") || lower.contains("satış") || lower.contains("category") || lower.contains("kategori"))
+        ) {
+            return "Kategori kartlarına günlük satış tutarları ve haftanın günlerine göre satış analizi eklendi."
+        }
+        if (lower.contains("overflow") || lower.contains("truncat") || lower.contains("ellipsis") || lower.contains("clip") ||
+            lower.contains("sığma") || lower.contains("taşan") || lower.contains("kesil")
+        ) {
+            return "Kart ve butonlarda taşan veya kesilen metinlerin görünümü düzeltildi."
+        }
+        if (lower.contains("scanner") || lower.contains("qr") || lower.contains("tarayıcı")) {
+            if (lower.contains("fix") || lower.contains("banner") || lower.contains("düzelt")) {
+                return "Raf QR düzenleme paneli ve barkod tarayıcı görünümü yenilendi."
+            }
+            return "Barkod ve QR tarayıcı ekranı kurumsal tasarımla yenilendi."
+        }
+        if (lower.contains("notification") || lower.contains("bildirim")) {
+            return "Bildirimler ekranı ve uyarı kartları yeniden düzenlendi."
+        }
+        if (lower.contains("profile") || lower.contains("profil")) {
+            return "Profil ve hesap ayarları görünümü iyileştirildi."
+        }
+        if (lower.contains("update dialog") || lower.contains("appupdate") || lower.contains("güncelleme bildirim")) {
+            return "Güncelleme bildirim penceresi ve sürüm notları görünümü geliştirildi."
+        }
+        if (lower.contains("addskt") || lower.contains("productdetail") || lower.contains("addeditproduct") ||
+            lower.contains("ürün detay") || lower.contains("ürünü düzenle")
+        ) {
+            if (lower.contains("addedit") || lower.contains("düzenle")) {
+                return "Ürün ekleme ve düzenleme penceresinin görünümü ile kullanımı iyileştirildi."
+            }
+            if (lower.contains("skt")) {
+                return "SKT ve adet ekleme penceresi yenilendi."
+            }
+            return "Ürün detay ekranı ve bilgi sekmeleri yeniden düzenlendi."
+        }
+        if (lower.contains("settings") || lower.contains("ayarlar") || lower.contains("csvscreen")) {
+            return "Ayarlar ve yedekleme ekranları kurumsal tasarımla güncellendi."
+        }
+        if (lower.contains("performance") || lower.contains("performans") || lower.contains("optimiz") || lower.contains("speed")) {
+            return "Uygulama genelinde hız ve performans optimizasyonu yapıldı."
         }
         if ((lower.contains("layout") || lower.contains("ui") || lower.contains("design") || lower.contains("arayüz") || lower.contains("morningoperation") || lower.contains("addedittakip")) &&
             (lower.contains("modern") || lower.contains("refactor") || lower.contains("clean") || lower.contains("align") || lower.contains("scroll") || lower.contains("card") || lower.contains("modal"))
@@ -425,7 +527,7 @@ object ReleaseNotesTranslator {
 
         // Kalıp 14: Release Notes Translator
         if (lower.contains("releasenotestranslator") || (lower.contains("release note") && lower.contains("translat"))) {
-            return "Akıllı sürüm notu çeviricisi güncellendi."
+            return "Akıllı sürüm notu çeviricisi ve kategorilendirme sistemi güncellendi."
         }
 
         // 4. ADIM: GENEL CÜMLE ÇEVİRİ VE KELİME DÖNÜŞTÜRÜCÜ
