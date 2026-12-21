@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.ExpiryStatus
 import com.example.data.Product
 import com.example.data.getDisplayName
+import com.example.util.TurkishFormat
 import com.example.ui.theme.CriticalOrange
 import com.example.ui.theme.CriticalOrangeContainer
 import com.example.ui.theme.CriticalOrangeDark
@@ -325,8 +326,11 @@ fun ProductListItemCard(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
+                    val displayNameUpper = remember(product.urunAdi, product.urunKodu, product.kategori, product.barkod) {
+                        product.getDisplayName().uppercase(TurkishFormat.LOCALE)
+                    }
                     Text(
-                        text = product.getDisplayName().uppercase(java.util.Locale.forLanguageTag("tr-TR")),
+                        text = displayNameUpper,
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 13.5.sp,
                         maxLines = 2,
@@ -371,13 +375,14 @@ fun ProductListItemCard(
                     horizontalAlignment = Alignment.End,
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    product.getFormattedPrice()?.let { formattedPrice ->
+                    val formattedPrice = remember(product.fiyat) { product.getFormattedPrice() }
+                    formattedPrice?.let { price ->
                         Surface(
                             shape = RoundedCornerShape(6.dp),
                             color = WarningBlueContainer
                         ) {
                             Text(
-                                text = formattedPrice,
+                                text = price,
                                 fontSize = 10.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = WarningBlueDark,
@@ -500,8 +505,11 @@ fun GroupedProductListItemCard(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
+                        val mainDisplayNameUpper = remember(mainProduct.urunAdi, mainProduct.urunKodu, mainProduct.kategori, mainProduct.barkod) {
+                            mainProduct.getDisplayName().uppercase(TurkishFormat.LOCALE)
+                        }
                         Text(
-                            text = mainProduct.getDisplayName().uppercase(java.util.Locale.forLanguageTag("tr-TR")),
+                            text = mainDisplayNameUpper,
                             fontWeight = FontWeight.ExtraBold,
                             fontSize = 13.5.sp,
                             maxLines = 2,
@@ -527,13 +535,14 @@ fun GroupedProductListItemCard(
                         horizontalAlignment = Alignment.End,
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        mainProduct.getFormattedPrice()?.let { formattedPrice ->
+                        val mainFormattedPrice = remember(mainProduct.fiyat) { mainProduct.getFormattedPrice() }
+                        mainFormattedPrice?.let { price ->
                             Surface(
                                 shape = RoundedCornerShape(6.dp),
                                 color = WarningBlueContainer
                             ) {
                                 Text(
-                                    text = formattedPrice,
+                                    text = price,
                                     fontSize = 10.5.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = WarningBlueDark,
@@ -571,7 +580,14 @@ fun GroupedProductListItemCard(
                     sortedList.forEach { item ->
                         val itemHasSkt = item.sktTarihi > 0L
                         val itemDaysLeft = if (itemHasSkt) item.getRemainingDays(todayMidnight) else 9999L
-                        val itemStatus = if (itemHasSkt) item.getExpiryStatus(todayMidnight) else ExpiryStatus.NORMAL
+                        val itemStatus = when {
+                            !itemHasSkt -> ExpiryStatus.NORMAL
+                            itemDaysLeft <= 0L -> ExpiryStatus.EXPIRED
+                            itemDaysLeft <= 7L -> ExpiryStatus.CRITICAL
+                            itemDaysLeft <= 15L -> ExpiryStatus.SOON
+                            itemDaysLeft <= 30L -> ExpiryStatus.WARNING
+                            else -> ExpiryStatus.NORMAL
+                        }
 
                         val style = when {
                             !itemHasSkt -> BatchChipStyle(

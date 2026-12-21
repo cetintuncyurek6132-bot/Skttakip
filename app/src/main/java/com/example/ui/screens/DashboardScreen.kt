@@ -80,9 +80,17 @@ import com.example.ui.theme.Slate400
 import com.example.ui.theme.Slate50
 import com.example.ui.theme.Slate900
 import com.example.ui.theme.TurquoisePrimary
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import com.example.util.SafeDateFormatter
+
+private data class DashboardProductBuckets(
+    val urgentProducts: List<Product>,
+    val expiredProducts: List<Product>,
+    val expiredTotalStock: Int,
+    val criticalProducts: List<Product>,
+    val criticalTotalStock: Int,
+    val soonProducts: List<Product>,
+    val soonTotalStock: Int
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -116,38 +124,67 @@ fun DashboardScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // 1. Acil Ürünler (daysLeft in 0..7) - En acilden (küçük daysLeft) en uzağa sıralı
-    val urgentProducts = remember(products, todayMidnight) {
-        products
-            .filter { !it.isDeleted && it.sktTarihi > 0L && it.stokAdedi > 0 && it.getRemainingDays(todayMidnight) in 0..7 }
-            .sortedWith(
-                compareBy<Product> { it.getRemainingDays(todayMidnight) }
-                    .thenBy { it.sktTarihi }
-                    .thenBy { it.urunAdi }
-            )
+    // 1 & 2. Tek geçişte Acil, Raftan Çekilecekler, Kritik ve Yakın Takip ürün gruplamaları
+    val buckets = remember(products, todayMidnight) {
+        val urgentWithDays = ArrayList<Pair<Product, Long>>()
+        val expired = ArrayList<Product>()
+        val critical = ArrayList<Product>()
+        val soon = ArrayList<Product>()
+        var expiredStock = 0
+        var criticalStock = 0
+        var soonStock = 0
+
+        for (p in products) {
+            if (p.isDeleted || p.sktTarihi <= 0L || p.stokAdedi <= 0) continue
+            val days = p.getRemainingDays(todayMidnight)
+            if (days in 0L..7L) {
+                urgentWithDays.add(p to days)
+            }
+            when {
+                days <= 0L -> {
+                    expired.add(p)
+                    expiredStock += p.stokAdedi
+                }
+                days <= 7L -> {
+                    critical.add(p)
+                    criticalStock += p.stokAdedi
+                }
+                days <= 15L -> {
+                    soon.add(p)
+                    soonStock += p.stokAdedi
+                }
+            }
+        }
+
+        urgentWithDays.sortWith(
+            compareBy<Pair<Product, Long>> { it.second }
+                .thenBy { it.first.sktTarihi }
+                .thenBy { it.first.urunAdi }
+        )
+
+        DashboardProductBuckets(
+            urgentProducts = urgentWithDays.map { it.first },
+            expiredProducts = expired,
+            expiredTotalStock = expiredStock,
+            criticalProducts = critical,
+            criticalTotalStock = criticalStock,
+            soonProducts = soon,
+            soonTotalStock = soonStock
+        )
     }
 
-    // 2. Sabah Operasyon Ürün Gruplamaları (ExpiryStatus & ProductFilter ile birebir uyumlu)
-    // Kart 1: Raftan Çekilecekler (Tarihi Geçenler & Bugün: daysLeft <= 0)
-    val expiredProducts = remember(products, todayMidnight) {
-        products.filter { !it.isDeleted && it.sktTarihi > 0L && it.stokAdedi > 0 && it.getRemainingDays(todayMidnight) <= 0 }
-    }
+    val urgentProducts = buckets.urgentProducts
+    val expiredProducts = buckets.expiredProducts
     val expiredVariety = expiredProducts.size
-    val expiredTotalStock = expiredProducts.sumOf { it.stokAdedi }
+    val expiredTotalStock = buckets.expiredTotalStock
 
-    // Kart 2: Sıcak Satışa Al (Kritik 1-7 Gün: daysLeft in 1..7)
-    val criticalProducts = remember(products, todayMidnight) {
-        products.filter { !it.isDeleted && it.sktTarihi > 0L && it.stokAdedi > 0 && it.getRemainingDays(todayMidnight) in 1..7 }
-    }
+    val criticalProducts = buckets.criticalProducts
     val criticalVariety = criticalProducts.size
-    val criticalTotalStock = criticalProducts.sumOf { it.stokAdedi }
+    val criticalTotalStock = buckets.criticalTotalStock
 
-    // Kart 3: Yakın Takip (8 - 15 Gün Kalanlar: daysLeft in 8..15)
-    val soonProducts = remember(products, todayMidnight) {
-        products.filter { !it.isDeleted && it.sktTarihi > 0L && it.stokAdedi > 0 && it.getRemainingDays(todayMidnight) in 8..15 }
-    }
+    val soonProducts = buckets.soonProducts
     val soonVariety = soonProducts.size
-    val soonTotalStock = soonProducts.sumOf { it.stokAdedi }
+    val soonTotalStock = buckets.soonTotalStock
 
     val hasExpired = expiredVariety > 0
 
@@ -173,7 +210,7 @@ fun DashboardScreen(
 
     val pendingTaskTotal = pendingAdetselCount + rejectedDepoRecords.size + missingDocDepoRecords.size
     val formattedToday = remember(todayMidnight, resumeRefreshTick) {
-        SimpleDateFormat("d MMMM yyyy, EEEE", Locale.forLanguageTag("tr-TR")).format(Date())
+        SafeDateFormatter.fullDateWithWeekday(System.currentTimeMillis())
     }
 
     // 5. Sabah Açılış Rutini (SharedPreferences tabanlı günlük 4 maddelik checklist)
@@ -191,7 +228,7 @@ fun DashboardScreen(
     }
 
     val todayKey = remember(todayMidnight, resumeRefreshTick) {
-        SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        SafeDateFormatter.nowFilenameDate()
     }
 
     var checkedStates by remember(todayKey) {
@@ -250,10 +287,9 @@ fun DashboardScreen(
 
     // WhatsApp Sabah Raporu Paylaşımı
     fun shareMorningCockpitOnWhatsApp() {
-        val dateFormat = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.forLanguageTag("tr-TR"))
         val sb = StringBuilder()
         sb.append("📋 *GÜNLÜK SABAH MAĞAZA AÇILIŞ VE KONTROL RAPORU*\n")
-        sb.append("🗓 *Tarih:* ").append(dateFormat.format(Date())).append("\n")
+        sb.append("🗓 *Tarih:* ").append(SafeDateFormatter.numericDateTime(System.currentTimeMillis())).append("\n")
         sb.append("👤 *Sorumlu:* ").append(currentUser?.fullName ?: "Mağaza Sorumlusu").append(" (").append(currentUser?.roleTitle ?: "MS").append(")\n\n")
 
         sb.append("🚨 *OPERASYONEL DURUM:*\n")

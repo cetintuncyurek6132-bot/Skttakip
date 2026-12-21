@@ -99,9 +99,22 @@ fun ProductsScreen(
     val hasDateFilter = startDateFilter != null || endDateFilter != null
 
     val listSummary = remember(products, todayMidnight) {
-        val totalStock = products.sumOf { it.stokAdedi.coerceAtLeast(0) }
-        val expiredCount = products.count { it.sktTarihi > 0L && it.stokAdedi > 0 && it.getRemainingDays(todayMidnight) <= 0 }
-        val criticalCount = products.count { it.sktTarihi > 0L && it.stokAdedi > 0 && it.getRemainingDays(todayMidnight) in 1..7 }
+        var totalStock = 0
+        var expiredCount = 0
+        var criticalCount = 0
+        for (p in products) {
+            if (p.stokAdedi > 0) {
+                totalStock += p.stokAdedi
+                if (p.sktTarihi > 0L) {
+                    val days = p.getRemainingDays(todayMidnight)
+                    if (days <= 0L) {
+                        expiredCount++
+                    } else if (days <= 7L) {
+                        criticalCount++
+                    }
+                }
+            }
+        }
         Triple(totalStock, expiredCount, criticalCount)
     }
 

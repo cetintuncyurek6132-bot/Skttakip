@@ -82,6 +82,12 @@ object DepoIadeManager {
     private val _recordsVersion = MutableStateFlow(0L)
     val recordsVersion: StateFlow<Long> = _recordsVersion.asStateFlow()
 
+    @Volatile
+    private var cachedRawJson: String? = null
+
+    @Volatile
+    private var cachedRecords: List<DepoIadeKaydi>? = null
+
     fun getTodayDateString(): String {
         return com.example.util.SafeDateFormatter.nowNumericDate()
     }
@@ -172,11 +178,20 @@ object DepoIadeManager {
 
     fun loadRecords(context: Context): List<DepoIadeKaydi> {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val jsonStr = prefs.getString(KEY_RECORDS_JSON, null) ?: return emptyList()
+        val jsonStr = prefs.getString(KEY_RECORDS_JSON, null)
+        if (jsonStr == null) {
+            cachedRawJson = null
+            cachedRecords = emptyList()
+            return emptyList()
+        }
+        val currentCached = cachedRecords
+        if (currentCached != null && jsonStr == cachedRawJson) {
+            return currentCached
+        }
 
         return try {
             val jsonArray = JSONArray(jsonStr)
-            val list = mutableListOf<DepoIadeKaydi>()
+            val list = ArrayList<DepoIadeKaydi>(jsonArray.length())
             for (i in 0 until jsonArray.length()) {
                 val obj = jsonArray.getJSONObject(i)
                 val rawDurum = obj.optString("durum", "DEVAM_EDIYOR")
@@ -219,6 +234,8 @@ object DepoIadeManager {
                     )
                 )
             }
+            cachedRawJson = jsonStr
+            cachedRecords = list
             list
         } catch (e: Exception) {
             emptyList()
@@ -256,7 +273,10 @@ object DepoIadeManager {
             obj.put("isArchived", item.isArchived)
             jsonArray.put(obj)
         }
-        prefs.edit().putString(KEY_RECORDS_JSON, jsonArray.toString()).apply()
+        val serialized = jsonArray.toString()
+        prefs.edit().putString(KEY_RECORDS_JSON, serialized).apply()
+        cachedRawJson = serialized
+        cachedRecords = records.toList()
         _recordsVersion.value = _recordsVersion.value + 1L
     }
 

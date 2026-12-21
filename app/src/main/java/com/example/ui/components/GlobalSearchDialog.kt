@@ -43,6 +43,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -84,6 +85,8 @@ import com.example.ui.theme.TurquoiseDark
 import com.example.ui.theme.TurquoisePrimary
 import com.example.ui.theme.WarningBlue
 import com.example.ui.theme.WarningBlueContainer
+import com.example.util.TurkishFormat
+import com.example.util.rememberTodayMidnight
 import kotlinx.coroutines.delay
 
 @Composable
@@ -101,6 +104,7 @@ fun GlobalSearchDialog(
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusRequester = remember { FocusRequester() }
+    val todayMidnight by rememberTodayMidnight()
 
     LaunchedEffect(Unit) {
         delay(100)
@@ -331,11 +335,19 @@ fun GlobalSearchDialog(
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 items(matchingProducts, key = { it.id }) { product ->
-                                    val status = if (product.sktTarihi > 0L) product.getExpiryStatus() else ExpiryStatus.NORMAL
-                                    val daysLeft = if (product.sktTarihi > 0L) product.getRemainingDays() else 9999L
+                                    val hasSkt = product.sktTarihi > 0L
+                                    val daysLeft = if (hasSkt) product.getRemainingDays(todayMidnight) else 9999L
+                                    val status = when {
+                                        !hasSkt -> ExpiryStatus.NORMAL
+                                        daysLeft <= 0L -> ExpiryStatus.EXPIRED
+                                        daysLeft <= 7L -> ExpiryStatus.CRITICAL
+                                        daysLeft <= 15L -> ExpiryStatus.SOON
+                                        daysLeft <= 30L -> ExpiryStatus.WARNING
+                                        else -> ExpiryStatus.NORMAL
+                                    }
 
                                     val (statusBg, statusText, statusLabel) = when {
-                                        product.sktTarihi <= 0L -> Triple(Slate100, Slate700, "TARİHSİZ")
+                                        !hasSkt -> Triple(Slate100, Slate700, "TARİHSİZ")
                                         status == ExpiryStatus.EXPIRED -> Triple(ExpiredRedContainer, ExpiredRed, "SÜRESİ GEÇTİ")
                                         status == ExpiryStatus.CRITICAL -> Triple(CriticalOrangeContainer, CriticalOrange, if (daysLeft == 0L) "BUGÜN" else "$daysLeft GÜN")
                                         status == ExpiryStatus.SOON -> Triple(SoonYellowContainer, Color(0xFF8B6B00), "$daysLeft GÜN")
@@ -383,7 +395,7 @@ fun GlobalSearchDialog(
 
                                             Column(modifier = Modifier.weight(1f)) {
                                                 Text(
-                                                    text = displayName.uppercase(java.util.Locale.forLanguageTag("tr-TR")),
+                                                    text = displayName.uppercase(TurkishFormat.LOCALE),
                                                     fontSize = 13.sp,
                                                     fontWeight = FontWeight.Bold,
                                                     color = Slate900,

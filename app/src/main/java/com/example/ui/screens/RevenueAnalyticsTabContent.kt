@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Inventory2
@@ -77,6 +78,8 @@ import androidx.compose.ui.unit.sp
 import com.example.data.InventoryAuditEntity
 import com.example.ui.components.AllRevenueHistoryModal
 import com.example.ui.components.AutoSizeMetricText
+import com.example.ui.components.CategoryDailySaleRow
+import com.example.ui.components.CategoryDailySalesBottomSheet
 import com.example.ui.components.RevenueHistoryItem
 import com.example.ui.theme.ExpiredRed
 import com.example.ui.theme.ExpiredRedContainer
@@ -99,6 +102,7 @@ import com.example.ui.viewmodel.millisToLocalDate
 import com.example.ui.viewmodel.normalizeInventoryCategoryKey
 import com.example.ui.viewmodel.resolveAuditRecordTimestamp
 import com.example.ui.viewmodel.shouldUseAuditDateDirectly
+import com.example.util.TurkishFormat
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.time.LocalDate
@@ -153,6 +157,9 @@ internal data class RevenueChartDataset(
     val gidaKpi: CategoryRevenueKpi,
     val dolapKpi: CategoryRevenueKpi,
     val gidaDisiKpi: CategoryRevenueKpi,
+    val gidaDailyRows: List<CategoryDailySaleRow> = emptyList(),
+    val dolapDailyRows: List<CategoryDailySaleRow> = emptyList(),
+    val gidaDisiDailyRows: List<CategoryDailySaleRow> = emptyList(),
     val totalMaxAxisValue: Double,
     val dailyMaxAxisValue: Double,
     val hasAnyCycleReset: Boolean = false,
@@ -454,6 +461,7 @@ internal fun buildRevenueChartDataset(
     val dateFormatTz = java.util.TimeZone.getTimeZone(zoneId)
     val shortDateFormat = SimpleDateFormat("dd MMM", locale).apply { timeZone = dateFormatTz }
     val fullDateFormat = SimpleDateFormat("dd MMM yyyy", locale).apply { timeZone = dateFormatTz }
+    val dayOfWeekFormat = SimpleDateFormat("EEEE", locale).apply { timeZone = dateFormatTz }
 
     // SADECE GIDA, DOLAP ve GIDA DIŞI kayıtları (Sürekli Envanter kategorileri kesinlikle hariç)
     val strictPeriodic = revenueAudits.filter {
@@ -495,6 +503,11 @@ internal fun buildRevenueChartDataset(
 
     val totalSlotMap = linkedMapOf<SlotKey, Triple<Long, MutableMap<String, Pair<Double, Boolean>>, Long>>()
     val dailySlotMap = linkedMapOf<SlotKey, Triple<Long, MutableMap<String, Pair<Double, Boolean>>, Long>>()
+    val categoryDailyRowMaps = mapOf(
+        "GIDA" to linkedMapOf<Long, CategoryDailySaleRow>(),
+        "DOLAP" to linkedMapOf<Long, CategoryDailySaleRow>(),
+        "GIDA DIŞI" to linkedMapOf<Long, CategoryDailySaleRow>()
+    )
     var hasAnyCycleReset = false
     var latestCycleResetTs: Long? = null
     var latestDailyCycleResetTs: Long? = null
@@ -547,14 +560,42 @@ internal fun buildRevenueChartDataset(
                 } else {
                     coveredStart
                 }
+                val coveredPeriodText = if (computation.daysBetween > 1L) {
+                    formatCoveredSalesPeriod(
+                        startDate = coveredStart,
+                        endDate = coveredEnd,
+                        zoneId = zoneId,
+                        shortDateFormat = shortDateFormat,
+                        locale = locale
+                    )
+                } else {
+                    ""
+                }
+                val catRowMap = categoryDailyRowMaps[categoryKey]
                 var day = effectiveStart
                 while (!day.isAfter(coveredEnd)) {
                     val salesDayMillis = day.atStartOfDay(zoneId).toInstant().toEpochMilli()
                     val salesKey = SlotKey(salesDayMillis, 0)
+                    val isStartReset = computation.isCycleReset && day == effectiveStart
                     val dailyEntry = dailySlotMap.getOrPut(salesKey) {
                         Triple(salesDayMillis, mutableMapOf(), salesDayMillis)
                     }
-                    dailyEntry.second[categoryKey] = dailyDelta to (computation.isCycleReset && day == effectiveStart)
+                    dailyEntry.second[categoryKey] = dailyDelta to isStartReset
+                    val dateObj = Date(salesDayMillis)
+                    catRowMap?.set(
+                        salesDayMillis,
+                        CategoryDailySaleRow(
+                            timestampMillis = salesDayMillis,
+                            formattedDate = fullDateFormat.format(dateObj),
+                            dayOfWeek = dayOfWeekFormat.format(dateObj),
+                            shortDate = shortDateFormat.format(dateObj),
+                            dailySales = dailyDelta,
+                            intervalDays = computation.daysBetween,
+                            coveredPeriodLabel = coveredPeriodText,
+                            isCycleReset = isStartReset,
+                            isBaselineFallback = computation.isBaselineFallback
+                        )
+                    )
                     day = day.plusDays(1L)
                 }
             }
@@ -724,6 +765,9 @@ internal fun buildRevenueChartDataset(
         gidaKpi = gidaKpi,
         dolapKpi = dolapKpi,
         gidaDisiKpi = gidaDisiKpi,
+        gidaDailyRows = categoryDailyRowMaps["GIDA"]?.values?.sortedByDescending { it.timestampMillis }.orEmpty(),
+        dolapDailyRows = categoryDailyRowMaps["DOLAP"]?.values?.sortedByDescending { it.timestampMillis }.orEmpty(),
+        gidaDisiDailyRows = categoryDailyRowMaps["GIDA DIŞI"]?.values?.sortedByDescending { it.timestampMillis }.orEmpty(),
         totalMaxAxisValue = calculateNiceMaxAxis(maxTotalRevenue),
         dailyMaxAxisValue = calculateNiceMaxAxis(maxDailySales),
         hasAnyCycleReset = hasAnyCycleReset,
@@ -754,24 +798,17 @@ internal fun calculateNiceMaxAxis(rawMax: Double): Double {
 
 internal fun formatRevenueFullTl(amount: Double): String {
     val safe = if (amount.isNaN() || amount.isInfinite() || amount < 0.0) 0.0 else amount
-    val nf = NumberFormat.getIntegerInstance(Locale.forLanguageTag("tr-TR"))
-    return "₺${nf.format(safe.roundToLong())}"
+    return TurkishFormat.formatIntegerTl(safe)
 }
 
 internal fun formatSignedDiffTl(diff: Double): String {
     val safe = if (diff.isNaN() || diff.isInfinite()) 0.0 else diff
-    val nf = NumberFormat.getIntegerInstance(Locale.forLanguageTag("tr-TR"))
-    val rounded = safe.roundToLong()
-    return when {
-        rounded > 0L -> "+₺${nf.format(rounded)}"
-        rounded < 0L -> "-₺${nf.format(abs(rounded))}"
-        else -> "₺0"
-    }
+    return TurkishFormat.formatSignedIntegerTl(safe)
 }
 
 private fun formatRevenueAxisTl(amount: Double): String {
     val safe = if (amount.isNaN() || amount.isInfinite() || amount < 0.0) 0.0 else amount
-    val trLocale = Locale.forLanguageTag("tr-TR")
+    val trLocale = TurkishFormat.LOCALE
     return when {
         safe >= 1_000_000.0 -> {
             val millions = safe / 1_000_000.0
@@ -802,6 +839,7 @@ fun RevenueAnalyticsTabContent(
 ) {
     val context = LocalContext.current
     var showAllHistoryModal by rememberSaveable { mutableStateOf(false) }
+    var selectedDailyCategoryKey by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingDeleteItem by remember { mutableStateOf<RevenueHistoryItem?>(null) }
 
     val dataset = remember(revenueAudits) {
@@ -959,6 +997,7 @@ fun RevenueAnalyticsTabContent(
                     valueColor = Slate900,
                     iconBgColor = Color(0xFFDCFCE7),
                     borderColor = Slate200,
+                    onClick = { selectedDailyCategoryKey = "GIDA" },
                     modifier = Modifier
                         .weight(1f)
                         .testTag("kpi_card_gida")
@@ -972,6 +1011,7 @@ fun RevenueAnalyticsTabContent(
                     valueColor = Slate900,
                     iconBgColor = Color(0xFFDBEAFE),
                     borderColor = Slate200,
+                    onClick = { selectedDailyCategoryKey = "DOLAP" },
                     modifier = Modifier
                         .weight(1f)
                         .testTag("kpi_card_dolap")
@@ -985,6 +1025,7 @@ fun RevenueAnalyticsTabContent(
                     valueColor = Slate900,
                     iconBgColor = Color(0xFFFFEDD5),
                     borderColor = Slate200,
+                    onClick = { selectedDailyCategoryKey = "GIDA DIŞI" },
                     modifier = Modifier
                         .weight(1f)
                         .testTag("kpi_card_gida_disi")
@@ -1578,6 +1619,41 @@ fun RevenueAnalyticsTabContent(
         )
     }
 
+    selectedDailyCategoryKey?.let { catKey ->
+        when (catKey) {
+            "GIDA" -> CategoryDailySalesBottomSheet(
+                categoryKey = "GIDA",
+                categoryTitle = "Gıda",
+                categoryIcon = Icons.Default.Storefront,
+                accentColor = GidaLineColor,
+                iconBgColor = Color(0xFFDCFCE7),
+                titleColor = Color(0xFF166534),
+                dailyRows = dataset.gidaDailyRows,
+                onDismiss = { selectedDailyCategoryKey = null }
+            )
+            "DOLAP" -> CategoryDailySalesBottomSheet(
+                categoryKey = "DOLAP",
+                categoryTitle = "Dolap",
+                categoryIcon = Icons.Default.Kitchen,
+                accentColor = DolapLineColor,
+                iconBgColor = Color(0xFFDBEAFE),
+                titleColor = Color(0xFF1E40AF),
+                dailyRows = dataset.dolapDailyRows,
+                onDismiss = { selectedDailyCategoryKey = null }
+            )
+            "GIDA DIŞI" -> CategoryDailySalesBottomSheet(
+                categoryKey = "GIDA DIŞI",
+                categoryTitle = "Gıda Dışı",
+                categoryIcon = Icons.Default.Inventory2,
+                accentColor = GidaDisiLineColor,
+                iconBgColor = Color(0xFFFFEDD5),
+                titleColor = Color(0xFF9A3412),
+                dailyRows = dataset.gidaDisiDailyRows,
+                onDismiss = { selectedDailyCategoryKey = null }
+            )
+        }
+    }
+
     pendingDeleteItem?.let { itemToDelete ->
         AlertDialog(
             onDismissRequest = { pendingDeleteItem = null },
@@ -1632,6 +1708,7 @@ private fun RevenueCategoryKpiCard(
     valueColor: Color,
     iconBgColor: Color,
     borderColor: Color,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val formattedValue = formatRevenueFullTl(kpi.latestRevenue)
@@ -1642,6 +1719,7 @@ private fun RevenueCategoryKpiCard(
     }
 
     Card(
+        onClick = onClick,
         modifier = modifier,
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = Color.White),
@@ -1721,30 +1799,43 @@ private fun RevenueCategoryKpiCard(
                     val formattedDiff = formatSignedDiffTl(dailyDiff)
 
                     val periodSuffix = kpi.coveredPeriodLabel
-                    Text(
-                        text = when {
-                            kpi.isSingleRecordBaseline && periodSuffix.isNotBlank() && kpi.daysBetween > 1L ->
-                                "İlk ($periodSuffix)"
-                            kpi.isSingleRecordBaseline && periodSuffix.isNotBlank() ->
-                                "$periodSuffix (İlk)"
-                            kpi.isSingleRecordBaseline ->
-                                "İlk Kayıt Ort."
-                            periodSuffix.isNotBlank() && kpi.daysBetween > 1L ->
-                                "$periodSuffix (${kpi.daysBetween}g)"
-                            periodSuffix.isNotBlank() ->
-                                "$periodSuffix satışı"
-                            kpi.daysBetween > 1L ->
-                                "Ort. (${kpi.daysBetween}g)"
-                            else ->
-                                "Günlük Satış"
-                        },
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = Slate700.copy(alpha = 0.72f),
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = when {
+                                kpi.isSingleRecordBaseline && periodSuffix.isNotBlank() && kpi.daysBetween > 1L ->
+                                    "İlk ($periodSuffix)"
+                                kpi.isSingleRecordBaseline && periodSuffix.isNotBlank() ->
+                                    "$periodSuffix (İlk)"
+                                kpi.isSingleRecordBaseline ->
+                                    "İlk Kayıt Ort."
+                                periodSuffix.isNotBlank() && kpi.daysBetween > 1L ->
+                                    "$periodSuffix (${kpi.daysBetween}g)"
+                                periodSuffix.isNotBlank() ->
+                                    "$periodSuffix satışı"
+                                kpi.daysBetween > 1L ->
+                                    "Ort. (${kpi.daysBetween}g)"
+                                else ->
+                                    "Günlük Satış"
+                            },
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Slate700.copy(alpha = 0.72f),
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = Slate400,
+                            modifier = Modifier.size(12.dp)
+                        )
+                    }
                     Spacer(modifier = Modifier.height(3.dp))
                     Surface(
                         shape = RoundedCornerShape(6.dp),

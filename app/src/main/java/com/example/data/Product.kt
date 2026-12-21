@@ -4,15 +4,14 @@ import androidx.compose.runtime.Immutable
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import com.example.util.TurkishFormat
 import java.util.Calendar
-import java.util.Locale
-import java.util.TimeZone
 
 fun getTodayMidnightMillis(): Long = com.example.util.getTodayMidnight()
 
 fun String.normalizeForSearch(): String {
     if (this.isBlank()) return ""
-    return this.lowercase(Locale.forLanguageTag("tr-TR"))
+    return this.lowercase(TurkishFormat.LOCALE)
         .replace('ı', 'i')
         .replace('İ', 'i')
         .replace('ö', 'o')
@@ -44,7 +43,7 @@ fun Product.matchesSearchQuery(rawQuery: String, queryTokens: List<String> = emp
         return true
     }
 
-    val tokens = if (queryTokens.isNotEmpty()) queryTokens else qNorm.split("\\s+".toRegex()).filter { it.isNotBlank() }
+    val tokens = if (queryTokens.isNotEmpty()) queryTokens else qNorm.split(TurkishFormat.WHITESPACE_REGEX).filter { it.isNotBlank() }
     if (tokens.isEmpty()) return true
 
     return tokens.all { targetText.contains(it) }
@@ -78,8 +77,7 @@ data class Product(
     fun getFormattedPrice(): String? {
         val f = fiyat ?: return null
         if (f <= 0.0) return null
-        val bd = java.math.BigDecimal(f.toString()).setScale(2, java.math.RoundingMode.HALF_UP)
-        return "₺${String.format(Locale.forLanguageTag("tr-TR"), "%.2f", bd.toDouble())}"
+        return TurkishFormat.formatPriceTl(f)
     }
 
     fun getFormattedSkt(): String {
@@ -101,7 +99,7 @@ data class Product(
     fun getRemainingDays(todayMidnight: Long = getTodayMidnightMillis()): Long {
         if (sktTarihi <= 0L) return 9999L
         return try {
-            val zone = java.time.ZoneId.systemDefault()
+            val zone = TurkishFormat.SYSTEM_ZONE
             val sktLocalDate = java.time.Instant.ofEpochMilli(sktTarihi).atZone(zone).toLocalDate()
             val todayLocalDate = java.time.Instant.ofEpochMilli(todayMidnight).atZone(zone).toLocalDate()
             java.time.temporal.ChronoUnit.DAYS.between(todayLocalDate, sktLocalDate)
@@ -145,7 +143,7 @@ fun Product.getDisplayName(): String {
 
     // If urunAdi is pure numbers or short code and kategori has descriptive name
     if ((nameTrim.isBlank() || nameTrim.all { it.isDigit() || it == '-' || it == '_' || it == ' ' }) && catTrim.count { it.isLetter() } >= 3 && !catTrim.equals("Dolap Ürünleri", ignoreCase = true) && !catTrim.equals("Gıda Ürünleri", ignoreCase = true) && !catTrim.equals("Genel", ignoreCase = true)) {
-        return catTrim.uppercase(Locale.forLanguageTag("tr-TR"))
+        return catTrim.uppercase(TurkishFormat.LOCALE)
     }
     // If name is numeric and code has letters
     if (nameTrim.isNotBlank() && nameTrim.all { it.isDigit() || it == '-' || it == '_' || it == ' ' } && codeTrim.any { it.isLetter() }) {
@@ -376,7 +374,7 @@ fun parsePriceFromQr(rawInput: String): Double? {
 
         val candidate = partClean.replace(",", ".").toDoubleOrNull()
         if (candidate != null && candidate in 0.01..9999.99) {
-            val bd = java.math.BigDecimal(candidate.toString()).setScale(2, java.math.RoundingMode.HALF_UP)
+            val bd = java.math.BigDecimal.valueOf(candidate).setScale(2, java.math.RoundingMode.HALF_UP)
             return bd.toDouble()
         }
     }

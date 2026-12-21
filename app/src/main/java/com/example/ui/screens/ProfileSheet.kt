@@ -451,11 +451,11 @@ fun ProfileSheet(
                                         )
                                     }
                                 },
-                                onInstallDownloaded = if (isReadyToInstall && downloadedApkFile != null) {
+                                onInstallDownloaded = downloadedApkFile?.takeIf { isReadyToInstall }?.let { apkFile ->
                                     {
-                                        com.example.util.AppUpdateChecker.installApk(context, downloadedApkFile)
+                                        com.example.util.AppUpdateChecker.installApk(context, apkFile)
                                     }
-                                } else null,
+                                },
                                 onDismiss = {
                                     profileUpdateInfoDialog = null
                                 }

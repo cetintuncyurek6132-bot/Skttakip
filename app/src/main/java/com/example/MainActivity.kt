@@ -42,6 +42,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -88,8 +89,8 @@ import com.example.ui.theme.TurquoisePrimary
 import com.example.ui.viewmodel.AdetselViewModel
 import com.example.ui.viewmodel.InventoryViewModel
 import com.example.ui.viewmodel.SettingsViewModel
+import com.example.util.TurkishFormat
 import com.example.worker.MorningCheckWorker
-import java.util.Locale
 
 class MainActivity : ComponentActivity() {
 
@@ -102,8 +103,8 @@ class MainActivity : ComponentActivity() {
 
     override fun attachBaseContext(newBase: Context) {
         try {
-            val trLocale = Locale.forLanguageTag("tr-TR")
-            Locale.setDefault(trLocale)
+            val trLocale = TurkishFormat.LOCALE
+            java.util.Locale.setDefault(trLocale)
             val config = Configuration(newBase.resources.configuration)
             config.setLocale(trLocale)
             super.attachBaseContext(newBase.createConfigurationContext(config))
@@ -158,7 +159,7 @@ class MainActivity : ComponentActivity() {
             val pendingRoute by pendingNavigationRoute
 
             androidx.compose.runtime.CompositionLocalProvider(
-                com.example.ui.theme.LocalLocale provides Locale.forLanguageTag("tr-TR")
+                com.example.ui.theme.LocalLocale provides TurkishFormat.LOCALE
             ) {
                 MyApplicationTheme(darkTheme = isDarkMode) {
                     Box(modifier = Modifier.fillMaxSize()) {
@@ -220,17 +221,23 @@ fun SktMainApp(
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentNavRoute = navBackStackEntry?.destination?.route ?: "main"
 
-    val activeRoute = if (currentNavRoute == "main") {
-        tabRoutes.getOrElse(pagerState.currentPage) { "panel" }
-    } else {
-        currentNavRoute
+    val activeRoute by remember(currentNavRoute, pagerState) {
+        derivedStateOf {
+            if (currentNavRoute == "main") {
+                tabRoutes.getOrElse(pagerState.currentPage) { "panel" }
+            } else {
+                currentNavRoute
+            }
+        }
     }
 
     var isGlobalLoading by remember { mutableStateOf(false) }
     var globalLoadingTick by remember { mutableIntStateOf(0) }
-    val triggerGlobalLoading: () -> Unit = {
-        isGlobalLoading = true
-        globalLoadingTick += 1
+    val triggerGlobalLoading: () -> Unit = remember {
+        {
+            isGlobalLoading = true
+            globalLoadingTick += 1
+        }
     }
 
     LaunchedEffect(globalLoadingTick) {
@@ -371,7 +378,12 @@ fun SktMainApp(
     }
 
     // Android sistem geri tuşunda ana sayfaya (page 0) güvenli ve akıcı dön
-    BackHandler(enabled = (navController.currentDestination?.route ?: currentNavRoute) == "main" && pagerState.currentPage != 0) {
+    val isSecondaryTabActive by remember(currentNavRoute, pagerState) {
+        derivedStateOf {
+            (navController.currentDestination?.route ?: currentNavRoute) == "main" && pagerState.currentPage != 0
+        }
+    }
+    BackHandler(enabled = isSecondaryTabActive) {
         coroutineScope.launch {
             try {
                 if (pagerState.currentPage > 1) {

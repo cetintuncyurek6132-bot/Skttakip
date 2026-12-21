@@ -524,7 +524,7 @@ fun AddEditTakipModal(
                                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                                             modifier = Modifier.padding(top = 4.dp)
                                         ) {
-                                            items(suggestions) { prod ->
+                                            items(suggestions, key = { it.id }) { prod ->
                                                 SuggestionChip(
                                                     onClick = {
                                                         urunAdi = prod.urunAdi

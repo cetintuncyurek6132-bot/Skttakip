@@ -131,12 +131,12 @@ fun GlobalModalHost(
                     )
                 }
             },
-            onInstallDownloaded = if (isReadyToInstall && downloadedApkFile != null) {
+            onInstallDownloaded = downloadedApkFile?.takeIf { isReadyToInstall }?.let { apkFile ->
                 {
                     AppUpdateChecker.clearStartupPromptSuppression(context)
-                    AppUpdateChecker.installApk(context, downloadedApkFile)
+                    AppUpdateChecker.installApk(context, apkFile)
                 }
-            } else null,
+            },
             onSkipVersion = {
                 AppUpdateChecker.skipVersionPrompt(context, currentInfo.latestVersionName)
                 showUpdateDialog = false

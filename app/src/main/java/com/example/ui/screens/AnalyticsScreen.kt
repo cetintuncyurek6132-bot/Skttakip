@@ -270,8 +270,7 @@ internal fun computeFireAnalyticsSummary(
 
 internal fun formatTurkishCurrency(amount: Double): String {
     val safeAmount = if (amount.isNaN() || amount.isInfinite() || amount < 0.0) 0.0 else amount
-    val nf = NumberFormat.getIntegerInstance(Locale.forLanguageTag("tr-TR"))
-    return "₺${nf.format(safeAmount.roundToLong())}"
+    return com.example.util.TurkishFormat.formatIntegerTl(safeAmount)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

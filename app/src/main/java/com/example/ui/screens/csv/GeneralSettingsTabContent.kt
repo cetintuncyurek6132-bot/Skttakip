@@ -779,11 +779,11 @@ fun GeneralSettingsTabContent(
                     )
                 }
             },
-            onInstallDownloaded = if (isReadyToInstall && downloadedApkFile != null) {
+            onInstallDownloaded = downloadedApkFile?.takeIf { isReadyToInstall }?.let { apkFile ->
                 {
-                    AppUpdateChecker.installApk(context, downloadedApkFile)
+                    AppUpdateChecker.installApk(context, apkFile)
                 }
-            } else null,
+            },
             onDismiss = {
                 updateInfoDialog = null
             }

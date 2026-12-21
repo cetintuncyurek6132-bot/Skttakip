@@ -14,14 +14,15 @@ import java.util.Locale
  */
 object SafeDateFormatter {
 
-    private val TR_LOCALE = Locale.forLanguageTag("tr-TR")
-    private val ZONE = ZoneId.systemDefault()
+    private val TR_LOCALE = TurkishFormat.LOCALE
+    private val ZONE = TurkishFormat.SYSTEM_ZONE
 
     // Yaygın pattern'ler için cache'li formatter'lar
     private val SHORT_DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy", TR_LOCALE)
     private val SHORT_DATE_TIME = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm", TR_LOCALE)
     private val NUMERIC_DATE_TIME = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm", TR_LOCALE)
     private val LONG_DATE = DateTimeFormatter.ofPattern("dd MMMM yyyy", TR_LOCALE)
+    private val FULL_DATE_WEEKDAY = DateTimeFormatter.ofPattern("d MMMM yyyy, EEEE", TR_LOCALE)
     private val NUMERIC_DATE = DateTimeFormatter.ofPattern("dd.MM.yyyy", TR_LOCALE)
     private val MONTH_YEAR = DateTimeFormatter.ofPattern("MMMM yyyy", TR_LOCALE)
     private val FILENAME_DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd", TR_LOCALE)
@@ -52,6 +53,9 @@ object SafeDateFormatter {
 
     /** "31 Aralık 2026" */
     fun longDate(millis: Long): String = format(millis, LONG_DATE)
+
+    /** "31 Aralık 2026, Perşembe" */
+    fun fullDateWithWeekday(millis: Long): String = format(millis, FULL_DATE_WEEKDAY)
 
     /** "31.12.2026" (Excel uyumlu) */
     fun numericDate(millis: Long): String = format(millis, NUMERIC_DATE)

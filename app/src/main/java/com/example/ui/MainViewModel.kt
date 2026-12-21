@@ -4,10 +4,10 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.example.data.ExpiryStatus
 import com.example.data.Product
 import com.example.data.ProductRepository
 import com.example.data.getTodayMidnightMillis
+import com.example.util.TurkishFormat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -101,13 +101,13 @@ class MainViewModel(
             if (prod.sktTarihi > 0L && prod.stokAdedi > 0) {
                 sktEnteredCount++
                 validSktProducts.add(prod)
-                when (prod.getExpiryStatus(todayMidnight)) {
-                    ExpiryStatus.EXPIRED -> expired++
-                    ExpiryStatus.CRITICAL -> critical++
-                    ExpiryStatus.SOON -> soon++
-                    else -> {}
+                val days = prod.getRemainingDays(todayMidnight)
+                when {
+                    days <= 0L -> expired++
+                    days <= 7L -> critical++
+                    days <= 15L -> soon++
                 }
-                if ((prod.getRemainingDays(todayMidnight) in 0..30 && prod.stokAdedi >= 10) || prod.isImportant) {
+                if ((days in 0L..30L && prod.stokAdedi >= 10) || prod.isImportant) {
                     important++
                 }
             }
@@ -117,11 +117,14 @@ class MainViewModel(
         validSktProducts.sortBy { it.sktTarihi }
 
         // Deduplicate in a single pass using a fast composite key
-        val trLocale = java.util.Locale.forLanguageTag("tr-TR")
         val seenKeys = HashSet<String>(validSktProducts.size)
         val deduplicated = ArrayList<Product>(validSktProducts.size)
         for (prod in validSktProducts) {
-            val key = if (prod.barkod.isNotBlank()) "${prod.barkod}_${prod.sktTarihi}" else "${prod.urunAdi.trim().lowercase(trLocale)}_${prod.sktTarihi}"
+            val key = if (prod.barkod.isNotBlank()) {
+                "${prod.barkod}_${prod.sktTarihi}"
+            } else {
+                "${prod.urunAdi.trim().lowercase(TurkishFormat.LOCALE)}_${prod.sktTarihi}"
+            }
             if (seenKeys.add(key)) {
                 deduplicated.add(prod)
             }
