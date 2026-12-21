@@ -8,15 +8,15 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,28 +24,36 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Inventory2
-import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -54,17 +62,24 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.data.Product
 import com.example.data.StockLog
 import com.example.data.getDisplayName
@@ -72,16 +87,15 @@ import com.example.ui.components.detail.DeductStockDialog
 import com.example.ui.components.detail.ProductDetailPriceInfoTabContent
 import com.example.ui.components.detail.ProductDetailSktTabContent
 import com.example.ui.theme.Slate100
-import com.example.ui.theme.Slate200
-import com.example.ui.theme.Slate500
-import com.example.ui.theme.Slate700
+import com.example.ui.theme.Slate50
 import com.example.ui.theme.TurquoiseDark
 import com.example.ui.theme.TurquoisePrimary
+import com.example.util.TurkishFormat
 import kotlinx.coroutines.launch
 
-enum class ProductDetailTab(val title: String, val emoji: String) {
-    SKT_BATCHES("Partiler", "📅"),
-    PRICE_INFO("Ürün Bilgileri", "🏷️")
+enum class ProductDetailTab(val title: String, val icon: ImageVector) {
+    SKT_BATCHES("Partiler", Icons.Outlined.CalendarToday),
+    PRICE_INFO("Ürün Bilgileri", Icons.Outlined.Info)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -119,7 +133,6 @@ fun ProductDetailModal(
         matchingProducts.filter { it.sktTarihi > 0L }.sumOf { maxOf(0, it.stokAdedi) }
     }
 
-    // 3 Kademeli Dikey Sürükleme (PartiallyExpanded -> Expanded -> Dismiss)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     fun dismissSheet() {
@@ -131,21 +144,23 @@ fun ProductDetailModal(
         }
     }
 
-    // Sistem Geri Tuşu / Hareketi (BackHandler)
     BackHandler(enabled = sheetState.isVisible) {
         dismissSheet()
     }
 
-    // Çift Yönlü Yatay Kenar Kaydırma Eşiği (45.dp)
     val swipeThresholdPx = remember(density) { with(density) { 45.dp.toPx() } }
     var totalDragX by remember { mutableFloatStateOf(0f) }
+
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val sheetBg = if (isDark) MaterialTheme.colorScheme.background else Slate50
+    val cardBg = MaterialTheme.colorScheme.surface
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-        containerColor = MaterialTheme.colorScheme.surface,
-        scrimColor = Color.Black.copy(alpha = 0.35f),
+        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+        containerColor = sheetBg,
+        scrimColor = Color.Black.copy(alpha = 0.4f),
         dragHandle = {
             PremiumSheetDragHandle(
                 modifier = Modifier.pointerInput(Unit) {
@@ -169,14 +184,19 @@ fun ProductDetailModal(
                 .wrapContentHeight()
                 .navigationBarsPadding()
                 .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, end = 16.dp, bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // 1. KOMPAKT VE TEMİZ BAŞLIK ÇUBUĞU (Dual Edge Swipe Destekli)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(3.dp)
+                    .background(TurquoiseDark)
+            )
+
+            // Spacious Header
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .background(cardBg)
                     .pointerInput(Unit) {
                         detectHorizontalDragGestures(
                             onDragStart = { totalDragX = 0f },
@@ -188,261 +208,282 @@ fun ProductDetailModal(
                                 }
                             }
                         )
-                    },
+                    }
+                    .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(end = 6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
                     Surface(
-                        shape = CircleShape,
-                        color = TurquoisePrimary.copy(alpha = 0.12f),
-                        modifier = Modifier.size(30.dp)
+                        shape = RoundedCornerShape(10.dp),
+                        color = TurquoisePrimary.copy(alpha = 0.14f),
+                        modifier = Modifier.size(38.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.Default.Inventory2,
                                 contentDescription = null,
                                 tint = TurquoiseDark,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(19.dp)
                             )
                         }
                     }
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "Ürün Detayı",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = TurquoiseDark,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    // Adetsel Sayıma Aktar Butonu
-                    val adetselShape = RoundedCornerShape(8.dp)
-                    Box(
-                        modifier = Modifier
-                            .height(38.dp)
-                            .clip(adetselShape)
-                            .background(TurquoiseDark)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = ripple(bounded = true, color = Color.White)
-                            ) {
-                                showAddToAdetselDialog = true
-                            }
-                            .padding(horizontal = 8.dp)
-                            .testTag("detail_add_to_adetsel_button"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Calculate,
-                                contentDescription = "Sayıma Ekle",
-                                tint = Color.White,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = "Sayıma Ekle",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 11.5.sp,
-                                color = Color.White,
-                                maxLines = 1
-                            )
-                        }
-                    }
-
-                    // Düzenle Butonu
-                    val editShape = RoundedCornerShape(8.dp)
-                    Box(
-                        modifier = Modifier
-                            .height(38.dp)
-                            .clip(editShape)
-                            .border(BorderStroke(1.2.dp, TurquoiseDark), editShape)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = ripple(bounded = true, color = TurquoiseDark)
-                            ) { onEditClick(currentProduct) }
-                            .padding(horizontal = 8.dp)
-                            .testTag("detail_edit_product_button"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Edit,
-                                contentDescription = "Düzenle",
-                                tint = TurquoiseDark,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = "Düzenle",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 11.5.sp,
-                                color = TurquoiseDark,
-                                maxLines = 1
-                            )
-                        }
-                    }
-
-                    // Kapat Butonu
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = ripple(bounded = true, radius = 24.dp)
-                            ) { dismissSheet() }
-                            .testTag("close_detail_modal_button"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Kapat",
-                            tint = Slate700,
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
-                }
-            }
-
-            // 2. FERAH ÜRÜN ÖZET KARTI (Ürün Adı + Kod + Toplam Adet)
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = Color(0xFFF8FAFC),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .pointerInput(Unit) {
-                        detectHorizontalDragGestures(
-                            onDragStart = { totalDragX = 0f },
-                            onHorizontalDrag = { change, dragAmount ->
-                                totalDragX += dragAmount
-                                if (kotlin.math.abs(totalDragX) > swipeThresholdPx) {
-                                    change.consume()
-                                    dismissSheet()
-                                }
-                            }
-                        )
-                    }
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Surface(
-                        modifier = Modifier.size(48.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        shadowElevation = 2.dp
-                    ) {
-                        FallbackLetterBadge(currentProduct.getDisplayName())
-                    }
-
-                    Spacer(modifier = Modifier.width(12.dp))
-
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = currentProduct.getDisplayName().uppercase(java.util.Locale.forLanguageTag("tr-TR")),
-                            fontSize = 15.sp,
+                            text = "Ürün Detayı",
+                            fontSize = 18.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            lineHeight = 19.sp
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
-                        Spacer(modifier = Modifier.height(3.dp))
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            val productCodeDisplay = currentProduct.urunKodu.ifBlank { currentProduct.barkod }
-                            if (productCodeDisplay.isNotBlank()) {
-                                Text(
-                                    text = "Kod: $productCodeDisplay",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Slate700
-                                )
-                            }
-                            Text(
-                                text = "•",
-                                fontSize = 11.sp,
-                                color = Slate700
-                            )
-                            Text(
-                                text = "Toplam: $totalStockCount Adet",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (totalStockCount >= 10) Color(0xFF4338CA) else TurquoiseDark
-                            )
-                        }
+                        Text(
+                            text = "Parti takibi, stok ve fiyat bilgileri",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
+                }
+
+                IconButton(
+                    onClick = { dismissSheet() },
+                    modifier = Modifier.testTag("close_detail_modal_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Kapat",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(22.dp)
+                    )
                 }
             }
 
-            // 3. İKİ AŞAMALI SEKMELİ KONTROL (TABS)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                ProductDetailTabButton(
-                    modifier = Modifier.weight(1f),
-                    tab = ProductDetailTab.SKT_BATCHES,
-                    isSelected = selectedTab == ProductDetailTab.SKT_BATCHES,
-                    onClick = { selectedTab = ProductDetailTab.SKT_BATCHES }
-                )
-                ProductDetailTabButton(
-                    modifier = Modifier.weight(1f),
-                    tab = ProductDetailTab.PRICE_INFO,
-                    isSelected = selectedTab == ProductDetailTab.PRICE_INFO,
-                    onClick = { selectedTab = ProductDetailTab.PRICE_INFO }
-                )
-            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(MaterialTheme.colorScheme.outlineVariant)
+            )
 
-            // 4. SEKME İÇERİKLERİ
-            AnimatedContent(
-                targetState = selectedTab,
-                transitionSpec = { fadeIn() togetherWith fadeOut() },
-                label = "detail_tab_content_anim"
-            ) { currentTab ->
-                when (currentTab) {
-                    ProductDetailTab.SKT_BATCHES -> {
-                        ProductDetailSktTabContent(
-                            product = currentProduct,
-                            matchingProducts = matchingProducts,
-                            stockLogs = stockLogs,
-                            onAddNewSktClick = { onAddNewSktClick(currentProduct) },
-                            onEditSktItem = { editingSktItem = it },
-                            onDeleteSkt = { prod ->
-                                onDeleteSkt(prod)
-                            },
-                            onBatchClick = { batch ->
-                                selectedBatchForDeduct = batch
+            // Scrollable Body
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // 1. Product Summary Card + Quick Actions
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = cardBg,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .pointerInput(Unit) {
+                            detectHorizontalDragGestures(
+                                onDragStart = { totalDragX = 0f },
+                                onHorizontalDrag = { change, dragAmount ->
+                                    totalDragX += dragAmount
+                                    if (kotlin.math.abs(totalDragX) > swipeThresholdPx) {
+                                        change.consume()
+                                        dismissSheet()
+                                    }
+                                }
+                            )
+                        }
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(IntrinsicSize.Min)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(3.5.dp)
+                                .fillMaxHeight()
+                                .background(TurquoiseDark)
+                        )
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Surface(
+                                    modifier = Modifier.size(48.dp),
+                                    shape = RoundedCornerShape(12.dp),
+                                    shadowElevation = 0.dp
+                                ) {
+                                    FallbackLetterBadge(currentProduct.getDisplayName())
+                                }
+
+                                Spacer(modifier = Modifier.width(12.dp))
+
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Text(
+                                        text = currentProduct.getDisplayName().uppercase(TurkishFormat.LOCALE),
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        lineHeight = 19.sp
+                                    )
+                                    val productCodeDisplay = currentProduct.urunKodu.ifBlank { currentProduct.barkod }
+                                    val metaText = if (productCodeDisplay.isNotBlank()) {
+                                        "Kod: $productCodeDisplay • Toplam: $totalStockCount ad."
+                                    } else {
+                                        "Toplam Stok: $totalStockCount ad."
+                                    }
+                                    Text(
+                                        text = metaText,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (totalStockCount >= 10) Color(0xFF4338CA) else TurquoiseDark,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
+
+                            // Clean side-by-side 48.dp quick action buttons (never crowd header)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Button(
+                                    onClick = { showAddToAdetselDialog = true },
+                                    shape = RoundedCornerShape(10.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = TurquoiseDark),
+                                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("detail_add_to_adetsel_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Calculate,
+                                        contentDescription = "Sayıma Ekle",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Sayıma Ekle",
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 12.5.sp,
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+
+                                OutlinedButton(
+                                    onClick = { onEditClick(currentProduct) },
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.2.dp, TurquoiseDark),
+                                    contentPadding = PaddingValues(horizontal = 10.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("detail_edit_product_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Edit,
+                                        contentDescription = "Düzenle",
+                                        tint = TurquoiseDark,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Düzenle",
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 12.5.sp,
+                                        color = TurquoiseDark,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 2. Corporate Segmented Tab Track
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (isDark) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f) else Slate100,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        ProductDetailTabButton(
+                            modifier = Modifier.weight(1f),
+                            tab = ProductDetailTab.SKT_BATCHES,
+                            isSelected = selectedTab == ProductDetailTab.SKT_BATCHES,
+                            isDark = isDark,
+                            onClick = { selectedTab = ProductDetailTab.SKT_BATCHES }
+                        )
+                        ProductDetailTabButton(
+                            modifier = Modifier.weight(1f),
+                            tab = ProductDetailTab.PRICE_INFO,
+                            isSelected = selectedTab == ProductDetailTab.PRICE_INFO,
+                            isDark = isDark,
+                            onClick = { selectedTab = ProductDetailTab.PRICE_INFO }
                         )
                     }
-                    ProductDetailTab.PRICE_INFO -> {
-                        ProductDetailPriceInfoTabContent(
-                            product = currentProduct,
-                            matchingProducts = matchingProducts,
-                            onQrPriceClick = { showDetailPriceQrScanner = true }
-                        )
+                }
+
+                // 3. Tab Content
+                AnimatedContent(
+                    targetState = selectedTab,
+                    transitionSpec = { fadeIn() togetherWith fadeOut() },
+                    label = "detail_tab_content_anim"
+                ) { currentTab ->
+                    when (currentTab) {
+                        ProductDetailTab.SKT_BATCHES -> {
+                            ProductDetailSktTabContent(
+                                product = currentProduct,
+                                matchingProducts = matchingProducts,
+                                stockLogs = stockLogs,
+                                onAddNewSktClick = { onAddNewSktClick(currentProduct) },
+                                onEditSktItem = { editingSktItem = it },
+                                onDeleteSkt = { prod ->
+                                    onDeleteSkt(prod)
+                                },
+                                onBatchClick = { batch ->
+                                    selectedBatchForDeduct = batch
+                                }
+                            )
+                        }
+                        ProductDetailTab.PRICE_INFO -> {
+                            ProductDetailPriceInfoTabContent(
+                                product = currentProduct,
+                                matchingProducts = matchingProducts,
+                                onQrPriceClick = { showDetailPriceQrScanner = true }
+                            )
+                        }
                     }
                 }
             }
@@ -512,296 +553,253 @@ private fun AddToAdetselQuantityDialog(
     onConfirm: (countedQty: Int) -> Unit
 ) {
     var quantityText by remember { mutableStateOf("1") }
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
 
-    androidx.compose.runtime.DisposableEffect(Unit) {
+    DisposableEffect(Unit) {
         AppModalBlurState.onModalOpened()
         onDispose {
             AppModalBlurState.onModalClosed()
         }
     }
 
-    androidx.compose.ui.window.Dialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp),
-            shape = RoundedCornerShape(24.dp),
-            color = Color.White,
-            tonalElevation = 0.dp,
-            shadowElevation = 16.dp
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            shadowElevation = 10.dp
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                // Başlık
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.5.dp)
+                        .background(TurquoiseDark)
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Surface(
-                            shape = CircleShape,
-                            color = TurquoisePrimary.copy(alpha = 0.14f),
-                            modifier = Modifier.size(38.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Default.Calculate,
-                                    contentDescription = null,
-                                    tint = TurquoiseDark,
-                                    modifier = Modifier.size(20.dp)
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = TurquoisePrimary.copy(alpha = 0.14f),
+                                modifier = Modifier.size(38.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.Calculate,
+                                        contentDescription = null,
+                                        tint = TurquoiseDark,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Sayıma Ekle",
+                                    fontSize = 17.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Raftaki mevcut adedi girin",
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column {
-                            Text(
-                                text = "Sayıma Ekle",
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Color(0xFF0F172A)
-                            )
-                            Text(
-                                text = "Raftaki mevcut adedi girin",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = Slate700
-                            )
-                        }
-                    }
 
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .clickable { onDismiss() },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xFFF1F5F9)),
-                            contentAlignment = Alignment.Center
-                        ) {
+                        IconButton(onClick = onDismiss) {
                             Icon(
                                 imageVector = Icons.Default.Close,
                                 contentDescription = "Kapat",
-                                tint = Slate700,
-                                modifier = Modifier.size(18.dp)
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                     }
-                }
 
-                // Ürün Bilgi Kartı
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    color = Color(0xFFF8FAFC)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = product.getDisplayName().uppercase(java.util.Locale.forLanguageTag("tr-TR")),
-                            fontSize = 14.5.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = Color(0xFF0F172A),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Barkod: ${product.barkod.ifBlank { "-" }}",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Slate700
-                            )
-                            if (product.urunKodu.isNotBlank()) {
-                                Text(
-                                    text = "Kod: ${product.urunKodu}",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Slate700
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // Raftaki Adet Seçici (Stepper)
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = "Raftaki Adet",
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Slate700
-                    )
-
+                    // Product Box
                     Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = Color(0xFFF8FAFC),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (isDark) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f) else Slate50,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                     ) {
-                        Row(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = product.getDisplayName().uppercase(TurkishFormat.LOCALE),
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = if (product.urunKodu.isNotBlank()) {
+                                    "Barkod: ${product.barkod.ifBlank { "-" }} • Kod: ${product.urunKodu}"
+                                } else {
+                                    "Barkod: ${product.barkod.ifBlank { "-" }}"
+                                },
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    // Quantity Stepper
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Raftaki Adet",
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            // Eksi (-)
                             Surface(
-                                shape = CircleShape,
-                                color = Color.White,
-                                shadowElevation = 2.dp,
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(CircleShape)
-                                    .clickable {
-                                        val current = quantityText.toIntOrNull() ?: 0
-                                        if (current > 0) {
-                                            quantityText = (current - 1).toString()
-                                        }
-                                    }
+                                onClick = {
+                                    val current = quantityText.toIntOrNull() ?: 0
+                                    if (current > 0) quantityText = (current - 1).toString()
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (isDark) MaterialTheme.colorScheme.surfaceVariant else Slate100,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                modifier = Modifier.size(48.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
-                                    Text(
-                                        text = "−",
-                                        fontSize = 24.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = Color(0xFF0F172A)
+                                    Icon(
+                                        imageVector = Icons.Default.Remove,
+                                        contentDescription = "Azalt",
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.size(22.dp)
                                     )
                                 }
                             }
 
-                            // Ortadaki Sayı Girişi
-                            androidx.compose.material3.OutlinedTextField(
+                            OutlinedTextField(
                                 value = quantityText,
                                 onValueChange = { newVal ->
                                     quantityText = newVal.filter { it.isDigit() }.take(5)
                                 },
-                                placeholder = {
-                                    Text(
-                                        text = "0",
-                                        fontSize = 24.sp,
-                                        fontWeight = FontWeight.Black,
-                                        color = Slate500,
-                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-                                },
                                 singleLine = true,
-                                textStyle = androidx.compose.ui.text.TextStyle(
-                                    fontSize = 24.sp,
-                                    fontWeight = FontWeight.Black,
+                                textStyle = TextStyle(
+                                    fontSize = 22.sp,
+                                    fontWeight = FontWeight.ExtraBold,
                                     color = TurquoiseDark,
-                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                    textAlign = TextAlign.Center
                                 ),
-                                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                                    keyboardType = androidx.compose.ui.text.input.KeyboardType.Number,
-                                    imeAction = androidx.compose.ui.text.input.ImeAction.Done
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Number,
+                                    imeAction = ImeAction.Done
                                 ),
-                                shape = RoundedCornerShape(14.dp),
-                                colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = TurquoisePrimary,
-                                    unfocusedBorderColor = Color.Transparent,
-                                    focusedContainerColor = Color.White,
-                                    unfocusedContainerColor = Color.White
+                                shape = RoundedCornerShape(12.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = TurquoiseDark,
+                                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                                    focusedContainerColor = MaterialTheme.colorScheme.surface,
+                                    unfocusedContainerColor = MaterialTheme.colorScheme.surface
                                 ),
                                 modifier = Modifier
-                                    .width(100.dp)
-                                    .height(56.dp)
+                                    .width(104.dp)
                                     .testTag("detail_adetsel_qty_input")
                             )
 
-                            // Artı (+)
                             Surface(
-                                shape = CircleShape,
-                                color = TurquoisePrimary.copy(alpha = 0.16f),
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(CircleShape)
-                                    .clickable {
-                                        val current = quantityText.toIntOrNull() ?: 0
-                                        quantityText = (current + 1).toString()
-                                    }
+                                onClick = {
+                                    val current = quantityText.toIntOrNull() ?: 0
+                                    quantityText = (current + 1).toString()
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                color = TurquoisePrimary.copy(alpha = 0.14f),
+                                border = BorderStroke(1.dp, TurquoiseDark.copy(alpha = 0.35f)),
+                                modifier = Modifier.size(48.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
-                                    Text(
-                                        text = "+",
-                                        fontSize = 24.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = TurquoiseDark
+                                    Icon(
+                                        imageVector = Icons.Default.Add,
+                                        contentDescription = "Artır",
+                                        tint = TurquoiseDark,
+                                        modifier = Modifier.size(22.dp)
                                     )
                                 }
                             }
                         }
                     }
-                }
 
-                // Alt Butonlar
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Surface(
-                        onClick = onDismiss,
-                        shape = RoundedCornerShape(16.dp),
-                        color = Color(0xFFF1F5F9),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(50.dp)
+                    // Bottom Buttons
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
+                        OutlinedButton(
+                            onClick = onDismiss,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                        ) {
                             Text(
                                 text = "Vazgeç",
-                                fontSize = 14.sp,
+                                fontSize = 13.5.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Slate700
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                         }
-                    }
 
-                    androidx.compose.material3.Button(
-                        onClick = {
-                            val qty = quantityText.toIntOrNull() ?: 0
-                            onConfirm(qty)
-                        },
-                        shape = RoundedCornerShape(16.dp),
-                        colors = androidx.compose.material3.ButtonDefaults.buttonColors(
-                            containerColor = TurquoiseDark
-                        ),
-                        modifier = Modifier
-                            .weight(1.3f)
-                            .height(50.dp)
-                            .testTag("detail_adetsel_confirm_button")
-                    ) {
-                        Text(
-                            text = "Sayıma Ekle",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = Color.White
-                        )
+                        Button(
+                            onClick = {
+                                val qty = quantityText.toIntOrNull() ?: 0
+                                onConfirm(qty)
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = TurquoiseDark),
+                            modifier = Modifier
+                                .weight(1.25f)
+                                .height(48.dp)
+                                .testTag("detail_adetsel_confirm_button")
+                        ) {
+                            Text(
+                                text = "Sayıma Ekle",
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White
+                            )
+                        }
                     }
                 }
             }
@@ -814,32 +812,49 @@ private fun ProductDetailTabButton(
     modifier: Modifier = Modifier,
     tab: ProductDetailTab,
     isSelected: Boolean,
+    isDark: Boolean,
     onClick: () -> Unit
 ) {
-    val tabShape = RoundedCornerShape(16.dp)
-    Box(
-        modifier = modifier
-            .height(42.dp)
-            .clip(tabShape)
-            .background(if (isSelected) TurquoiseDark else Color(0xFFF1F5F9))
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = ripple(bounded = true, color = if (isSelected) Color.White else TurquoiseDark)
-            ) { onClick() }
-            .padding(horizontal = 8.dp),
-        contentAlignment = Alignment.Center
+    val containerColor = if (isSelected) {
+        if (isDark) TurquoiseDark else Color(0xFF0F172A)
+    } else {
+        Color.Transparent
+    }
+    val contentColor = if (isSelected) {
+        Color.White
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(9.dp),
+        color = containerColor,
+        shadowElevation = if (isSelected) 1.dp else 0.dp,
+        modifier = modifier.height(48.dp)
     ) {
         Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
-            Text(text = tab.emoji, fontSize = 13.sp)
-            Spacer(modifier = Modifier.width(5.dp))
+            Icon(
+                imageVector = tab.icon,
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
             Text(
                 text = tab.title,
-                fontSize = 13.sp,
-                fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Bold,
-                color = if (isSelected) Color.White else Slate700
+                fontSize = 12.5.sp,
+                fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                color = contentColor,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -852,13 +867,13 @@ private fun FallbackLetterBadge(displayName: String) {
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    listOf(TurquoiseDark, Color(0xFF0D9488))
+                    listOf(TurquoiseDark, Color(0xFF0F766E))
                 )
             ),
         contentAlignment = Alignment.Center
     ) {
         Text(
-            text = displayName.take(1).uppercase(java.util.Locale.forLanguageTag("tr-TR")),
+            text = displayName.take(1).uppercase(TurkishFormat.LOCALE),
             fontSize = 20.sp,
             fontWeight = FontWeight.Black,
             color = Color.White

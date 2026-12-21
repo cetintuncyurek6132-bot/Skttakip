@@ -1,13 +1,27 @@
 package com.example.ui.screens.scanner
 
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material3.*
+import androidx.compose.material.icons.outlined.QrCodeScanner
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -17,9 +31,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.ui.theme.TurquoisePrimary
+import com.example.ui.theme.TurquoiseDark
+import com.example.util.TurkishFormat
 
 @Composable
 fun ScannerManualSearchBar(
@@ -35,7 +51,7 @@ fun ScannerManualSearchBar(
     ) {
         OutlinedTextField(
             value = manualBarcode,
-            onValueChange = { onValueChange(it.uppercase(java.util.Locale.forLanguageTag("tr-TR"))) },
+            onValueChange = { onValueChange(it.uppercase(TurkishFormat.LOCALE)) },
             textStyle = LocalTextStyle.current.copy(
                 fontSize = 13.5.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -43,24 +59,26 @@ fun ScannerManualSearchBar(
             ),
             placeholder = {
                 Text(
-                    "Ürün Adı, Kodu veya Barkod...",
-                    fontSize = 12.sp,
+                    text = "Ürün adı, kodu veya barkod...",
+                    fontSize = 12.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             },
             leadingIcon = {
                 Icon(
-                    imageVector = Icons.Default.QrCodeScanner,
+                    imageVector = Icons.Outlined.QrCodeScanner,
                     contentDescription = "Arama",
-                    tint = TurquoisePrimary,
-                    modifier = Modifier.size(18.dp)
+                    tint = TurquoiseDark,
+                    modifier = Modifier.size(19.dp)
                 )
             },
             trailingIcon = {
                 if (manualBarcode.isNotEmpty()) {
                     IconButton(onClick = onClear) {
                         Icon(
-                             imageVector = Icons.Default.Close,
+                            imageVector = Icons.Default.Close,
                             contentDescription = "Temizle",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(18.dp)
@@ -85,24 +103,32 @@ fun ScannerManualSearchBar(
             colors = OutlinedTextFieldDefaults.colors(
                 focusedTextColor = MaterialTheme.colorScheme.onSurface,
                 unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-                focusedBorderColor = TurquoisePrimary,
-                unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
-                focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
-                cursorColor = TurquoisePrimary
+                focusedBorderColor = TurquoiseDark,
+                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                focusedContainerColor = MaterialTheme.colorScheme.surface,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                cursorColor = TurquoiseDark
             )
         )
 
         Button(
             onClick = onSearch,
             modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
+                .height(48.dp)
                 .testTag("manual_barcode_search_button"),
             shape = RoundedCornerShape(12.dp),
-            elevation = ButtonDefaults.buttonElevation(defaultElevation = 1.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = TurquoisePrimary)
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = TurquoiseDark)
         ) {
-            Text("ARA", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 12.sp)
+            Text(
+                text = "Ara",
+                fontWeight = FontWeight.ExtraBold,
+                color = Color.White,
+                fontSize = 13.sp,
+                maxLines = 1,
+                softWrap = false
+            )
         }
     }
 }

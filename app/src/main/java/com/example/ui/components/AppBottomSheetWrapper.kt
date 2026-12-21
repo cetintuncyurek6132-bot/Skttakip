@@ -72,10 +72,10 @@ fun PremiumSheetDragHandle(modifier: Modifier = Modifier) {
     ) {
         Box(
             modifier = Modifier
-                .width(48.dp)
-                .height(5.dp)
+                .width(38.dp)
+                .height(4.dp)
                 .clip(RoundedCornerShape(50))
-                .background(Color(0xFFCBD5E1))
+                .background(MaterialTheme.colorScheme.outlineVariant)
         )
     }
 }
@@ -92,7 +92,7 @@ fun AppBottomSheetWrapper(
     preventDismissOnDrag: Boolean = false,
     dismissOnScrim: Boolean = true,
     sheetState: SheetState? = null,
-    shape: Shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+    shape: Shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
     containerColor: Color = MaterialTheme.colorScheme.surface,
     scrimColor: Color = Color.Black.copy(alpha = 0.35f),
     enableHorizontalSwipeDismiss: Boolean = true,

@@ -102,7 +102,7 @@ fun MorningOperationCardsSection(
                 if (onAnalyticsClick != null) {
                     CorporateModuleNavCard(
                         title = "Satış & Fire Analiz",
-                        subtitle = "Ciro & oran raporu",
+                        subtitle = "Ciro, satış ve fire raporu",
                         accentColor = TurquoiseDark,
                         iconBgColor = TurquoiseLight,
                         icon = Icons.Outlined.Analytics,
@@ -114,8 +114,8 @@ fun MorningOperationCardsSection(
 
                 if (onInventoryTrackingClick != null) {
                     CorporateModuleNavCard(
-                        title = "Envanter Takibi",
-                        subtitle = "Dönemlik takip",
+                        title = "Envanter Takip",
+                        subtitle = "Dönemlik ciro & oran",
                         accentColor = Color(0xFF1D4ED8),
                         iconBgColor = Color(0xFFDBEAFE),
                         icon = Icons.AutoMirrored.Outlined.FactCheck,
@@ -192,71 +192,73 @@ private fun CorporateModuleNavCard(
         border = BorderStroke(1.dp, Slate200),
         shadowElevation = 1.dp,
         modifier = modifier
-            .defaultMinSize(minHeight = 60.dp)
+            .defaultMinSize(minHeight = 96.dp)
             .testTag(testTag)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(IntrinsicSize.Min),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
             Box(
                 modifier = Modifier
-                    .width(3.5.dp)
-                    .fillMaxHeight()
+                    .fillMaxWidth()
+                    .height(3.dp)
                     .background(accentColor)
             )
-            Row(
+            Column(
                 modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 10.dp, vertical = 11.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(RoundedCornerShape(9.dp))
-                        .background(iconBgColor),
-                    contentAlignment = Alignment.Center
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(iconBgColor),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = accentColor,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+
                     Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = accentColor,
-                        modifier = Modifier.size(17.dp)
+                        imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                        contentDescription = title,
+                        tint = Slate400,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
 
                 Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(1.dp)
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     Text(
                         text = title,
-                        fontSize = 12.sp,
+                        fontSize = 13.5.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = Slate900,
-                        maxLines = 1,
+                        lineHeight = 17.sp,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = subtitle,
-                        fontSize = 10.5.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Medium,
                         color = Slate700.copy(alpha = 0.78f),
-                        maxLines = 1,
+                        lineHeight = 14.sp,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-
-                Icon(
-                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                    contentDescription = title,
-                    tint = Slate400,
-                    modifier = Modifier.size(16.dp)
-                )
             }
         }
     }

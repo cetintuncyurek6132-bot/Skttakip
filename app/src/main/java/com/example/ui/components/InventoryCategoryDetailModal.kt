@@ -1075,6 +1075,37 @@ fun InventoryCategoryDetailModal(
                                                             modifier = Modifier.weight(1f)
                                                         )
                                                     }
+                                                    HorizontalDivider(
+                                                        modifier = Modifier.padding(vertical = 2.dp),
+                                                        thickness = 0.8.dp,
+                                                        color = dividerColor
+                                                    )
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Text(
+                                                            text = "Oran:",
+                                                            fontSize = 11.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = Slate700,
+                                                            maxLines = 1,
+                                                            softWrap = false
+                                                        )
+                                                        Spacer(modifier = Modifier.width(4.dp))
+                                                        AutoSizeMetricText(
+                                                            text = "%${ratioFormatter.format(tahminiAySonuOrani)}",
+                                                            maxFontSize = 12.5.sp,
+                                                            minFontSize = 9.sp,
+                                                            fontWeight = FontWeight.ExtraBold,
+                                                            color = if (isOverTarget) ExpiredRedDark else NormalGreenDark,
+                                                            textAlign = TextAlign.End,
+                                                            modifier = Modifier
+                                                                .weight(1f)
+                                                                .testTag("category_detail_month_end_ratio_value")
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }

@@ -1,31 +1,49 @@
 package com.example.ui.screens.scanner
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.Product
 import com.example.data.findMatchingProducts
 import com.example.data.parseShelfQrPayload
-import com.example.ui.theme.TurquoisePrimary
+import com.example.ui.theme.TurquoiseDark
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun ScannerProductDetailsSection(
@@ -43,7 +61,7 @@ fun ScannerProductDetailsSection(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(bottom = 2.dp)
+            .padding(bottom = 4.dp)
     ) {
         val qrData = remember(activeBarcode) { parseShelfQrPayload(activeBarcode) }
         val searchBarcode = qrData.barcode.ifBlank { activeBarcode.trim() }
@@ -74,7 +92,6 @@ fun ScannerProductDetailsSection(
             isSearching = false
         }
 
-        // Group matching products by unique barcode/product name to detect if query matched multiple distinct items
         val distinctProducts = remember(matchingProducts) {
             matchingProducts.distinctBy { if (it.barkod.isNotBlank()) it.barkod else it.urunKodu.ifBlank { it.urunAdi } }
         }
@@ -96,48 +113,81 @@ fun ScannerProductDetailsSection(
             }
         }
 
-        // If search query matched multiple different products (e.g. searching "kola" or "sut"), show product selector chips
         if (distinctProducts.size > 1) {
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 10.dp),
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                border = BorderStroke(1.dp, TurquoisePrimary.copy(alpha = 0.5f))
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
-                Column(modifier = Modifier.padding(10.dp)) {
-                    Text(
-                        text = "🔎 ARAMA SONUCU BULUNAN ÜRÜNLER (${distinctProducts.size} Çeşit):",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Black,
-                        color = TurquoisePrimary
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Row(
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min)
+                ) {
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            .width(3.5.dp)
+                            .fillMaxHeight()
+                            .background(TurquoiseDark)
+                    )
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
                     ) {
-                        distinctProducts.forEach { item ->
-                            val isSelected = (foundProduct?.barkod == item.barkod)
-                            Surface(
-                                onClick = { onSelectOverride(item) },
-                                shape = RoundedCornerShape(8.dp),
-                                color = if (isSelected) TurquoisePrimary else MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(1.dp, if (isSelected) TurquoisePrimary else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Outlined.Search,
+                                contentDescription = null,
+                                tint = TurquoiseDark,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Eşleşen Ürünler (${distinctProducts.size} Çeşit)",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = TurquoiseDark,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            distinctProducts.forEach { item ->
+                                val isSelected = (foundProduct?.barkod == item.barkod)
+                                Surface(
+                                    onClick = { onSelectOverride(item) },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (isSelected) TurquoiseDark else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (isSelected) TurquoiseDark else MaterialTheme.colorScheme.outlineVariant
+                                    ),
+                                    modifier = Modifier.minimumInteractiveComponentSize()
                                 ) {
-                                    Text(
-                                        text = item.urunAdi,
-                                        fontSize = 11.sp,
-                                        fontWeight = if (isSelected) FontWeight.Black else FontWeight.Bold,
-                                        color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface
-                                    )
+                                    Box(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = item.urunAdi,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                            color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -147,7 +197,6 @@ fun ScannerProductDetailsSection(
         }
 
         when {
-            // 1) A matching product is found in the database
             foundProduct != null -> {
                 val sameProductSktList = remember(foundProduct, matchingProducts) {
                     val fBar = foundProduct.barkod.trim()
@@ -162,8 +211,8 @@ fun ScannerProductDetailsSection(
                         val isRealIBar = iBar.isNotBlank() && !iBar.startsWith("NO_BARCODE_")
                         val barMatch = isRealFBar && isRealIBar && (
                             iBar.equals(fBar, ignoreCase = true) ||
-                            (fBarDigits.isNotEmpty() && iBarDigits == fBarDigits)
-                        )
+                                (fBarDigits.isNotEmpty() && iBarDigits == fBarDigits)
+                            )
                         val codeMatch = fCode.isNotBlank() && iCode.isNotBlank() && iCode.equals(fCode, ignoreCase = true)
                         val scaleMatch = fBarDigits.length == 13 && iBarDigits.length == 13 &&
                             fBarDigits.take(2) in setOf("20", "21", "22", "23", "24", "27", "28", "29") &&
@@ -191,14 +240,14 @@ fun ScannerProductDetailsSection(
                 )
             }
 
-            // 2) Searching in progress
             activeBarcode.isNotBlank() && isSearching -> {
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 12.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                        .padding(vertical = 8.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                 ) {
                     Row(
                         modifier = Modifier
@@ -207,17 +256,22 @@ fun ScannerProductDetailsSection(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center
                     ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = TurquoiseDark
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = "🔍 Ürün aranıyor...",
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = TurquoisePrimary
+                            text = "Ürün aranıyor...",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                     }
                 }
             }
 
-            // 3) A search term is entered/scanned, but product not found
             activeBarcode.isNotBlank() && !isSearching -> {
                 val parsedActiveQr = remember(activeBarcode) { parseShelfQrPayload(activeBarcode) }
                 ProductNotFoundPreviewCard(
@@ -230,7 +284,6 @@ fun ScannerProductDetailsSection(
                 )
             }
 
-            // 3) No barcode selected/scanned yet
             else -> {
                 EmptyScannerGuidanceCard()
             }

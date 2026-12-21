@@ -18,17 +18,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.AddBox
 import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.QrCodeScanner
+import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -36,6 +40,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -55,6 +60,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
@@ -68,16 +74,13 @@ import com.example.data.Product
 import com.example.data.parseShelfQrPayload
 import com.example.ui.screens.ProductNameOcrScannerDialog
 import com.example.ui.theme.AppFontFamily
+import com.example.ui.theme.ExpiredRedContainer
 import com.example.ui.theme.ExpiredRedDark
-import com.example.ui.theme.Slate200
 import com.example.ui.theme.Slate50
-import com.example.ui.theme.Slate600
-import com.example.ui.theme.Slate700
-import com.example.ui.theme.Slate900
 import com.example.ui.theme.TurquoiseDark
 import com.example.ui.theme.TurquoisePrimary
 import com.example.util.ProductDataHealer
-import java.util.Locale
+import com.example.util.TurkishFormat
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -152,7 +155,6 @@ fun AddEditProductModal(
         mutableStateOf(healedProduct?.isImportant ?: false)
     }
 
-    // Sadece iki reyon kategorisi (Dolap ve Gıda)
     val categories = listOf("Dolap", "Gıda")
     var expandedCategoryMenu by remember { mutableStateOf(false) }
 
@@ -235,7 +237,7 @@ fun AddEditProductModal(
         ProductNameOcrScannerDialog(
             onDismiss = { showProductNameOcrScanner = false },
             onProductNameDetected = { detectedName ->
-                val formatted = detectedName.uppercase(Locale.forLanguageTag("tr-TR"))
+                val formatted = detectedName.uppercase(TurkishFormat.LOCALE)
                 urunAdi = formatted
                 kategori = com.example.util.CategoryClassifier.classifyCategory(formatted)
                 userOverrodeCategory = false
@@ -245,55 +247,101 @@ fun AddEditProductModal(
         )
     }
 
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val sheetBg = if (isDark) MaterialTheme.colorScheme.background else Slate50
+    val cardBg = MaterialTheme.colorScheme.surface
+
     AppBottomSheetWrapper(
-        onDismissRequest = onDismiss
+        onDismissRequest = onDismiss,
+        containerColor = sheetBg
     ) { _ ->
-        // 1) ÜST BAŞLIK (22.sp, ExtraBold, Koyu Renk, Sağ Üstte İnce Kapat X İkonu)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(3.dp)
+                .background(TurquoiseDark)
+        )
+
+        // Header
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 20.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),
+                .background(cardBg)
+                .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = if (product != null) "Ürünü Düzenle" else "Yeni Ürün Ekle",
-                fontSize = 22.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = Slate900,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.weight(1f)
-            )
-
-            IconButton(
-                onClick = onDismiss,
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
             ) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = TurquoisePrimary.copy(alpha = 0.14f),
+                    modifier = Modifier.size(38.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = if (product != null) Icons.Outlined.Edit else Icons.Outlined.AddBox,
+                            contentDescription = null,
+                            tint = TurquoiseDark,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (product != null) "Ürünü Düzenle" else "Yeni Ürün Ekle",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "Ürün kartı, reyon ve fiyat bilgileri",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            IconButton(onClick = onDismiss) {
                 Icon(
                     imageVector = Icons.Outlined.Close,
                     contentDescription = "Kapat",
-                    tint = Slate700,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(22.dp)
                 )
             }
         }
 
-        // KAYDIRILABİLİR FORM İÇERİĞİ
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(MaterialTheme.colorScheme.outlineVariant)
+        )
+
+        // Scrollable Form Body
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .weight(1f, fill = false)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp),
-            verticalArrangement = Arrangement.Top
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Kompakt "Raf Etiketi Oku" Butonu (48.dp, Açık Turkuaz Arka Plan, Turkuaz Yazı)
+            // Quick QR Autofill Button
             Surface(
                 onClick = { showFullQrScanner = true },
-                shape = RoundedCornerShape(16.dp),
-                color = TurquoisePrimary.copy(alpha = 0.14f),
+                shape = RoundedCornerShape(12.dp),
+                color = TurquoisePrimary.copy(alpha = 0.12f),
+                border = BorderStroke(1.dp, TurquoiseDark.copy(alpha = 0.35f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
@@ -302,7 +350,7 @@ fun AddEditProductModal(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
+                        .padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center
                 ) {
@@ -310,325 +358,390 @@ fun AddEditProductModal(
                         imageVector = Icons.Outlined.QrCodeScanner,
                         contentDescription = "Raf Etiketi Oku",
                         tint = TurquoiseDark,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(19.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Raf Etiketi Oku",
-                        fontSize = 14.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = TurquoiseDark
+                        text = "Raf Etiketi (QR) ile Doldur",
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = TurquoiseDark,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // 2 & 3) BARKOD VE ÜRÜN KODU (Yan yana, weight(1f), 12.dp boşluk)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            // Section 1: Kimlik & Tanım
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = cardBg,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                ModernProductInputField(
-                    label = "Barkod",
-                    value = barkod,
-                    onValueChange = { barkod = it },
-                    placeholder = "869...",
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    inputTestTag = "input_barkod",
-                    modifier = Modifier.weight(1f)
-                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = "Kimlik ve Tanım",
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = TurquoiseDark
+                    )
 
-                ModernProductInputField(
-                    label = "Ürün Kodu",
-                    value = urunKodu,
-                    onValueChange = { urunKodu = it },
-                    placeholder = "Örn: 1300...",
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // 3) ÜRÜN ADI (Tam genişlikte, sağında düzgün hizalı kamera ikonu)
-            ModernProductInputField(
-                label = "Ürün Adı",
-                value = urunAdi,
-                onValueChange = {
-                    val formatted = it.uppercase(Locale.forLanguageTag("tr-TR"))
-                    urunAdi = formatted
-                    if (!userOverrodeCategory && formatted.isNotBlank()) {
-                        kategori = com.example.util.CategoryClassifier.classifyCategory(formatted)
-                    }
-                },
-                placeholder = "Örn: KLASİK PEYNİR 350G",
-                keyboardOptions = KeyboardOptions(
-                    capitalization = KeyboardCapitalization.Characters
-                ),
-                inputTestTag = "input_urun_adi",
-                trailingContent = {
-                    IconButton(
-                        onClick = { showProductNameOcrScanner = true },
-                        modifier = Modifier
-                            .size(36.dp)
-                            .testTag("scan_product_name_ocr_button")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.CameraAlt,
-                            contentDescription = "Yazı Oku",
-                            tint = TurquoiseDark,
-                            modifier = Modifier.size(20.dp)
+                        ModernProductInputField(
+                            label = "Barkod",
+                            value = barkod,
+                            onValueChange = { barkod = it },
+                            placeholder = "869...",
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            inputTestTag = "input_barkod",
+                            isDark = isDark,
+                            modifier = Modifier.weight(1f)
+                        )
+
+                        ModernProductInputField(
+                            label = "Ürün Kodu",
+                            value = urunKodu,
+                            onValueChange = { urunKodu = it },
+                            placeholder = "Örn: 1300...",
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            isDark = isDark,
+                            modifier = Modifier.weight(1f)
                         )
                     }
-                },
-                modifier = Modifier.fillMaxWidth()
-            )
 
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // 3) REYON (Dropdown) VE FİYAT (Yan yana, weight(1f), 12.dp boşluk)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                // Reyon Seçici
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Reyon",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Slate600,
-                        modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)
-                    )
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        val fieldShape = RoundedCornerShape(16.dp)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(54.dp)
-                                .clip(fieldShape)
-                                .background(Slate50)
-                                .then(
-                                    if (expandedCategoryMenu) {
-                                        Modifier.border(1.5.dp, TurquoisePrimary, fieldShape)
-                                    } else {
-                                        Modifier
-                                    }
+                    ModernProductInputField(
+                        label = "Ürün Adı",
+                        value = urunAdi,
+                        onValueChange = {
+                            val formatted = it.uppercase(TurkishFormat.LOCALE)
+                            urunAdi = formatted
+                            if (!userOverrodeCategory && formatted.isNotBlank()) {
+                                kategori = com.example.util.CategoryClassifier.classifyCategory(formatted)
+                            }
+                        },
+                        placeholder = "Örn: KLASİK PEYNİR 350G",
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Characters
+                        ),
+                        inputTestTag = "input_urun_adi",
+                        isDark = isDark,
+                        trailingContent = {
+                            IconButton(
+                                onClick = { showProductNameOcrScanner = true },
+                                modifier = Modifier.testTag("scan_product_name_ocr_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.CameraAlt,
+                                    contentDescription = "Yazı Oku",
+                                    tint = TurquoiseDark,
+                                    modifier = Modifier.size(20.dp)
                                 )
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = ripple(bounded = true, color = TurquoisePrimary)
-                                ) { expandedCategoryMenu = true }
-                                .padding(horizontal = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
+            // Section 2: Reyon & Fiyat
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = cardBg,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = "Reyon ve Fiyat",
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = TurquoiseDark
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = kategori,
-                                fontSize = 16.sp,
+                                text = "Reyon",
+                                fontSize = 11.5.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Slate900,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(start = 2.dp, bottom = 5.dp)
                             )
-                            Icon(
-                                imageVector = Icons.Outlined.KeyboardArrowDown,
-                                contentDescription = "Reyon Seç",
-                                tint = Slate700,
-                                modifier = Modifier.size(20.dp)
-                            )
+                            Box(modifier = Modifier.fillMaxWidth()) {
+                                val fieldShape = RoundedCornerShape(12.dp)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(50.dp)
+                                        .clip(fieldShape)
+                                        .background(if (isDark) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f) else Slate50)
+                                        .border(
+                                            width = if (expandedCategoryMenu) 1.5.dp else 1.dp,
+                                            color = if (expandedCategoryMenu) TurquoiseDark else MaterialTheme.colorScheme.outlineVariant,
+                                            shape = fieldShape
+                                        )
+                                        .clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = ripple(bounded = true, color = TurquoiseDark)
+                                        ) { expandedCategoryMenu = true }
+                                        .padding(horizontal = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = kategori,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Outlined.KeyboardArrowDown,
+                                        contentDescription = "Reyon Seç",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+
+                                DropdownMenu(
+                                    expanded = expandedCategoryMenu,
+                                    onDismissRequest = { expandedCategoryMenu = false },
+                                    containerColor = cardBg,
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    categories.forEach { cat ->
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(
+                                                    text = cat,
+                                                    fontSize = 14.5.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.onSurface
+                                                )
+                                            },
+                                            onClick = {
+                                                kategori = cat
+                                                userOverrodeCategory = true
+                                                expandedCategoryMenu = false
+                                            }
+                                        )
+                                    }
+                                }
+                            }
                         }
 
-                        DropdownMenu(
-                            expanded = expandedCategoryMenu,
-                            onDismissRequest = { expandedCategoryMenu = false },
-                            containerColor = Color.White,
-                            shape = RoundedCornerShape(16.dp)
+                        ModernProductInputField(
+                            label = "Fiyat (₺)",
+                            value = fiyatText,
+                            onValueChange = { fiyatText = it },
+                            placeholder = "0.00",
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            inputTestTag = "input_fiyat",
+                            isDark = isDark,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+
+            // Section 3: Priority Toggle Card
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = cardBg,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (isImportant) Color(0xFFFEF3C7) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                            modifier = Modifier.size(36.dp)
                         ) {
-                            categories.forEach { cat ->
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            text = cat,
-                                            fontSize = 15.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Slate900
-                                        )
-                                    },
-                                    onClick = {
-                                        kategori = cat
-                                        userOverrodeCategory = true
-                                        expandedCategoryMenu = false
-                                    }
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = if (isImportant) Icons.Filled.Star else Icons.Outlined.StarOutline,
+                                    contentDescription = null,
+                                    tint = if (isImportant) Color(0xFFD97706) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(19.dp)
                                 )
                             }
                         }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Önemli Ürün",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Ana sayfada öncelikli takip edilir",
+                                fontSize = 11.5.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
-                }
 
-                // Fiyat Alanı
-                ModernProductInputField(
-                    label = "Fiyat (₺)",
-                    value = fiyatText,
-                    onValueChange = { fiyatText = it },
-                    placeholder = "0.00",
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    inputTestTag = "input_fiyat",
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // 4) ÖNEMLİ ÜRÜN SWITCH'İ (Kutusu olmayan temiz Row, Turkuaz Switch)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = "⭐",
-                        fontSize = 16.sp
-                    )
-                    Text(
-                        text = "Önemli Ürün",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Slate900
-                    )
-                }
-
-                Switch(
-                    checked = isImportant,
-                    onCheckedChange = { isImportant = it },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color.White,
-                        checkedTrackColor = TurquoisePrimary,
-                        uncheckedThumbColor = Color.White,
-                        uncheckedTrackColor = Slate200,
-                        uncheckedBorderColor = Color.Transparent
-                    )
-                )
-            }
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            // 5) ALT BUTONLAR (52.dp yükseklik, 16.dp yuvarlak köşe, Düzenleme modunda solda 0.3f Sil, sağda 0.7f Güncelle/Kaydet)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (product != null && onDelete != null) {
-                    Button(
-                        onClick = {
-                            if (isSaving) return@Button
-                            isSaving = true
-                            onDelete(product)
-                        },
-                        enabled = !isSaving,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFFFEE2E2),
-                            contentColor = ExpiredRedDark
-                        ),
-                        elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                        modifier = Modifier
-                            .weight(0.3f)
-                            .height(52.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.DeleteOutline,
-                            contentDescription = "Sil",
-                            tint = ExpiredRedDark,
-                            modifier = Modifier.size(18.dp)
+                    Switch(
+                        checked = isImportant,
+                        onCheckedChange = { isImportant = it },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = TurquoiseDark,
+                            uncheckedThumbColor = Color.White,
+                            uncheckedTrackColor = MaterialTheme.colorScheme.outlineVariant,
+                            uncheckedBorderColor = Color.Transparent
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "Sil",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.5.sp,
-                            color = ExpiredRedDark,
-                            maxLines = 1
-                        )
-                    }
+                    )
                 }
+            }
+        }
 
+        // Sticky Bottom Action Bar
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(cardBg)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (product != null && onDelete != null) {
                 Button(
                     onClick = {
                         if (isSaving) return@Button
-                        val enteredName = urunAdi.trim()
-                        val enteredBarkod = barkod.trim()
-                        val enteredCode = urunKodu.trim()
-                        val enteredCategory = kategori.trim()
-
-                        val trimmedFiyat = fiyatText.trim().replace(',', '.')
-                        val validFiyat = if (trimmedFiyat.isNotBlank()) {
-                            trimmedFiyat.toDoubleOrNull()?.takeIf { it > 0.0 }?.let { parsedDouble ->
-                                (Math.round(parsedDouble * 100.0) / 100.0)
-                            }
-                        } else {
-                            null
-                        }
-
-                        val candidate = Product(
-                            id = product?.id ?: 0,
-                            barkod = enteredBarkod.ifBlank {
-                                if (enteredCode.isNotBlank()) "2500$enteredCode"
-                                else "NO_BARCODE_${(enteredName + enteredCode).hashCode().toString().replace("-", "N")}"
-                            },
-                            urunKodu = enteredCode,
-                            urunAdi = enteredName,
-                            kategori = enteredCategory,
-                            sktTarihi = product?.sktTarihi ?: 0L,
-                            stokAdedi = product?.stokAdedi ?: 0,
-                            fiyat = validFiyat,
-                            isImportant = isImportant
-                        )
-                        val finalHealed = ProductDataHealer.autoHealProduct(candidate)
-
-                        if (finalHealed.urunAdi.isNotBlank()) {
-                            isSaving = true
-                            onSave(
-                                finalHealed.barkod,
-                                finalHealed.urunKodu,
-                                finalHealed.urunAdi,
-                                finalHealed.kategori,
-                                finalHealed.sktTarihi,
-                                finalHealed.stokAdedi,
-                                finalHealed.fiyat,
-                                finalHealed.isImportant
-                            )
-                        } else {
-                            Toast.makeText(context, "Lütfen ürün adını girin", Toast.LENGTH_SHORT).show()
-                        }
+                        isSaving = true
+                        onDelete(product)
                     },
                     enabled = !isSaving,
-                    modifier = Modifier
-                        .weight(if (product != null && onDelete != null) 0.7f else 1f)
-                        .height(52.dp)
-                        .testTag("save_product_button"),
-                    colors = ButtonDefaults.buttonColors(containerColor = TurquoisePrimary),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = ExpiredRedContainer,
+                        contentColor = ExpiredRedDark
+                    ),
+                    border = BorderStroke(1.dp, ExpiredRedDark.copy(alpha = 0.25f)),
                     elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
-                    shape = RoundedCornerShape(16.dp)
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                    modifier = Modifier
+                        .weight(0.36f)
+                        .height(50.dp)
                 ) {
+                    Icon(
+                        imageVector = Icons.Outlined.DeleteOutline,
+                        contentDescription = "Sil",
+                        tint = ExpiredRedDark,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = if (product != null) "Güncelle" else "Kaydet",
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                        fontSize = 15.sp
+                        text = "Sil",
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 13.5.sp,
+                        color = ExpiredRedDark,
+                        maxLines = 1
                     )
                 }
+            }
+
+            Button(
+                onClick = {
+                    if (isSaving) return@Button
+                    val enteredName = urunAdi.trim()
+                    val enteredBarkod = barkod.trim()
+                    val enteredCode = urunKodu.trim()
+                    val enteredCategory = kategori.trim()
+
+                    val trimmedFiyat = fiyatText.trim().replace(',', '.')
+                    val validFiyat = if (trimmedFiyat.isNotBlank()) {
+                        trimmedFiyat.toDoubleOrNull()?.takeIf { it > 0.0 }?.let { parsedDouble ->
+                            (Math.round(parsedDouble * 100.0) / 100.0)
+                        }
+                    } else {
+                        null
+                    }
+
+                    val candidate = Product(
+                        id = product?.id ?: 0,
+                        barkod = enteredBarkod.ifBlank {
+                            if (enteredCode.isNotBlank()) "2500$enteredCode"
+                            else "NO_BARCODE_${(enteredName + enteredCode).hashCode().toString().replace("-", "N")}"
+                        },
+                        urunKodu = enteredCode,
+                        urunAdi = enteredName,
+                        kategori = enteredCategory,
+                        sktTarihi = product?.sktTarihi ?: 0L,
+                        stokAdedi = product?.stokAdedi ?: 0,
+                        fiyat = validFiyat,
+                        isImportant = isImportant
+                    )
+                    val finalHealed = ProductDataHealer.autoHealProduct(candidate)
+
+                    if (finalHealed.urunAdi.isNotBlank()) {
+                        isSaving = true
+                        onSave(
+                            finalHealed.barkod,
+                            finalHealed.urunKodu,
+                            finalHealed.urunAdi,
+                            finalHealed.kategori,
+                            finalHealed.sktTarihi,
+                            finalHealed.stokAdedi,
+                            finalHealed.fiyat,
+                            finalHealed.isImportant
+                        )
+                    } else {
+                        Toast.makeText(context, "Lütfen ürün adını girin", Toast.LENGTH_SHORT).show()
+                    }
+                },
+                enabled = !isSaving,
+                modifier = Modifier
+                    .weight(if (product != null && onDelete != null) 0.64f else 1f)
+                    .height(50.dp)
+                    .testTag("save_product_button"),
+                colors = ButtonDefaults.buttonColors(containerColor = TurquoiseDark),
+                elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Check,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = if (product != null) "Güncelle" else "Kaydet",
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Color.White,
+                    fontSize = 14.sp
+                )
             }
         }
     }
@@ -640,6 +753,7 @@ private fun ModernProductInputField(
     value: String,
     onValueChange: (String) -> Unit,
     placeholder: String,
+    isDark: Boolean,
     modifier: Modifier = Modifier,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     inputTestTag: String? = null,
@@ -647,29 +761,27 @@ private fun ModernProductInputField(
 ) {
     var isFocused by remember { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
-    val boxShape = RoundedCornerShape(16.dp)
+    val boxShape = RoundedCornerShape(12.dp)
 
     Column(modifier = modifier) {
         Text(
             text = label,
-            fontSize = 11.sp,
+            fontSize = 11.5.sp,
             fontWeight = FontWeight.Bold,
-            color = if (isFocused) TurquoiseDark else Slate600,
-            modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)
+            color = if (isFocused) TurquoiseDark else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 2.dp, bottom = 5.dp)
         )
 
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(54.dp)
+                .height(50.dp)
                 .clip(boxShape)
-                .background(Slate50)
-                .then(
-                    if (isFocused) {
-                        Modifier.border(BorderStroke(1.5.dp, TurquoisePrimary), boxShape)
-                    } else {
-                        Modifier
-                    }
+                .background(if (isDark) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f) else Slate50)
+                .border(
+                    width = if (isFocused) 1.5.dp else 1.dp,
+                    color = if (isFocused) TurquoiseDark else MaterialTheme.colorScheme.outlineVariant,
+                    shape = boxShape
                 )
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
@@ -677,7 +789,7 @@ private fun ModernProductInputField(
                 ) {
                     focusRequester.requestFocus()
                 }
-                .padding(start = 14.dp, end = if (trailingContent != null) 6.dp else 14.dp),
+                .padding(start = 12.dp, end = if (trailingContent != null) 2.dp else 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
@@ -687,9 +799,9 @@ private fun ModernProductInputField(
                 if (value.isEmpty()) {
                     Text(
                         text = placeholder,
-                        fontSize = 15.sp,
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.Medium,
-                        color = Color(0xFF94A3B8),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -699,12 +811,12 @@ private fun ModernProductInputField(
                     onValueChange = onValueChange,
                     singleLine = true,
                     keyboardOptions = keyboardOptions,
-                    cursorBrush = SolidColor(TurquoisePrimary),
+                    cursorBrush = SolidColor(TurquoiseDark),
                     textStyle = TextStyle(
                         fontFamily = AppFontFamily,
-                        fontSize = 16.sp,
+                        fontSize = 14.5.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Slate900
+                        color = MaterialTheme.colorScheme.onSurface
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -717,7 +829,6 @@ private fun ModernProductInputField(
             }
 
             if (trailingContent != null) {
-                Spacer(modifier = Modifier.width(4.dp))
                 trailingContent()
             }
         }

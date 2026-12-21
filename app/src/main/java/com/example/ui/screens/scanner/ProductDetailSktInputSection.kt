@@ -49,7 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.Product
-import com.example.ui.theme.TurquoisePrimary
+import com.example.ui.theme.TurquoiseDark
 import java.text.SimpleDateFormat
 import java.util.Date
 
@@ -77,43 +77,42 @@ fun ProductDetailSktInputSection(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Row 1: Date Picker (Left, weight 1.15f) + Quantity Stepper [- | 1 | +] (Right, weight 0.85f)
+        // Row 1: Date Picker + Quantity Stepper (both 48.dp tall, stepper buttons 48.dp wide)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Sol: Takvim ikonlu tarih seçici kutu (48.dp)
             Surface(
                 onClick = {
                     onStartEditing()
                     onDateClick()
                 },
                 modifier = Modifier
-                    .weight(1.15f)
+                    .weight(1.05f)
                     .height(48.dp)
                     .testTag("skt_date_picker_button"),
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, TurquoisePrimary.copy(alpha = 0.7f))
+                border = BorderStroke(1.dp, TurquoiseDark.copy(alpha = 0.55f))
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 10.dp),
+                        .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
                         imageVector = Icons.Default.DateRange,
                         contentDescription = "Son Kullanma Tarihi Seç",
-                        tint = TurquoisePrimary,
+                        tint = TurquoiseDark,
                         modifier = Modifier.size(18.dp)
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = dateFormat.format(Date(selectedSktMillis)),
                         fontSize = 13.5.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.ExtraBold,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -121,13 +120,12 @@ fun ProductDetailSktInputSection(
                 }
             }
 
-            // Sağ: Kompakt [ - | 1 | + ] adet sayacı (48.dp)
             Surface(
                 modifier = Modifier
-                    .weight(0.85f)
+                    .weight(0.95f)
                     .height(48.dp),
-                shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
                 Row(
@@ -139,7 +137,7 @@ fun ProductDetailSktInputSection(
 
                     Box(
                         modifier = Modifier
-                            .width(38.dp)
+                            .width(48.dp)
                             .fillMaxHeight()
                             .clickable(enabled = canDecrement) {
                                 if (currentCount > 1) {
@@ -182,7 +180,7 @@ fun ProductDetailSktInputSection(
                                 color = MaterialTheme.colorScheme.onSurface
                             ),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            cursorBrush = SolidColor(TurquoisePrimary),
+                            cursorBrush = SolidColor(TurquoiseDark),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("skt_quantity_input")
@@ -196,7 +194,7 @@ fun ProductDetailSktInputSection(
 
                     Box(
                         modifier = Modifier
-                            .width(38.dp)
+                            .width(48.dp)
                             .fillMaxHeight()
                             .clickable {
                                 val next = (sktAdediStr.toIntOrNull() ?: 0) + 1
@@ -208,7 +206,7 @@ fun ProductDetailSktInputSection(
                         Icon(
                             imageVector = Icons.Default.Add,
                             contentDescription = "Adet Artır",
-                            tint = TurquoisePrimary,
+                            tint = TurquoiseDark,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -216,7 +214,7 @@ fun ProductDetailSktInputSection(
             }
         }
 
-        // Row 2: Tek Tam Genişlikte Birincil Buton: "✓ Kaydet ve Devam Et" (48.dp)
+        // Row 2: Primary CTA Button (48.dp)
         Button(
             onClick = {
                 val now = System.currentTimeMillis()
@@ -226,7 +224,7 @@ fun ProductDetailSktInputSection(
                 onAddSkt(product, selectedSktMillis, count)
                 Toast.makeText(
                     context,
-                    "✓ Kaydedildi ($count adet). Yeni SKT girebilirsiniz.",
+                    "Kaydedildi ($count adet). Yeni SKT girebilirsiniz.",
                     Toast.LENGTH_SHORT
                 ).show()
                 onResetForm()
@@ -235,9 +233,9 @@ fun ProductDetailSktInputSection(
                 .fillMaxWidth()
                 .height(48.dp)
                 .testTag("save_finished_skt_button"),
-            colors = ButtonDefaults.buttonColors(containerColor = TurquoisePrimary),
-            shape = RoundedCornerShape(10.dp),
-            elevation = ButtonDefaults.buttonElevation(defaultElevation = 1.dp)
+            colors = ButtonDefaults.buttonColors(containerColor = TurquoiseDark),
+            shape = RoundedCornerShape(12.dp),
+            elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
         ) {
             Icon(
                 imageVector = Icons.Default.Check,
@@ -248,7 +246,7 @@ fun ProductDetailSktInputSection(
             Spacer(modifier = Modifier.width(6.dp))
             Text(
                 text = "Kaydet ve Devam Et",
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.ExtraBold,
                 color = Color.White,
                 fontSize = 14.sp,
                 maxLines = 1,

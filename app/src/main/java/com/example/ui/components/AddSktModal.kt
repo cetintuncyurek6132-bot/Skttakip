@@ -4,11 +4,12 @@ import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -19,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -27,6 +27,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.Close
@@ -37,8 +38,10 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -51,6 +54,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
@@ -63,15 +67,11 @@ import androidx.compose.ui.unit.sp
 import com.example.data.Product
 import com.example.ui.screens.DateOcrScannerDialog
 import com.example.ui.theme.AppFontFamily
-import com.example.ui.theme.Slate200
 import com.example.ui.theme.Slate50
-import com.example.ui.theme.Slate600
-import com.example.ui.theme.Slate700
-import com.example.ui.theme.Slate800
-import com.example.ui.theme.Slate900
 import com.example.ui.theme.TurquoiseDark
 import com.example.ui.theme.TurquoisePrimary
-import java.util.Calendar
+import com.example.util.SafeDateFormatter
+import com.example.util.TurkishFormat
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -124,14 +124,28 @@ fun AddSktModal(
         )
     }
 
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val sheetBg = if (isDark) MaterialTheme.colorScheme.background else Slate50
+    val cardBg = MaterialTheme.colorScheme.surface
+
     AppBottomSheetWrapper(
-        onDismissRequest = onDismiss
+        onDismissRequest = onDismiss,
+        containerColor = sheetBg
     ) { _ ->
-        // 1) BAŞLIK VE MODERN PASTEL İKON KUTUSU (20.sp, ExtraBold, Slate900)
+        // Top Corporate Accent Bar
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(3.dp)
+                .background(TurquoiseDark)
+        )
+
+        // Header
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 20.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),
+                .background(cardBg)
+                .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -141,9 +155,9 @@ fun AddSktModal(
                 modifier = Modifier.weight(1f)
             ) {
                 Surface(
-                    shape = CircleShape,
+                    shape = RoundedCornerShape(10.dp),
                     color = TurquoisePrimary.copy(alpha = 0.14f),
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier.size(38.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
@@ -154,318 +168,342 @@ fun AddSktModal(
                         )
                     }
                 }
-                Text(
-                    text = if (isEditMode) "Tarih ve Adet Düzenle" else "SKT ve Adet Girişi",
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = Slate900,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            IconButton(
-                onClick = onDismiss,
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Close,
-                    contentDescription = "Kapat",
-                    tint = Slate700,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
-        }
-
-        // KAYDIRILABİLİR FORM İÇERİĞİ
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            // 1) ÜRÜN BİLGİ KUTUSU (Slate50 arka plan, 16.dp yuvarlak köşe, ferah iç boşluk)
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = Slate50,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 13.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = product.urunAdi.uppercase(java.util.Locale.forLanguageTag("tr-TR")),
-                        fontSize = 15.sp,
+                        text = if (isEditMode) "Tarih ve Adet Düzenle" else "SKT ve Adet Girişi",
+                        fontSize = 18.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        color = Slate900,
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        lineHeight = 19.sp
+                        overflow = TextOverflow.Ellipsis
                     )
-                    val codeDisplay = if (product.urunKodu.isNotBlank()) {
-                        "Kod: ${product.urunKodu}  •  Barkod: ${product.barkod}"
-                    } else {
-                        "Barkod: ${product.barkod}"
-                    }
                     Text(
-                        text = codeDisplay,
-                        fontSize = 12.sp,
+                        text = "Son kullanma tarihi ve parti adedi belirleyin",
+                        fontSize = 11.5.sp,
                         fontWeight = FontWeight.Medium,
-                        color = Slate600,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
             }
 
-            // 2 & 3) TARİH SEÇİM ALANI VE HIZLI TARİH ÇİPLERİ
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = "Son Kullanma Tarihi",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Slate700,
-                    modifier = Modifier.padding(start = 2.dp)
+            IconButton(onClick = onDismiss) {
+                Icon(
+                    imageVector = Icons.Outlined.Close,
+                    contentDescription = "Kapat",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp)
                 )
+            }
+        }
 
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(MaterialTheme.colorScheme.outlineVariant)
+        )
+
+        // Scrollable Body
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // 1) Product Summary Card
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = cardBg,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min)
                 ) {
-                    // Tarih Seçme Kutusu (48.dp)
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = Slate50,
+                    Box(
+                        modifier = Modifier
+                            .width(3.5.dp)
+                            .fillMaxHeight()
+                            .background(TurquoiseDark)
+                    )
+                    Column(
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = ripple(bounded = true, color = TurquoiseDark)
-                            ) { showDatePicker = true }
-                            .testTag("input_new_skt_date")
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = 14.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = com.example.util.SafeDateFormatter.shortDate(selectedDateMillis),
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Slate900
-                            )
-                            Icon(
-                                imageVector = Icons.Outlined.CalendarToday,
-                                contentDescription = "Tarih Seç",
-                                tint = TurquoiseDark,
-                                modifier = Modifier.size(19.dp)
-                            )
+                        Text(
+                            text = product.urunAdi.uppercase(TurkishFormat.LOCALE),
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            lineHeight = 19.sp
+                        )
+                        val codeDisplay = if (product.urunKodu.isNotBlank()) {
+                            "Kod: ${product.urunKodu} • Barkod: ${product.barkod}"
+                        } else {
+                            "Barkod: ${product.barkod}"
                         }
-                    }
-
-                    // "Tarih Oku" Butonu (48.dp, Açık Turkuaz Arka Plan, Turkuaz Yazı)
-                    Surface(
-                        onClick = { showOcrScanner = true },
-                        modifier = Modifier.height(48.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        color = TurquoisePrimary.copy(alpha = 0.14f)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.CameraAlt,
-                                contentDescription = "Tarih Oku",
-                                tint = TurquoiseDark,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "Tarih Oku",
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = TurquoiseDark
-                            )
-                        }
+                        Text(
+                            text = codeDisplay,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
 
-            // 4) ADET SEÇİCİ (STEPPER) - Birleşik Kapsül (Pill) + Pastel "+1, +5, +10, +24" Kısayolları
+            // 2) Date Selection Card
             Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = Slate50,
+                shape = RoundedCornerShape(14.dp),
+                color = cardBg,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    // Üst Satır: "SKT Adedi" Başlığı ve Yuvarlak Pastel Hızlı Ekleme Butonları (+1, +5, +10, +24)
+                    Text(
+                        text = "Son Kullanma Tarihi",
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = "SKT Adedi",
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 14.sp,
-                            color = Slate900
-                        )
-
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (isDark) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f) else Slate50,
+                            border = BorderStroke(1.dp, TurquoiseDark.copy(alpha = 0.55f)),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = ripple(bounded = true, color = TurquoiseDark)
+                                ) { showDatePicker = true }
+                                .testTag("input_new_skt_date")
                         ) {
-                            listOf(1, 5, 10, 24).forEach { addCount ->
-                                Surface(
-                                    onClick = {
-                                        val current = stokAdedi.toIntOrNull() ?: 0
-                                        stokAdedi = (current + addCount).toString()
-                                    },
-                                    shape = RoundedCornerShape(50),
-                                    color = TurquoisePrimary.copy(alpha = 0.14f),
-                                    modifier = Modifier.height(28.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier.padding(horizontal = 9.dp),
-                                        contentAlignment = Alignment.Center
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = SafeDateFormatter.shortDate(selectedDateMillis),
+                                    fontSize = 15.5.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1
+                                )
+                                Icon(
+                                    imageVector = Icons.Outlined.CalendarToday,
+                                    contentDescription = "Tarih Seç",
+                                    tint = TurquoiseDark,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+
+                        Surface(
+                            onClick = { showOcrScanner = true },
+                            modifier = Modifier.height(48.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            color = TurquoisePrimary.copy(alpha = 0.14f),
+                            border = BorderStroke(1.dp, TurquoiseDark.copy(alpha = 0.35f))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.CameraAlt,
+                                    contentDescription = "Tarih Oku",
+                                    tint = TurquoiseDark,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Tarih Oku",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = TurquoiseDark,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3) Quantity Stepper Card
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = cardBg,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = "SKT Adedi",
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 12.5.sp,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+
+                    // Full-Width Clean Segmented Stepper (52.dp tall, 56.dp wide tap targets)
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (isDark) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f) else Slate50,
+                        border = BorderStroke(1.dp, TurquoiseDark.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .width(56.dp)
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = ripple(bounded = true, color = TurquoiseDark)
                                     ) {
-                                        Text(
-                                            text = "+$addCount",
-                                            fontSize = 11.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = TurquoiseDark
-                                        )
-                                    }
-                                }
+                                        val current = stokAdedi.toIntOrNull() ?: 0
+                                        val minStock = if (isEditMode) 0 else 1
+                                        if (current > minStock) stokAdedi = (current - 1).toString()
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Remove,
+                                    contentDescription = "Azalt",
+                                    tint = TurquoiseDark,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+
+                            Box(
+                                modifier = Modifier
+                                    .width(1.dp)
+                                    .height(26.dp)
+                                    .background(MaterialTheme.colorScheme.outlineVariant)
+                            )
+
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                            ) {
+                                BasicTextField(
+                                    value = stokAdedi,
+                                    onValueChange = { newValue ->
+                                        if (newValue.all { it.isDigit() } && newValue.length <= 4) {
+                                            stokAdedi = newValue
+                                        }
+                                    },
+                                    singleLine = true,
+                                    textStyle = TextStyle(
+                                        fontFamily = AppFontFamily,
+                                        textAlign = TextAlign.Center,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 21.sp,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    ),
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    cursorBrush = SolidColor(TurquoiseDark),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("skt_modal_quantity_input")
+                                )
+                            }
+
+                            Box(
+                                modifier = Modifier
+                                    .width(1.dp)
+                                    .height(26.dp)
+                                    .background(MaterialTheme.colorScheme.outlineVariant)
+                            )
+
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .width(56.dp)
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = ripple(bounded = true, color = TurquoiseDark)
+                                    ) {
+                                        val current = stokAdedi.toIntOrNull() ?: 0
+                                        stokAdedi = (current + 1).toString()
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Add,
+                                    contentDescription = "Artır",
+                                    tint = TurquoiseDark,
+                                    modifier = Modifier.size(22.dp)
+                                )
                             }
                         }
                     }
 
-                    // Alt Satır: Tek Kapsül (Pill) İçinde [ - | 1 | + ]
+                    // Quick-Add Chips Row (48.dp touch target)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = Color.White,
-                            border = BorderStroke(1.2.dp, TurquoisePrimary.copy(alpha = 0.65f)),
-                            modifier = Modifier.height(48.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically
+                        listOf(1, 5, 10, 24).forEach { addCount ->
+                            Surface(
+                                onClick = {
+                                    val current = stokAdedi.toIntOrNull() ?: 0
+                                    stokAdedi = (current + addCount).toString()
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                                color = TurquoisePrimary.copy(alpha = 0.12f),
+                                border = BorderStroke(1.dp, TurquoiseDark.copy(alpha = 0.28f)),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .minimumInteractiveComponentSize()
                             ) {
-                                // Eksi (-) Butonu
                                 Box(
-                                    modifier = Modifier
-                                        .fillMaxHeight()
-                                        .width(52.dp)
-                                        .clickable(
-                                            interactionSource = remember { MutableInteractionSource() },
-                                            indication = ripple(bounded = true, color = TurquoiseDark)
-                                        ) {
-                                            val current = stokAdedi.toIntOrNull() ?: 0
-                                            val minStock = if (isEditMode) 0 else 1
-                                            if (current > minStock) stokAdedi = (current - 1).toString()
-                                        },
+                                    modifier = Modifier.padding(vertical = 8.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
-                                        text = "−",
-                                        fontSize = 22.sp,
+                                        text = "+$addCount",
+                                        fontSize = 12.5.sp,
                                         fontWeight = FontWeight.ExtraBold,
-                                        color = TurquoiseDark
-                                    )
-                                }
-
-                                // İnce Dikey Ayırıcı Çizgi
-                                Box(
-                                    modifier = Modifier
-                                        .width(1.dp)
-                                        .height(24.dp)
-                                        .background(Slate200)
-                                )
-
-                                // Ortadaki Büyük ve Tok Sayı Girişi
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .width(76.dp)
-                                        .fillMaxHeight()
-                                ) {
-                                    BasicTextField(
-                                        value = stokAdedi,
-                                        onValueChange = { newValue ->
-                                            if (newValue.all { it.isDigit() } && newValue.length <= 4) {
-                                                stokAdedi = newValue
-                                            }
-                                        },
-                                        singleLine = true,
-                                        textStyle = TextStyle(
-                                            fontFamily = AppFontFamily,
-                                            textAlign = TextAlign.Center,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            fontSize = 20.sp,
-                                            color = Slate900
-                                        ),
-                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                        cursorBrush = SolidColor(TurquoiseDark),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .testTag("skt_modal_quantity_input")
-                                    )
-                                }
-
-                                // İnce Dikey Ayırıcı Çizgi
-                                Box(
-                                    modifier = Modifier
-                                        .width(1.dp)
-                                        .height(24.dp)
-                                        .background(Slate200)
-                                )
-
-                                // Artı (+) Butonu
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxHeight()
-                                        .width(52.dp)
-                                        .clickable(
-                                            interactionSource = remember { MutableInteractionSource() },
-                                            indication = ripple(bounded = true, color = TurquoiseDark)
-                                        ) {
-                                            val current = stokAdedi.toIntOrNull() ?: 0
-                                            stokAdedi = (current + 1).toString()
-                                        },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = "+",
-                                        fontSize = 22.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = TurquoiseDark
+                                        color = TurquoiseDark,
+                                        maxLines = 1
                                     )
                                 }
                             }
@@ -475,14 +513,13 @@ fun AddSktModal(
             }
         }
 
-        Spacer(modifier = Modifier.height(18.dp))
-
-        // 5) ALT BUTONLAR (Ekle / Kaydet: 52.dp yükseklik, RoundedCornerShape(16.dp), Ekle açık turkuaz, Kaydet ana Turkuaz)
+        // Sticky Bottom Action Bar
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                .background(cardBg)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             val context = LocalContext.current
@@ -503,27 +540,29 @@ fun AddSktModal(
                     enabled = !isSaving,
                     modifier = Modifier
                         .weight(1f)
-                        .height(52.dp)
+                        .height(50.dp)
                         .testTag("submit_add_skt_button"),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = TurquoisePrimary.copy(alpha = 0.15f),
+                        containerColor = TurquoisePrimary.copy(alpha = 0.14f),
                         contentColor = TurquoiseDark
                     ),
+                    border = BorderStroke(1.dp, TurquoiseDark.copy(alpha = 0.35f)),
+                    contentPadding = PaddingValues(horizontal = 12.dp),
                     elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
-                    shape = RoundedCornerShape(16.dp)
+                    shape = RoundedCornerShape(12.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Add,
                         contentDescription = "Ekle",
                         tint = TurquoiseDark,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(19.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = "Ekle",
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.ExtraBold,
                         color = TurquoiseDark,
-                        fontSize = 15.sp
+                        fontSize = 14.sp
                     )
                 }
             }
@@ -533,8 +572,8 @@ fun AddSktModal(
                     if (isSaving) return@Button
                     isSaving = true
                     val isAlreadyCommitted = hasAddedBatchInSession &&
-                            (lastSavedDateMillis == selectedDateMillis) &&
-                            (lastSavedAdetStr == stokAdedi)
+                        (lastSavedDateMillis == selectedDateMillis) &&
+                        (lastSavedAdetStr == stokAdedi)
                     if (!isAlreadyCommitted) {
                         val count = if (isEditMode) {
                             stokAdedi.toIntOrNull()?.coerceAtLeast(0) ?: 0
@@ -552,24 +591,25 @@ fun AddSktModal(
                 enabled = !isSaving,
                 modifier = Modifier
                     .weight(1f)
-                    .height(52.dp)
+                    .height(50.dp)
                     .testTag("save_and_close_skt_button"),
-                colors = ButtonDefaults.buttonColors(containerColor = TurquoisePrimary),
+                colors = ButtonDefaults.buttonColors(containerColor = TurquoiseDark),
+                contentPadding = PaddingValues(horizontal = 12.dp),
                 elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
-                shape = RoundedCornerShape(16.dp)
+                shape = RoundedCornerShape(12.dp)
             ) {
                 Icon(
                     imageVector = Icons.Default.Check,
                     contentDescription = "Kaydet",
                     tint = Color.White,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(19.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = "Kaydet",
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.ExtraBold,
                     color = Color.White,
-                    fontSize = 15.sp
+                    fontSize = 14.sp
                 )
             }
         }

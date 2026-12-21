@@ -40,6 +40,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -51,7 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -74,8 +75,10 @@ import com.example.ui.screens.scanner.ScannerFilterMode
 import com.example.ui.screens.scanner.ScannerManualSearchBar
 import com.example.ui.screens.scanner.ScannerProductDetailsSection
 import com.example.ui.screens.scanner.ScannerTopControls
-import com.example.ui.theme.NormalGreen
+import com.example.ui.theme.Slate50
+import com.example.ui.theme.Slate900
 import com.example.ui.theme.SoonYellow
+import com.example.ui.theme.TurquoiseDark
 import com.example.ui.theme.TurquoisePrimary
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.isGranted
@@ -444,40 +447,73 @@ fun BarcodeScannerSheet(
                     onBarcodeTypeDetected = { type -> lastBarcodeType = type }
                 )
             } else {
-                Column(
+                Box(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
+                        .fillMaxWidth()
+                        .fillMaxHeight(topAreaWeight)
+                        .align(Alignment.TopCenter)
+                        .padding(horizontal = 24.dp, vertical = 16.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.CameraAlt,
-                        contentDescription = "Kamera İzni",
-                        tint = Color.White.copy(alpha = 0.7f),
-                        modifier = Modifier.size(54.dp)
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                        text = "Kamera erişim izni bekleniyor...",
-                        color = Color.White,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "Kamera açılmadığında aşağıdaki elle barkod arama kutusunu kullanabilirsiniz.",
-                        color = Color.White.copy(alpha = 0.7f),
-                        fontSize = 12.sp,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Button(
-                        onClick = { cameraPermissionState.launchPermissionRequest() },
-                        colors = ButtonDefaults.buttonColors(containerColor = TurquoisePrimary)
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = Slate900.copy(alpha = 0.88f),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("KAMERA İZNİ VER", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 22.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = TurquoisePrimary.copy(alpha = 0.16f),
+                                modifier = Modifier.size(56.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.CameraAlt,
+                                        contentDescription = "Kamera İzni",
+                                        tint = TurquoisePrimary,
+                                        modifier = Modifier.size(28.dp)
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(14.dp))
+                            Text(
+                                text = "Kamera Erişim İzni Gerekli",
+                                color = Color.White,
+                                fontSize = 15.5.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = "Barkod ve QR tarama için kamera izni verin veya aşağıdaki arama kutusunu kullanın.",
+                                color = Color.White.copy(alpha = 0.76f),
+                                fontSize = 12.sp,
+                                lineHeight = 17.sp,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(16.dp))
+                            Button(
+                                onClick = { cameraPermissionState.launchPermissionRequest() },
+                                shape = RoundedCornerShape(12.dp),
+                                elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = TurquoiseDark),
+                                modifier = Modifier.height(48.dp)
+                            ) {
+                                Text(
+                                    text = "Kamera İzni Ver",
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color.White
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -529,15 +565,16 @@ fun BarcodeScannerSheet(
                         if (lastBarcodeType.isNotBlank() && !isFixQrMode) {
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
-                                color = Color.Black.copy(alpha = 0.65f),
-                                modifier = Modifier.padding(bottom = 6.dp)
+                                color = Slate900.copy(alpha = 0.78f),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+                                modifier = Modifier.padding(bottom = 8.dp)
                             ) {
                                 Text(
                                     text = lastBarcodeType,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.ExtraBold,
                                     color = Color.White,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                                 )
                             }
                         }
@@ -552,42 +589,42 @@ fun BarcodeScannerSheet(
                             CornerBracketsViewfinder(
                                 modifier = Modifier.fillMaxSize(),
                                 color = viewfinderColor,
-                                strokeWidth = 5.dp,
-                                cornerLength = 32.dp,
+                                strokeWidth = 4.dp,
+                                cornerLength = 30.dp,
                                 cornerRadius = 16.dp,
                                 isGlowing = isViewfinderGlowing
                             )
                         }
 
                         // Quick Zoom Selector Buttons (1x, 1.5x, 2x)
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
                         Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = Color.Black.copy(alpha = 0.55f),
-                            modifier = Modifier.height(30.dp)
+                            shape = RoundedCornerShape(14.dp),
+                            color = Slate900.copy(alpha = 0.78f),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f))
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 3.dp),
+                                horizontalArrangement = Arrangement.spacedBy(3.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 listOf(1.0f to "1x", 1.5f to "1.5x", 2.0f to "2x").forEach { (level, text) ->
                                     val isSelected = kotlin.math.abs(zoomRatio - level) < 0.15f
                                     Surface(
                                         onClick = { zoomRatio = level },
-                                        shape = RoundedCornerShape(16.dp),
-                                        color = if (isSelected) TurquoisePrimary else Color.Transparent,
-                                        modifier = Modifier.height(24.dp)
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (isSelected) TurquoiseDark else Color.Transparent,
+                                        modifier = Modifier.minimumInteractiveComponentSize()
                                     ) {
                                         Box(
-                                            modifier = Modifier.padding(horizontal = 8.dp),
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Text(
                                                 text = text,
-                                                fontSize = 11.sp,
-                                                fontWeight = if (isSelected) FontWeight.Black else FontWeight.SemiBold,
-                                                color = if (isSelected) Color.White else Color.White.copy(alpha = 0.75f)
+                                                fontSize = 11.5.sp,
+                                                fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                                color = if (isSelected) Color.White else Color.White.copy(alpha = 0.76f)
                                             )
                                         }
                                     }
@@ -595,16 +632,16 @@ fun BarcodeScannerSheet(
                             }
                         }
 
-                        // Camera Lock Badge (5s or Indefinite)
+                        // Camera Lock Badge
                         if (isIndefiniteLockActive) {
-                            Spacer(modifier = Modifier.height(6.dp))
+                            Spacer(modifier = Modifier.height(8.dp))
                             Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = Color(0xFF0D9488).copy(alpha = 0.92f),
-                                modifier = Modifier.height(28.dp)
+                                shape = RoundedCornerShape(10.dp),
+                                color = TurquoiseDark.copy(alpha = 0.92f),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f))
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp),
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
@@ -612,10 +649,10 @@ fun BarcodeScannerSheet(
                                         imageVector = Icons.Default.Lock,
                                         contentDescription = null,
                                         tint = Color.White,
-                                        modifier = Modifier.size(14.dp)
+                                        modifier = Modifier.size(13.dp)
                                     )
                                     Text(
-                                        text = "🔒 Kamera Durduruldu",
+                                        text = "Kamera Durduruldu",
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = Color.White
@@ -623,16 +660,16 @@ fun BarcodeScannerSheet(
                                 }
                             }
                         } else if (isCooldownActive && cooldownRemainingSeconds > 0 && hasProductDetail) {
-                            Spacer(modifier = Modifier.height(6.dp))
+                            Spacer(modifier = Modifier.height(8.dp))
                             Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = Color(0xFFEA580C).copy(alpha = 0.88f),
-                                modifier = Modifier.height(24.dp)
+                                shape = RoundedCornerShape(10.dp),
+                                color = Color(0xFFEA580C).copy(alpha = 0.90f),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f))
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Lock,
@@ -707,15 +744,17 @@ fun BarcodeScannerSheet(
                 flingBehavior = androidx.compose.foundation.pager.PagerDefaults.flingBehavior(state = pagerState),
                 beyondViewportPageCount = 1
             ) { page ->
+                val isDarkSurface = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+                val sheetCanvasColor = if (isDarkSurface) MaterialTheme.colorScheme.background else Slate50
                 if (page == 1) {
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
                             .wrapContentHeight()
                             .navigationBarsPadding(),
-                        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        shadowElevation = 16.dp
+                        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+                        color = sheetCanvasColor,
+                        shadowElevation = 14.dp
                     ) {
                         QrFixSummaryPanel(
                             storeCode = qrFixStoreCode,
@@ -734,30 +773,32 @@ fun BarcodeScannerSheet(
                     }
                 } else {
                     Surface(
-                        modifier = Modifier
-                            .fillMaxSize(),
-                        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        shadowElevation = 16.dp
+                        modifier = Modifier.fillMaxSize(),
+                        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+                        color = sheetCanvasColor,
+                        shadowElevation = 14.dp
                     ) {
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .navigationBarsPadding()
-                                .padding(horizontal = 14.dp, vertical = 6.dp)
+                                .padding(horizontal = 14.dp, vertical = 8.dp)
                                 .verticalScroll(rememberScrollState())
                         ) {
                             // Top Grip Bar Indicator
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.CenterHorizontally)
-                                    .padding(top = 2.dp, bottom = 8.dp)
-                                    .width(32.dp)
-                                    .height(3.dp)
-                                    .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.4f), RoundedCornerShape(2.dp))
+                                    .padding(top = 2.dp, bottom = 10.dp)
+                                    .width(34.dp)
+                                    .height(3.5.dp)
+                                    .background(
+                                        MaterialTheme.colorScheme.outlineVariant,
+                                        RoundedCornerShape(2.dp)
+                                    )
                             )
 
-                            // MANUAL ENTRY SEARCH BAR (ALWAYS VISIBLE & EDITABLE - NEVER VANISHES)
+                            // MANUAL ENTRY SEARCH BAR
                             ScannerManualSearchBar(
                                 manualBarcode = manualBarcode,
                                 onValueChange = {
