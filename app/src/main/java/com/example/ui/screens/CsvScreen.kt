@@ -5,7 +5,10 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,13 +21,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Restore
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -47,6 +51,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -67,6 +72,7 @@ import com.example.ui.screens.csv.CsvScreenRestoreConfirmationDialog
 import com.example.ui.screens.csv.GeneralSettingsTabContent
 import com.example.ui.theme.Slate100
 import com.example.ui.theme.Slate200
+import com.example.ui.theme.Slate50
 import com.example.ui.theme.Slate700
 import com.example.ui.theme.Slate900
 import com.example.ui.theme.TurquoiseDark
@@ -239,65 +245,114 @@ fun CsvScreen(
 
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        containerColor = if (isDarkMode) Color(0xFF0F172A) else MaterialTheme.colorScheme.background,
+        containerColor = if (isDarkMode) Color(0xFF0F172A) else Slate50,
         topBar = {
             Surface(
-                color = if (isDarkMode) Color(0xFF0F172A) else MaterialTheme.colorScheme.surface,
-                shadowElevation = 2.dp,
+                color = if (isDarkMode) Color(0xFF1E293B) else Color.White,
+                shadowElevation = 1.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .statusBarsPadding()
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(3.dp)
+                            .background(TurquoiseDark)
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        IconButton(
-                            onClick = onBackClick,
-                            modifier = Modifier.testTag("csv_back_button")
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "Geri",
-                                tint = if (isDarkMode) Color(0xFFF8FAFC) else Slate900
-                            )
+                            IconButton(
+                                onClick = onBackClick,
+                                modifier = Modifier.testTag("csv_back_button")
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(CircleShape)
+                                        .background(if (isDarkMode) Color(0xFF0F172A) else Slate50)
+                                        .border(
+                                            1.dp,
+                                            if (isDarkMode) Color(0xFF334155) else Slate200,
+                                            CircleShape
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                        contentDescription = "Geri",
+                                        tint = if (isDarkMode) Color(0xFFF8FAFC) else Slate900,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Ayarlar ve Veri Yönetimi",
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    letterSpacing = (-0.2).sp,
+                                    color = if (isDarkMode) Color(0xFFF8FAFC) else Slate900
+                                )
+                                Text(
+                                    text = "Görünüm, ses, güncelleme ve yedekleme",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = if (isDarkMode) Color(0xFF94A3B8) else Slate700.copy(alpha = 0.78f)
+                                )
+                            }
                         }
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "Ayarlar ve Veri Yönetimi",
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = if (isDarkMode) Color(0xFFF8FAFC) else Slate900
-                        )
-                    }
 
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        SegmentedTabButton(
-                            label = "Genel Ayarlar",
-                            icon = Icons.Default.Settings,
-                            isSelected = selectedTab == 0,
-                            isDarkMode = isDarkMode,
-                            onClick = { selectedTab = 0 },
-                            modifier = Modifier.weight(1f)
-                        )
-                        SegmentedTabButton(
-                            label = "Veri Ayarları",
-                            icon = Icons.Default.Storage,
-                            isSelected = selectedTab == 1,
-                            isDarkMode = isDarkMode,
-                            onClick = { selectedTab = 1 },
-                            modifier = Modifier.weight(1f)
-                        )
+                        // Modern Segmented Tab Track
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (isDarkMode) Color(0xFF0F172A) else Slate100,
+                            border = BorderStroke(1.dp, if (isDarkMode) Color(0xFF334155) else Slate200),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                SegmentedTabButton(
+                                    label = "Genel Ayarlar",
+                                    icon = Icons.Outlined.Settings,
+                                    isSelected = selectedTab == 0,
+                                    isDarkMode = isDarkMode,
+                                    onClick = { selectedTab = 0 },
+                                    modifier = Modifier.weight(1f)
+                                )
+                                SegmentedTabButton(
+                                    label = "Veri Ayarları",
+                                    icon = Icons.Outlined.Storage,
+                                    isSelected = selectedTab == 1,
+                                    isDarkMode = isDarkMode,
+                                    onClick = { selectedTab = 1 },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
                     }
+                    Surface(
+                        color = if (isDarkMode) Color(0xFF334155) else Slate200,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(1.dp)
+                    ) {}
                 }
             }
         }
@@ -307,8 +362,8 @@ fun CsvScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             if (selectedTab == 0) {
                 GeneralSettingsTabContent(
@@ -584,22 +639,21 @@ private fun SegmentedTabButton(
     modifier: Modifier = Modifier
 ) {
     val containerColor = if (isSelected) {
-        if (isDarkMode) Color(0xFF0D9488) else TurquoiseDark
+        if (isDarkMode) TurquoiseDark else Slate900
     } else {
-        if (isDarkMode) Color(0xFF1E293B) else Slate100
+        Color.Transparent
     }
     val contentColor = if (isSelected) {
         Color.White
     } else {
         if (isDarkMode) Color(0xFF94A3B8) else Slate700
     }
-    val border = if (isSelected) null else BorderStroke(1.dp, if (isDarkMode) Color(0xFF334155) else Slate200)
 
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(9.dp),
         color = containerColor,
-        border = border,
+        shadowElevation = if (isSelected) 1.dp else 0.dp,
         modifier = modifier.height(48.dp)
     ) {
         Row(
@@ -611,13 +665,13 @@ private fun SegmentedTabButton(
                 imageVector = icon,
                 contentDescription = null,
                 tint = contentColor,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(17.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
                 text = label,
-                fontSize = 13.sp,
-                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                fontSize = 12.5.sp,
+                fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
                 maxLines = 1,
                 softWrap = false,
                 color = contentColor

@@ -29,6 +29,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -51,12 +52,10 @@ import com.example.ui.screens.takip.TakipDetailSheet
 import com.example.ui.screens.takip.TakipKaydiCard
 import com.example.ui.screens.takip.TakipStatCard
 import com.example.ui.theme.*
+import com.example.util.TurkishFormat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -131,7 +130,7 @@ fun TakipScreen(
     }
 
     fun normalizeSearch(text: String): String {
-        return text.lowercase(Locale.forLanguageTag("tr-TR"))
+        return text.lowercase(TurkishFormat.LOCALE)
             .replace("ı", "i")
             .replace("ü", "u")
             .replace("ö", "o")
@@ -219,14 +218,16 @@ fun TakipScreen(
         sharePreviewTextMessage = message
     }
 
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(if (isDark) MaterialTheme.colorScheme.background else Slate50)
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             // 1. İSTATİSTİK KARTLARI
@@ -273,14 +274,26 @@ fun TakipScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "${stats.devamEdenSayisi} aktif takip kaydı",
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 12.sp
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(3.5.dp)
+                                .height(16.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(TurquoiseDark)
                         )
-                    )
+                        Text(
+                            text = "${stats.devamEdenSayisi} aktif takip kaydı",
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                color = if (isDark) MaterialTheme.colorScheme.onSurface else Slate900,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp
+                            )
+                        )
+                    }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(2.dp)
@@ -292,13 +305,14 @@ fun TakipScreen(
                             Box(
                                 modifier = Modifier
                                     .size(36.dp)
-                                    .background(TurquoisePrimary.copy(alpha = 0.12f), CircleShape),
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(TurquoisePrimary.copy(alpha = if (isDark) 0.22f else 0.12f)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.FileDownload,
                                     contentDescription = "İadeleri Dışa Aktar (CSV / JSON)",
-                                    tint = TurquoiseDark,
+                                    tint = if (isDark) TurquoiseLight else TurquoiseDark,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -311,17 +325,20 @@ fun TakipScreen(
                             Box(
                                 modifier = Modifier
                                     .size(36.dp)
-                                    .background(Color(0xFFE8F5E9), CircleShape),
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (isDark) Color(0xFF2E7D32).copy(alpha = 0.22f) else Color(0xFFE8F5E9)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Share,
                                     contentDescription = "WhatsApp ile Paylaş",
-                                    tint = Color(0xFF2E7D32),
+                                    tint = if (isDark) Color(0xFF86EFAC) else Color(0xFF2E7D32),
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
+
+                        Spacer(modifier = Modifier.width(2.dp))
 
                         FilledTonalButton(
                             onClick = {
@@ -329,12 +346,14 @@ fun TakipScreen(
                                 showAddEditDialog = true
                             },
                             colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = TurquoisePrimary,
+                                containerColor = TurquoiseDark,
                                 contentColor = Color.White
                             ),
                             shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            modifier = Modifier.height(34.dp)
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .height(36.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Add,
@@ -345,7 +364,7 @@ fun TakipScreen(
                             Text(
                                 text = "Yeni Kayıt",
                                 fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.Bold
                             )
                         }
                     }
@@ -355,9 +374,10 @@ fun TakipScreen(
             // 2. ARAMA VE FİLTRELEME
             item {
                 Card(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(14.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, Slate200),
+                    elevation = CardDefaults.cardElevation(defaultElevation = if (isDark) 0.dp else 0.5.dp),
+                    border = BorderStroke(1.dp, if (isDark) MaterialTheme.colorScheme.outline.copy(alpha = 0.5f) else Slate200),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -367,13 +387,13 @@ fun TakipScreen(
                         // Arama Girişi
                         OutlinedTextField(
                             value = searchQuery,
-                            onValueChange = { searchQuery = it.uppercase(java.util.Locale.forLanguageTag("tr-TR")) },
-                            placeholder = { Text("Ürün adı veya açıklama ile ara...", fontSize = 14.sp, color = Slate500) },
+                            onValueChange = { searchQuery = it.uppercase(TurkishFormat.LOCALE) },
+                            placeholder = { Text("Ürün adı veya açıklama ile ara...", fontSize = 13.5.sp, color = if (isDark) MaterialTheme.colorScheme.onSurfaceVariant else Slate500) },
                             keyboardOptions = KeyboardOptions(
                                 capitalization = KeyboardCapitalization.Characters
                             ),
                             leadingIcon = {
-                                Icon(Icons.Default.Search, contentDescription = null, tint = Slate500, modifier = Modifier.size(20.dp))
+                                Icon(Icons.Default.Search, contentDescription = null, tint = if (isDark) MaterialTheme.colorScheme.onSurfaceVariant else Slate500, modifier = Modifier.size(20.dp))
                             },
                             trailingIcon = {
                                 if (searchQuery.isNotEmpty()) {
@@ -383,12 +403,12 @@ fun TakipScreen(
                                 }
                             },
                             singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(11.dp),
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = TurquoisePrimary,
-                                unfocusedBorderColor = Slate200,
-                                focusedContainerColor = Slate50,
-                                unfocusedContainerColor = Slate50
+                                focusedBorderColor = TurquoiseDark,
+                                unfocusedBorderColor = if (isDark) MaterialTheme.colorScheme.outline.copy(alpha = 0.5f) else Slate200,
+                                focusedContainerColor = if (isDark) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f) else Slate50,
+                                unfocusedContainerColor = if (isDark) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f) else Slate50
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -404,10 +424,10 @@ fun TakipScreen(
                                 FilterChip(
                                     selected = selectedDurumFilter == null,
                                     onClick = { selectedDurumFilter = null },
-                                    label = { Text("Tüm Durumlar (${viewScopeRecords.size})", fontSize = 12.sp) },
-                                    shape = RoundedCornerShape(20.dp),
+                                    label = { Text("Tümü (${viewScopeRecords.size})", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
+                                    shape = RoundedCornerShape(10.dp),
                                     colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = Slate700,
+                                        selectedContainerColor = if (isDark) TurquoiseDark else Slate900,
                                         selectedLabelColor = Color.White
                                     )
                                 )
@@ -418,8 +438,8 @@ fun TakipScreen(
                                     onClick = {
                                         selectedDurumFilter = if (selectedDurumFilter == IadeDurumu.DEVAM_EDIYOR) null else IadeDurumu.DEVAM_EDIYOR
                                     },
-                                    label = { Text("Devam Eden ⏳ (${viewScopeStats.devamEdenSayisi})", fontSize = 12.sp) },
-                                    shape = RoundedCornerShape(20.dp),
+                                    label = { Text("Devam Eden (${viewScopeStats.devamEdenSayisi})", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
+                                    shape = RoundedCornerShape(10.dp),
                                     colors = FilterChipDefaults.filterChipColors(
                                         selectedContainerColor = Color(0xFFD97706),
                                         selectedLabelColor = Color.White
@@ -432,8 +452,8 @@ fun TakipScreen(
                                     onClick = {
                                         selectedDurumFilter = if (selectedDurumFilter == IadeDurumu.ONAYLANDI) null else IadeDurumu.ONAYLANDI
                                     },
-                                    label = { Text("Onaylanan ✅ (${viewScopeStats.onaylananSayisi})", fontSize = 12.sp) },
-                                    shape = RoundedCornerShape(20.dp),
+                                    label = { Text("Onaylanan (${viewScopeStats.onaylananSayisi})", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
+                                    shape = RoundedCornerShape(10.dp),
                                     colors = FilterChipDefaults.filterChipColors(
                                         selectedContainerColor = Color(0xFF16A34A),
                                         selectedLabelColor = Color.White
@@ -446,8 +466,8 @@ fun TakipScreen(
                                     onClick = {
                                         selectedDurumFilter = if (selectedDurumFilter == IadeDurumu.REDDEDILDI) null else IadeDurumu.REDDEDILDI
                                     },
-                                    label = { Text("Reddedilen ❌ (${viewScopeStats.reddedilenSayisi})", fontSize = 12.sp) },
-                                    shape = RoundedCornerShape(20.dp),
+                                    label = { Text("Reddedilen (${viewScopeStats.reddedilenSayisi})", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
+                                    shape = RoundedCornerShape(10.dp),
                                     colors = FilterChipDefaults.filterChipColors(
                                         selectedContainerColor = ExpiredRed,
                                         selectedLabelColor = Color.White
@@ -458,8 +478,8 @@ fun TakipScreen(
                                 FilterChip(
                                     selected = isArchiveView,
                                     onClick = { isArchiveView = !isArchiveView },
-                                    label = { Text("Arşiv (${archivedRecords.size})", fontSize = 12.sp) },
-                                    shape = RoundedCornerShape(20.dp)
+                                    label = { Text("Arşiv (${archivedRecords.size})", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
+                                    shape = RoundedCornerShape(10.dp)
                                 )
                             }
                         }
@@ -471,63 +491,76 @@ fun TakipScreen(
             if (filteredRecords.isEmpty()) {
                 item {
                     Card(
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(14.dp),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, Slate200),
+                        elevation = CardDefaults.cardElevation(defaultElevation = if (isDark) 0.dp else 0.5.dp),
+                        border = BorderStroke(1.dp, if (isDark) MaterialTheme.colorScheme.outline.copy(alpha = 0.5f) else Slate200),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 24.dp)
+                            .padding(vertical = 16.dp)
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(32.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
                             Box(
                                 modifier = Modifier
-                                    .size(64.dp)
-                                    .background(Slate100, CircleShape),
-                                contentAlignment = Alignment.Center
+                                    .fillMaxWidth()
+                                    .height(3.dp)
+                                    .background(TurquoiseDark)
+                            )
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(28.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
                             ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.FactCheck,
-                                    contentDescription = null,
-                                    tint = Slate500,
-                                    modifier = Modifier.size(32.dp)
+                                Box(
+                                    modifier = Modifier
+                                        .size(56.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(TurquoisePrimary.copy(alpha = if (isDark) 0.2f else 0.1f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.FactCheck,
+                                        contentDescription = null,
+                                        tint = if (isDark) TurquoiseLight else TurquoiseDark,
+                                        modifier = Modifier.size(28.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(14.dp))
+                                Text(
+                                    text = if (searchQuery.isNotEmpty() || selectedDurumFilter != null)
+                                        "Filtrelere uygun takip kaydı bulunamadı."
+                                    else
+                                        "Henüz kayıtlı bir iade / depo red kaydı yok.",
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isDark) MaterialTheme.colorScheme.onSurface else Slate900,
+                                        fontSize = 15.sp
+                                    ),
+                                    textAlign = TextAlign.Center
                                 )
-                            }
-                            Spacer(modifier = Modifier.height(14.dp))
-                            Text(
-                                text = if (searchQuery.isNotEmpty() || selectedDurumFilter != null)
-                                    "Filtrelere uygun takip kaydı bulunamadı."
-                                else
-                                    "Henüz kayıtlı bir iade / depo red kaydı yok.",
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = Slate700
-                                ),
-                                textAlign = TextAlign.Center
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = "Depodan dönen veya iade edilen ürünleri ekleyerek takip sürecini başlatabilirsiniz.",
-                                style = MaterialTheme.typography.bodySmall.copy(color = Slate500),
-                                textAlign = TextAlign.Center
-                            )
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Button(
-                                onClick = {
-                                    editingRecord = null
-                                    showAddEditDialog = true
-                                },
-                                colors = ButtonDefaults.buttonColors(containerColor = TurquoisePrimary),
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Yeni Takip Kaydı Ekle")
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = "Depodan dönen veya iade edilen ürünleri ekleyerek takip sürecini başlatabilirsiniz.",
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        color = if (isDark) MaterialTheme.colorScheme.onSurfaceVariant else Slate500
+                                    ),
+                                    textAlign = TextAlign.Center
+                                )
+                                Spacer(modifier = Modifier.height(16.dp))
+                                Button(
+                                    onClick = {
+                                        editingRecord = null
+                                        showAddEditDialog = true
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = TurquoiseDark),
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Yeni Takip Kaydı Ekle", fontWeight = FontWeight.Bold)
+                                }
                             }
                         }
                     }
@@ -809,7 +842,7 @@ fun TakipScreen(
                     val fileName = com.example.util.BackupExportHelper.generateBackupFileName("iade_takip_listesi", "csv")
                     val res = com.example.util.BackupExportHelper.saveFileToDownloads(context, csv, fileName, "text/csv")
                     if (res.isSuccess) {
-                        Toast.makeText(context, "✅ CSV dosyası İndirilenler klasörüne kaydedildi:\n$fileName", Toast.LENGTH_LONG).show()
+                        Toast.makeText(context, "CSV dosyası İndirilenler klasörüne kaydedildi:\n$fileName", Toast.LENGTH_LONG).show()
                     } else {
                         Toast.makeText(context, "Kayıt hatası: ${res.exceptionOrNull()?.localizedMessage}", Toast.LENGTH_SHORT).show()
                     }
@@ -841,7 +874,7 @@ fun TakipScreen(
                     val fileName = com.example.util.BackupExportHelper.generateBackupFileName("iade_takip_listesi", "json")
                     val res = com.example.util.BackupExportHelper.saveFileToDownloads(context, json, fileName, "application/json")
                     if (res.isSuccess) {
-                        Toast.makeText(context, "✅ JSON yedeği İndirilenler klasörüne kaydedildi:\n$fileName", Toast.LENGTH_LONG).show()
+                        Toast.makeText(context, "JSON yedeği İndirilenler klasörüne kaydedildi:\n$fileName", Toast.LENGTH_LONG).show()
                     } else {
                         Toast.makeText(context, "Kayıt hatası: ${res.exceptionOrNull()?.localizedMessage}", Toast.LENGTH_SHORT).show()
                     }

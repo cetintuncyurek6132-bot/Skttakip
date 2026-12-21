@@ -54,6 +54,7 @@ import com.example.ui.theme.NormalGreen
 import com.example.ui.theme.NormalGreenBorder
 import com.example.ui.theme.NormalGreenContainer
 import com.example.ui.theme.NormalGreenDark
+import com.example.ui.theme.Slate200
 import com.example.ui.theme.TurquoiseContainer
 import com.example.ui.theme.TurquoiseDark
 import com.example.ui.theme.TurquoiseLight
@@ -84,18 +85,28 @@ fun AdetselSummaryHeader(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 14.dp, vertical = 8.dp),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 2.dp,
-        shadowElevation = 2.dp,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f))
+        tonalElevation = 1.dp,
+        shadowElevation = if (isDark) 0.dp else 1.dp,
+        border = BorderStroke(
+            1.dp,
+            if (isDark) MaterialTheme.colorScheme.outline.copy(alpha = 0.55f) else Slate200
+        )
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(3.dp)
+                    .background(TurquoiseDark)
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
             // Üst Satır: İlerleme ve Özet Sayaçlar
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -124,8 +135,8 @@ fun AdetselSummaryHeader(
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        maxLines = 2,
+                        lineHeight = 15.sp
                     )
                 }
 
@@ -270,11 +281,10 @@ fun AdetselSummaryHeader(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "Hızlı Sayım (Kamera)",
+                        text = "Hızlı Sayım",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        maxLines = 1
                     )
                 }
 
@@ -305,6 +315,7 @@ fun AdetselSummaryHeader(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+            }
             }
         }
     }

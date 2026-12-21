@@ -104,9 +104,12 @@ class InventoryAuditMathTest {
 
         assertEquals(8L, projection.elapsedCalendarDays)
         assertEquals(30, projection.daysInMonth)
-        assertEquals(2_000.0, projection.dailyAverageRevenue, 0.001)
-        assertEquals(60_000.0, projection.projectedMonthEndRevenue, 0.001)
-        assertEquals(600.0, projection.projectedMonthEndFireCost, 0.001)
+        assertEquals(6, projection.remainingDaysInMonth)
+        assertTrue(projection.isDeltaBased)
+        // (16.000 - 8.000) / 8 gün = 1.000/gün -> 16.000 + (1.000 * 6) = 22.000
+        assertEquals(1_000.0, projection.dailyAverageRevenue, 0.001)
+        assertEquals(22_000.0, projection.projectedMonthEndRevenue, 0.001)
+        assertEquals(220.0, projection.projectedMonthEndFireCost, 0.001)
     }
 
     @Test
@@ -155,7 +158,9 @@ class InventoryAuditMathTest {
 
         val projection = calculateMonthEndProjection(records, r3, testZone)
         assertEquals(8L, projection.elapsedCalendarDays)
-        assertEquals(60_000.0, projection.projectedMonthEndRevenue, 0.001)
+        // (16.000 - 5.000) / 8 gün = 1.375/gün -> 16.000 + (1.375 * 6) = 24.250
+        assertEquals(1_375.0, projection.dailyAverageRevenue, 0.001)
+        assertEquals(24_250.0, projection.projectedMonthEndRevenue, 0.001)
         assertTrue(shouldUseAuditDateDirectly(listOf(r1.copy(auditDateMillis = millisFor(2026, 11, 16)), r3.copy(auditDateMillis = millisFor(2026, 11, 24))), testZone))
     }
 
@@ -622,5 +627,87 @@ class InventoryAuditMathTest {
         assertTrue(summary.continuousHasZeroRevWithFire)
         assertTrue(summary.totalHasZeroRevWithFire)
         assertTrue(summary.isOverTarget)
+    }
+
+    @Test
+    fun monthEndProjection_dolapScreenshotScenario_doesNotInflateFromNonZeroStart() {
+        val first = InventoryAuditEntity(
+            id = 1,
+            category = "DOLAP",
+            auditDateMillis = millisFor(2026, 11, 7),
+            revenue = 70_000.0,
+            fireCost = 2_500.0,
+            createdAt = millisFor(2026, 12, 10),
+            updatedAt = millisFor(2026, 12, 10)
+        )
+        val latest = InventoryAuditEntity(
+            id = 2,
+            category = "DOLAP",
+            auditDateMillis = millisFor(2026, 11, 7),
+            revenue = 177_565.8,
+            fireCost = 6_920.5,
+            createdAt = millisFor(2026, 12, 20),
+            updatedAt = millisFor(2026, 12, 20)
+        )
+
+        val projection = calculateMonthEndProjection(
+            records = listOf(first, latest),
+            latestAudit = latest,
+            zoneId = testZone
+        )
+
+        // Eski hatalı formül: 177.565,8 / 10 * 31 = 550.453,98
+        // Yeni doğru formül: günlük hız = (177.565,8 - 70.000) / 10 = 10.756,58
+        // Kalan gün = 31 - 20 = 11 -> 177.565,8 + 10.756,58 * 11 = 295.888,18
+        assertEquals(10L, projection.elapsedCalendarDays)
+        assertEquals(11, projection.remainingDaysInMonth)
+        assertTrue(projection.isDeltaBased)
+        assertEquals(10_756.58, projection.dailyAverageRevenue, 0.01)
+        assertEquals(295_888.18, projection.projectedMonthEndRevenue, 0.01)
+        assertEquals(442.05, projection.dailyAverageFireCost, 0.01)
+        assertEquals(11_783.05, projection.projectedMonthEndFireCost, 0.01)
+    }
+
+    @Test
+    fun monthEndProjection_lastDayOfMonth_returnsCurrentTotalsWithoutOvershoot() {
+        val first = InventoryAuditEntity(
+            id = 1,
+            category = "EKMEK",
+            auditDateMillis = millisFor(2026, 12, 1),
+            revenue = 1_000.0,
+            fireCost = 50.0
+        )
+        val latest = InventoryAuditEntity(
+            id = 2,
+            category = "EKMEK",
+            auditDateMillis = millisFor(2026, 12, 31),
+            revenue = 31_000.0,
+            fireCost = 1_550.0
+        )
+        val projection = calculateMonthEndProjection(listOf(first, latest), latest, testZone)
+        assertEquals(0, projection.remainingDaysInMonth)
+        assertEquals(31_000.0, projection.projectedMonthEndRevenue, 0.001)
+        assertEquals(1_550.0, projection.projectedMonthEndFireCost, 0.001)
+    }
+
+    @Test
+    fun monthEndProjection_negativeFireDelta_clampsProjectedFireToCurrentFire() {
+        val first = InventoryAuditEntity(
+            id = 1,
+            category = "GIDA",
+            auditDateMillis = millisFor(2026, 12, 10),
+            revenue = 50_000.0,
+            fireCost = 3_000.0
+        )
+        val latest = InventoryAuditEntity(
+            id = 2,
+            category = "GIDA",
+            auditDateMillis = millisFor(2026, 12, 20),
+            revenue = 150_000.0,
+            fireCost = 2_400.0
+        )
+        val projection = calculateMonthEndProjection(listOf(first, latest), latest, testZone)
+        assertEquals(0.0, projection.dailyAverageFireCost, 0.001)
+        assertEquals(2_400.0, projection.projectedMonthEndFireCost, 0.001)
     }
 }

@@ -8,8 +8,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -49,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.AdetselKayit
 import com.example.data.Product
+import com.example.ui.theme.Slate200
 import com.example.ui.theme.TurquoiseContainer
 import com.example.ui.theme.TurquoiseDark
 import com.example.ui.theme.TurquoiseLight
@@ -88,19 +91,33 @@ fun CompactYapilacakCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(14.dp))
             .clickable { onEditCount() }
             .testTag("yapilacak_card_${kayit.id}"),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.5.dp, pressedElevation = 3.dp),
-        border = BorderStroke(0.9.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f))
+        elevation = CardDefaults.cardElevation(defaultElevation = if (isDark) 0.dp else 0.5.dp, pressedElevation = 2.dp),
+        border = BorderStroke(
+            1.dp,
+            if (isDark) MaterialTheme.colorScheme.outline.copy(alpha = 0.55f) else Slate200
+        )
     ) {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp)
+                .height(IntrinsicSize.Min)
         ) {
+            Box(
+                modifier = Modifier
+                    .width(3.5.dp)
+                    .fillMaxHeight()
+                    .background(TurquoiseDark)
+            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+            ) {
             // ÜST SATIR: İkon + Ürün Bilgileri + Kaldır Butonu (48dp)
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -369,6 +386,7 @@ fun CompactYapilacakCard(
                         )
                     }
                 }
+            }
             }
         }
     }

@@ -147,13 +147,21 @@ fun GlobalSearchDialog(
                         .weight(1f, fill = false),
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, Slate200),
                     elevation = CardDefaults.cardElevation(defaultElevation = 12.dp)
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp)
-                    ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(3.dp)
+                                .background(TurquoiseDark)
+                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp)
+                        ) {
                         // Arama Giriş Alanı
                         Surface(
                             modifier = Modifier
@@ -458,6 +466,7 @@ fun GlobalSearchDialog(
                                 }
                             }
                         }
+                    }
                     }
                 }
             }

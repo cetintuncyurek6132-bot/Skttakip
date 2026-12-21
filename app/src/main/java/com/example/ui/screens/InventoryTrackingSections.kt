@@ -275,8 +275,8 @@ fun CombinedStoreInventoryCard(
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = Slate700.copy(alpha = 0.78f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                maxLines = 2,
+                                lineHeight = 13.5.sp
                             )
                         }
                     }
@@ -1458,11 +1458,12 @@ fun ContinuousTotalTargetStrip(
                 }
                 Text(
                     text = "Sürekli Toplam Hedefi: %${ratioFormatter.format(continuousTargetRatio)}",
-                    fontSize = 12.5.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.ExtraBold,
                     color = Slate900,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    maxLines = 2,
+                    lineHeight = 15.sp,
+                    modifier = Modifier.weight(1f, fill = false)
                 )
             }
 
@@ -1592,11 +1593,11 @@ fun ContinuousInventoryTotalCard(
                         }
                         Text(
                             text = "Sürekli Envanter Toplamı",
-                            fontSize = 14.5.sp,
+                            fontSize = 13.5.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = Slate900,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            maxLines = 2,
+                            lineHeight = 16.5.sp
                         )
                     }
 
@@ -2292,8 +2293,8 @@ fun SmartCategoryAnalysisCard(
                                     fontSize = 10.5.sp,
                                     fontWeight = FontWeight.Medium,
                                     color = Slate700.copy(alpha = 0.78f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    maxLines = 2,
+                                    lineHeight = 13.sp
                                 )
                             }
                             AutoSizeMetricText(
@@ -2343,8 +2344,8 @@ fun SmartCategoryAnalysisCard(
                                     fontSize = 10.5.sp,
                                     fontWeight = FontWeight.Medium,
                                     color = Slate700.copy(alpha = 0.78f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    maxLines = 2,
+                                    lineHeight = 13.sp
                                 )
                             }
                             AutoSizeMetricText(

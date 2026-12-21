@@ -940,9 +940,9 @@ fun RevenueAnalyticsTabContent(
                         Text(
                             text = "Gıda + Dolap + Gıda Dışı güncel toplamı",
                             fontSize = 10.5.sp,
-                            color = Color.White.copy(alpha = 0.58f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            color = Color.White.copy(alpha = 0.62f),
+                            maxLines = 2,
+                            lineHeight = 13.5.sp
                         )
                     }
 
@@ -1588,11 +1588,11 @@ fun RevenueAnalyticsTabContent(
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
                                         text = "Tüm Geçmişi Gör ($totalRecordCount Kayıt)",
-                                        fontSize = 13.sp,
+                                        fontSize = 12.5.sp,
                                         fontWeight = FontWeight.ExtraBold,
                                         color = TurquoiseDark,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        maxLines = 2,
+                                        textAlign = TextAlign.Center
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Icon(

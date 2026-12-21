@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.BakeryDining
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Eco
 import androidx.compose.material.icons.filled.Edit
@@ -50,6 +51,7 @@ import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Percent
 import androidx.compose.material.icons.filled.SetMeal
 import androidx.compose.material.icons.filled.TrackChanges
+import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -206,7 +208,7 @@ fun InventoryCategoryDetailModal(
     }
 
     val dateFormatter = remember {
-        SimpleDateFormat("dd MMMM yyyy", Locale.forLanguageTag("tr-TR"))
+        SimpleDateFormat("dd MMM yyyy", Locale.forLanguageTag("tr-TR"))
     }
     val shortDateFormatter = remember {
         SimpleDateFormat("dd.MM.yyyy", Locale.forLanguageTag("tr-TR"))
@@ -328,13 +330,13 @@ fun InventoryCategoryDetailModal(
                                     activeLatestAudit == null -> "Henüz sayım kaydı yok"
                                     activeIsContinuous ->
                                         "Dönem: ${formatDetailPeriodHeader(activeLatestAudit.auditPeriod, activeLatestAudit.auditDateMillis)}"
-                                    else -> "Envanter: ${dateFormatter.format(Date(activeLatestAudit.auditDateMillis))}"
+                                    else -> "Başlangıç: ${dateFormatter.format(Date(activeLatestAudit.auditDateMillis))}"
                                 },
-                                fontSize = 12.sp,
+                                fontSize = 11.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = Slate700,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                maxLines = 2,
+                                lineHeight = 14.sp
                             )
                         }
                     }
@@ -485,22 +487,23 @@ fun InventoryCategoryDetailModal(
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.Center,
-                                modifier = Modifier.padding(horizontal = 8.dp)
+                                modifier = Modifier.padding(horizontal = 4.dp)
                             ) {
                                 Icon(
                                     imageVector = tabIcon,
                                     contentDescription = title,
                                     tint = if (isSelected) TurquoiseDark else Slate700,
-                                    modifier = Modifier.size(16.dp)
+                                    modifier = Modifier.size(15.dp)
                                 )
-                                Spacer(modifier = Modifier.width(6.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
                                 Text(
                                     text = title,
-                                    fontSize = 13.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Bold,
                                     color = if (isSelected) TurquoiseDark else Slate700,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    maxLines = 2,
+                                    lineHeight = 14.sp,
+                                    textAlign = TextAlign.Center
                                 )
                             }
                         }
@@ -628,25 +631,28 @@ fun InventoryCategoryDetailModal(
                                     Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = 14.dp, vertical = 14.dp),
+                                            .padding(horizontal = 10.dp, vertical = 14.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.Center
+                                        ) {
                                             Icon(
                                                 imageVector = Icons.Default.Percent,
                                                 contentDescription = null,
                                                 tint = currentRatioColor,
-                                                modifier = Modifier.size(15.dp)
+                                                modifier = Modifier.size(14.dp)
                                             )
                                             Spacer(modifier = Modifier.width(4.dp))
                                             Text(
-                                                text = "Mevcut Envanter Oranı",
+                                                text = "Mevcut Oran",
                                                 fontSize = 11.5.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 color = Slate700,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
+                                                maxLines = 2,
+                                                textAlign = TextAlign.Center
                                             )
                                         }
                                         Row(
@@ -696,16 +702,19 @@ fun InventoryCategoryDetailModal(
                                     Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = 14.dp, vertical = 14.dp),
+                                            .padding(horizontal = 10.dp, vertical = 14.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.Center
+                                        ) {
                                             Icon(
                                                 imageVector = Icons.Default.TrackChanges,
                                                 contentDescription = null,
                                                 tint = TurquoiseDark,
-                                                modifier = Modifier.size(15.dp)
+                                                modifier = Modifier.size(14.dp)
                                             )
                                             Spacer(modifier = Modifier.width(4.dp))
                                             Text(
@@ -713,8 +722,8 @@ fun InventoryCategoryDetailModal(
                                                 fontSize = 11.5.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 color = Slate700,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
+                                                maxLines = 2,
+                                                textAlign = TextAlign.Center
                                             )
                                         }
                                         AutoSizeMetricText(
@@ -911,12 +920,23 @@ fun InventoryCategoryDetailModal(
                                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                                             ) {
                                                 if (isOverTarget) {
-                                                    Text(
-                                                        text = "⚠️ Hedefi Aştınız!",
-                                                        fontSize = 14.sp,
-                                                        fontWeight = FontWeight.ExtraBold,
-                                                        color = ExpiredRedDark
-                                                    )
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Default.WarningAmber,
+                                                            contentDescription = null,
+                                                            tint = ExpiredRedDark,
+                                                            modifier = Modifier.size(16.dp)
+                                                        )
+                                                        Text(
+                                                            text = "Hedefi Aştınız",
+                                                            fontSize = 13.5.sp,
+                                                            fontWeight = FontWeight.ExtraBold,
+                                                            color = ExpiredRedDark
+                                                        )
+                                                    }
                                                     Text(
                                                         text = buildAnnotatedString {
                                                             withStyle(SpanStyle(fontWeight = FontWeight.ExtraBold)) {
@@ -927,7 +947,7 @@ fun InventoryCategoryDetailModal(
                                                             }
                                                             append(" azaltın")
                                                         },
-                                                        fontSize = 12.5.sp,
+                                                        fontSize = 12.sp,
                                                         fontWeight = FontWeight.SemiBold,
                                                         color = ExpiredRedDark
                                                     )
@@ -941,22 +961,33 @@ fun InventoryCategoryDetailModal(
                                                             }
                                                             append(" arttırın")
                                                         },
-                                                        fontSize = 12.5.sp,
+                                                        fontSize = 12.sp,
                                                         fontWeight = FontWeight.SemiBold,
                                                         color = ExpiredRedDark
                                                     )
                                                 } else {
-                                                    Text(
-                                                        text = "✅ HEDEFTE",
-                                                        fontSize = 14.5.sp,
-                                                        fontWeight = FontWeight.ExtraBold,
-                                                        color = NormalGreenDark
-                                                    )
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Default.CheckCircle,
+                                                            contentDescription = null,
+                                                            tint = NormalGreenDark,
+                                                            modifier = Modifier.size(16.dp)
+                                                        )
+                                                        Text(
+                                                            text = "Hedefte",
+                                                            fontSize = 14.sp,
+                                                            fontWeight = FontWeight.ExtraBold,
+                                                            color = NormalGreenDark
+                                                        )
+                                                    }
                                                     Text(
                                                         text = "Harika gidiyorsunuz, hedefin altındasınız.",
-                                                        fontSize = 12.5.sp,
+                                                        fontSize = 12.sp,
                                                         fontWeight = FontWeight.SemiBold,
-                                                        lineHeight = 17.sp,
+                                                        lineHeight = 16.sp,
                                                         color = NormalGreenDark
                                                     )
                                                 }
@@ -965,25 +996,36 @@ fun InventoryCategoryDetailModal(
                                             // Sağ Taraf (Ay Sonu Tahmini Kutucuğu)
                                             Surface(
                                                 modifier = Modifier
-                                                    .weight(1f)
+                                                    .weight(1.15f)
                                                     .testTag("category_detail_month_end_projection_box"),
                                                 shape = RoundedCornerShape(12.dp),
-                                                color = Color.White.copy(alpha = 0.94f),
+                                                color = Color.White.copy(alpha = 0.96f),
                                                 border = BorderStroke(0.9.dp, analysisBorder.copy(alpha = 0.7f))
                                             ) {
                                                 Column(
                                                     modifier = Modifier
                                                         .fillMaxWidth()
-                                                        .padding(horizontal = 10.dp, vertical = 10.dp),
-                                                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                                                        .padding(horizontal = 10.dp, vertical = 9.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(4.dp)
                                                 ) {
                                                     Text(
                                                         text = "Ay Sonu Tahmini",
                                                         fontSize = 11.sp,
-                                                        fontWeight = FontWeight.Bold,
+                                                        fontWeight = FontWeight.ExtraBold,
+                                                        color = Slate900,
+                                                        maxLines = 2
+                                                    )
+                                                    Text(
+                                                        text = if (projection.remainingDaysInMonth > 0) {
+                                                            "Kalan ${projection.remainingDaysInMonth} gün • Günlük ort."
+                                                        } else {
+                                                            "Dönem ayı tamamlandı"
+                                                        },
+                                                        fontSize = 9.5.sp,
+                                                        fontWeight = FontWeight.Medium,
                                                         color = Slate700,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis
+                                                        maxLines = 2,
+                                                        lineHeight = 11.5.sp
                                                     )
                                                     Row(
                                                         modifier = Modifier.fillMaxWidth(),

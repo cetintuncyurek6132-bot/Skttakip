@@ -174,20 +174,20 @@ fun CategoryDailySalesBottomSheet(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "$categoryTitle Günlük Satışları",
-                                    fontSize = 17.sp,
+                                    fontSize = 16.5.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = Slate900,
                                     letterSpacing = (-0.2).sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    maxLines = 2,
+                                    lineHeight = 20.sp
                                 )
                                 Text(
                                     text = "${filteredRows.size} tamamlanan satış günü • Giriş günü hariç",
                                     fontSize = 11.5.sp,
                                     fontWeight = FontWeight.Medium,
                                     color = Slate700.copy(alpha = 0.76f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    maxLines = 2,
+                                    lineHeight = 14.5.sp
                                 )
                             }
                         }

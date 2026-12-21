@@ -13,7 +13,9 @@ data class MonthEndProjectionResult(
     val dailyAverageFireCost: Double,
     val projectedMonthEndRevenue: Double,
     val projectedMonthEndFireCost: Double,
-    val projectedMonthEndRatio: Double
+    val projectedMonthEndRatio: Double,
+    val remainingDaysInMonth: Int = 0,
+    val isDeltaBased: Boolean = false
 )
 
 fun millisToLocalDate(
@@ -123,9 +125,12 @@ fun calculateDailyAverageSales(
 }
 
 /**
- * Ay sonu projeksiyonunu ilk girilen veriden en son girilen veriye kadar olan
- * gerçek takvim günü farkı üzerinden hesaplar (araya boşluk girse bile).
- * Örn: İlk veri 16'sında, son veri 24'ünde ise geçen gün = 8.
+ * Ay sonu tahmini ciro ve fire projeksiyonunu hesaplar:
+ * - İki veya daha fazla farklı güne ait kayıt varsa ve son ciro ilk cirodan büyükse,
+ *   ilk kaydın zaten birikmiş kümülatif tutarını tüm güne bölmek yerine gerçek günlük artış hızı
+ *   (`(son - ilk) / aradaki takvim günü`) kullanılır.
+ * - Ay sonu tahmini = `mevcut toplam + (günlük ortalama hız × ayda kalan gün)`.
+ *   Böylece ay ortasında başlanan kayıtlarda veya döngü sıfırlamalarında tahmin şişmez.
  */
 fun calculateMonthEndProjection(
     records: List<InventoryAuditEntity>,
@@ -145,16 +150,45 @@ fun calculateMonthEndProjection(
     val firstDate = millisToLocalDate(firstMillis, zoneId)
     val latestDate = millisToLocalDate(lastMillis, zoneId)
 
-    val gecenGun = ChronoUnit.DAYS.between(firstDate, latestDate).coerceAtLeast(1L)
+    val rawDeltaDays = ChronoUnit.DAYS.between(firstDate, latestDate)
+    val gecenGun = rawDeltaDays.coerceAtLeast(1L)
     val ayinGunu = latestDate.lengthOfMonth().coerceAtLeast(1)
+    val kalanGun = (ayinGunu - latestDate.dayOfMonth).coerceAtLeast(0)
 
     val ciro = latestAudit.revenue.coerceAtLeast(0.0)
     val fire = latestAudit.fireCost.coerceAtLeast(0.0)
 
-    val gunlukOrtCiro = ciro / gecenGun.toDouble()
-    val gunlukOrtFire = fire / gecenGun.toDouble()
-    val tahminiAySonuCiro = gunlukOrtCiro * ayinGunu.toDouble()
-    val tahminiAySonuFire = gunlukOrtFire * ayinGunu.toDouble()
+    val firstRev = firstRecord.revenue.coerceAtLeast(0.0)
+    val lastRev = lastRecord.revenue.coerceAtLeast(0.0)
+    val firstFire = firstRecord.fireCost.coerceAtLeast(0.0)
+    val lastFire = lastRecord.fireCost.coerceAtLeast(0.0)
+
+    val hasValidDeltaSpan = chronological.size >= 2 && rawDeltaDays >= 1L && lastRev > firstRev
+    val gunlukOrtCiro: Double
+    val gunlukOrtFire: Double
+    val isDeltaBased: Boolean
+
+    if (hasValidDeltaSpan) {
+        val deltaDaysDouble = rawDeltaDays.toDouble()
+        gunlukOrtCiro = (lastRev - firstRev).coerceAtLeast(0.0) / deltaDaysDouble
+        gunlukOrtFire = (lastFire - firstFire).coerceAtLeast(0.0) / deltaDaysDouble
+        isDeltaBased = true
+    } else {
+        val auditStartMillis = lastRecord.auditDateMillis
+        val spanDays = if (auditStartMillis > 0L &&
+            millisToLocalDate(auditStartMillis, zoneId).isBefore(latestDate)
+        ) {
+            ChronoUnit.DAYS.between(millisToLocalDate(auditStartMillis, zoneId), latestDate).coerceAtLeast(1L)
+        } else {
+            gecenGun
+        }
+        gunlukOrtCiro = ciro / spanDays.toDouble()
+        gunlukOrtFire = fire / spanDays.toDouble()
+        isDeltaBased = false
+    }
+
+    val tahminiAySonuCiro = ciro + (gunlukOrtCiro * kalanGun.toDouble())
+    val tahminiAySonuFire = fire + (gunlukOrtFire * kalanGun.toDouble())
     val tahminiAySonuOrani = if (tahminiAySonuCiro > 0.0) {
         (tahminiAySonuFire / tahminiAySonuCiro) * 100.0
     } else if (tahminiAySonuFire > 0.0) {
@@ -170,7 +204,9 @@ fun calculateMonthEndProjection(
         dailyAverageFireCost = gunlukOrtFire,
         projectedMonthEndRevenue = tahminiAySonuCiro,
         projectedMonthEndFireCost = tahminiAySonuFire,
-        projectedMonthEndRatio = tahminiAySonuOrani
+        projectedMonthEndRatio = tahminiAySonuOrani,
+        remainingDaysInMonth = kalanGun,
+        isDeltaBased = isDeltaBased
     )
 }
 
@@ -186,18 +222,18 @@ fun isPeriodicCycleResetRecord(
 ): Boolean {
     val prevRev = previousRecord.revenue.coerceAtLeast(0.0)
     val currRev = currentRecord.revenue.coerceAtLeast(0.0)
-    if (currRev <= 0.0 || prevRev <= 0.0 || currRev >= prevRev) return false
+    if (prevRev <= 0.0 || currRev >= prevRev) return false
     val prevMillis = resolveAuditRecordTimestamp(previousRecord, useAuditDateDirectly)
     val currMillis = resolveAuditRecordTimestamp(currentRecord, useAuditDateDirectly)
     if (prevMillis <= 0L || currMillis <= 0L) return false
     if (!millisToLocalDate(currMillis, zoneId).isAfter(millisToLocalDate(prevMillis, zoneId))) {
         return false
     }
-    val isMajorDropReset = currRev < (prevRev * 0.5)
     val auditDateMovedForward = previousRecord.auditDateMillis > 0L &&
         currentRecord.auditDateMillis > 0L &&
         millisToLocalDate(currentRecord.auditDateMillis, zoneId)
             .isAfter(millisToLocalDate(previousRecord.auditDateMillis, zoneId))
+    val isMajorDropReset = currRev > 0.0 && currRev < (prevRev * 0.5)
     return isMajorDropReset || auditDateMovedForward
 }
 

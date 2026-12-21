@@ -106,15 +106,22 @@ fun GeneralSettingsTabContent(
         // ========================================================
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(14.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = BorderStroke(1.dp, if (isDarkMode) Slate700 else Slate200),
             elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
         ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .background(if (hasUpdateAvailable) Color(0xFFEA580C) else TurquoiseDark)
+                )
+                Column(
+                    modifier = Modifier.padding(15.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                 // Üst Başlık & Dinamik Sürüm Rozeti
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -128,15 +135,15 @@ fun GeneralSettingsTabContent(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(TurquoisePrimary.copy(alpha = 0.15f)),
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(11.dp))
+                                .background(TurquoisePrimary.copy(alpha = 0.14f)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Default.CloudSync,
                                 contentDescription = null,
-                                tint = TurquoisePrimary,
+                                tint = TurquoiseDark,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -294,6 +301,7 @@ fun GeneralSettingsTabContent(
                     }
                 }
             }
+            }
         }
 
         // ========================================================
@@ -301,15 +309,15 @@ fun GeneralSettingsTabContent(
         // ========================================================
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(14.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = BorderStroke(1.dp, if (isDarkMode) Slate700 else Slate200),
-            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.5.dp)
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -319,15 +327,15 @@ fun GeneralSettingsTabContent(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(11.dp))
                             .background(if (isDarkMode) Color(0xFF334155) else Color(0xFFF1F5F9)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = if (isDarkMode) Icons.Default.DarkMode else Icons.Default.LightMode,
                             contentDescription = null,
-                            tint = if (isDarkMode) Color(0xFFFCD34D) else TurquoisePrimary,
+                            tint = if (isDarkMode) Color(0xFFFCD34D) else TurquoiseDark,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -337,8 +345,8 @@ fun GeneralSettingsTabContent(
                             text = "Karanlık Tema (Dark Mode)",
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.5.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            maxLines = 2,
+                            lineHeight = 17.sp,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
@@ -367,15 +375,15 @@ fun GeneralSettingsTabContent(
         // ========================================================
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(14.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = BorderStroke(1.dp, if (isDarkMode) Slate700 else Slate200),
-            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.5.dp)
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -385,15 +393,15 @@ fun GeneralSettingsTabContent(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(11.dp))
                             .background(if (isBatterySaverMode) Color(0xFFDCFCE7) else Color(0xFFF1F5F9)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = if (isBatterySaverMode) Icons.Default.BatteryChargingFull else Icons.Default.BatteryStd,
                             contentDescription = null,
-                            tint = if (isBatterySaverMode) Color(0xFF16A34A) else Slate600,
+                            tint = if (isBatterySaverMode) Color(0xFF15803D) else Slate600,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -403,15 +411,15 @@ fun GeneralSettingsTabContent(
                             text = "Pil Tasarrufu Modu",
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.5.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            maxLines = 2,
+                            lineHeight = 17.sp,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
                             text = "Kamera ve animasyon güç tüketimini optimize eder",
                             fontSize = 11.5.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            maxLines = 2,
+                            lineHeight = 15.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -433,15 +441,15 @@ fun GeneralSettingsTabContent(
         // ========================================================
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(14.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = BorderStroke(1.dp, if (isDarkMode) Slate700 else Slate200),
-            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.5.dp)
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -449,22 +457,22 @@ fun GeneralSettingsTabContent(
                 Row(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(10.dp))
                         .clickable { showToneSelectionDialog = true }
                         .padding(vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(TurquoisePrimary.copy(alpha = 0.15f)),
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(TurquoisePrimary.copy(alpha = 0.14f)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.VolumeUp,
                             contentDescription = null,
-                            tint = TurquoisePrimary,
+                            tint = TurquoiseDark,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -482,15 +490,21 @@ fun GeneralSettingsTabContent(
                         val currentToneName = SoundToneManager.getToneOptionById(currentBarcodeToneId).title
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             Text(
-                                text = "Seçili Ton: $currentToneName ❯",
+                                text = "Ton: $currentToneName",
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = TurquoisePrimary,
+                                color = TurquoiseDark,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
+                            )
+                            Icon(
+                                imageVector = Icons.Default.ChevronRight,
+                                contentDescription = "Ton Seç",
+                                tint = TurquoiseDark,
+                                modifier = Modifier.size(14.dp)
                             )
                         }
                     }
@@ -519,15 +533,15 @@ fun GeneralSettingsTabContent(
         // ========================================================
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(14.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = BorderStroke(1.dp, if (isDarkMode) Slate700 else Slate200),
-            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.5.dp)
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -537,15 +551,15 @@ fun GeneralSettingsTabContent(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(11.dp))
                             .background(if (vibrationEnabled) Color(0xFFEDE9FE) else Color(0xFFF1F5F9)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.Vibration,
                             contentDescription = null,
-                            tint = if (vibrationEnabled) Color(0xFF7C3AED) else Slate600,
+                            tint = if (vibrationEnabled) Color(0xFF6D28D9) else Slate600,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -555,15 +569,15 @@ fun GeneralSettingsTabContent(
                             text = "Titreşimli Geri Bildirim",
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.5.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            maxLines = 2,
+                            lineHeight = 17.sp,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
                             text = "Başarılı taramalarda dokunsal titreşim iletir",
                             fontSize = 11.5.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            maxLines = 2,
+                            lineHeight = 15.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -587,15 +601,15 @@ fun GeneralSettingsTabContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("app_font_settings_card"),
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(14.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = BorderStroke(1.dp, if (isDarkMode) Slate700 else Slate200),
-            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.5.dp)
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -605,15 +619,15 @@ fun GeneralSettingsTabContent(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(TurquoisePrimary.copy(alpha = 0.15f)),
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(TurquoisePrimary.copy(alpha = 0.14f)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.FontDownload,
                             contentDescription = "Uygulama Fontu",
-                            tint = TurquoisePrimary,
+                            tint = TurquoiseDark,
                             modifier = Modifier.size(20.dp)
                         )
                     }
