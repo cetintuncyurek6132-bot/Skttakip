@@ -3,8 +3,8 @@ package com.example.ui.screens.adetsel
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -27,41 +27,33 @@ import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.ExpiredRedBorder
-import com.example.ui.theme.ExpiredRedContainer
-import com.example.ui.theme.ExpiredRedDark
 import com.example.ui.theme.NormalGreen
 import com.example.ui.theme.NormalGreenBorder
-import com.example.ui.theme.NormalGreenContainer
-import com.example.ui.theme.NormalGreenDark
-import com.example.ui.theme.Slate200
-import com.example.ui.theme.TurquoiseContainer
-import com.example.ui.theme.TurquoiseDark
+import com.example.ui.theme.Slate900
 import com.example.ui.theme.TurquoiseLight
 import com.example.ui.theme.TurquoisePrimary
 import com.example.ui.theme.WarningBlueBorder
-import com.example.ui.theme.WarningBlueContainer
-import com.example.ui.theme.WarningBlueDark
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -71,80 +63,131 @@ fun AdetselSummaryHeader(
     onOpenManualAdd: () -> Unit,
     onShareClick: () -> Unit,
     onExportClick: () -> Unit,
-    onDiscrepancyFilterClick: (String) -> Unit
+    @Suppress("UNUSED_PARAMETER") onDiscrepancyFilterClick: (String) -> Unit = {}
 ) {
-    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val animatedProgress by animateFloatAsState(
         targetValue = stats.completionFraction.coerceIn(0f, 1f),
-        animationSpec = tween(durationMillis = 350),
+        animationSpec = tween(durationMillis = 380),
         label = "adetsel_progress"
     )
     val percent = (stats.completionFraction * 100f).toInt().coerceIn(0, 100)
 
     Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 1.dp,
-        shadowElevation = if (isDark) 0.dp else 1.dp,
-        border = BorderStroke(
-            1.dp,
-            if (isDark) MaterialTheme.colorScheme.outline.copy(alpha = 0.55f) else Slate200
-        )
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = Slate900,
+        shadowElevation = 2.dp
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(3.dp)
-                    .background(TurquoiseDark)
-            )
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-            // Üst Satır: İlerleme ve Özet Sayaçlar
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // Üst Satır: Dairesel İlerleme + Özet + Paylaş/Dışa Aktar
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                // Dairesel ilerleme göstergesi
+                Box(
+                    modifier = Modifier.size(48.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val strokePx = 4.5.dp.toPx()
+                        val inset = strokePx / 2f
+                        val arcSize = Size(size.width - strokePx, size.height - strokePx)
+                        drawArc(
+                            color = Color.White.copy(alpha = 0.14f),
+                            startAngle = -90f,
+                            sweepAngle = 360f,
+                            useCenter = false,
+                            topLeft = Offset(inset, inset),
+                            size = arcSize,
+                            style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                        )
+                        if (animatedProgress > 0f) {
+                            drawArc(
+                                color = if (percent >= 100) NormalGreen else TurquoisePrimary,
+                                startAngle = -90f,
+                                sweepAngle = 360f * animatedProgress,
+                                useCenter = false,
+                                topLeft = Offset(inset, inset),
+                                size = arcSize,
+                                style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                            )
+                        }
+                    }
                     Text(
-                        text = if (stats.totalCount == 0) {
-                            "Sayım Başlatmaya Hazır"
-                        } else {
-                            "Sayım İlerlemesi • %$percent"
-                        },
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = if (stats.totalCount == 0) {
-                            "Kamera ile hızlı sayım başlatın veya ürün ekleyin"
-                        } else {
-                            "${stats.completedCount}/${stats.totalCount} ürün tamamlandı • ${stats.totalCountedUnits} raf adedi"
-                        },
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        lineHeight = 15.sp
+                        text = "%$percent",
+                        fontSize = if (percent >= 100) 10.sp else 11.5.sp,
+                        fontWeight = FontWeight.Black,
+                        color = Color.White,
+                        maxLines = 1
                     )
                 }
 
-                // Paylaş & Dışa Aktar Aksiyon İkonları (48.dp touch target)
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
+                Spacer(modifier = Modifier.width(12.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (stats.totalCount == 0) {
+                            "SAYIM HAZIR"
+                        } else {
+                            "SAYIM İLERLEMESİ"
+                        },
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.6.sp,
+                        color = TurquoiseLight.copy(alpha = 0.85f),
+                        maxLines = 1
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = if (stats.totalCount == 0) {
+                            "Henüz sayım ürünü yok"
+                        } else {
+                            "${stats.completedCount}/${stats.totalCount} ürün • ${stats.totalCountedUnits} raf adedi"
+                        },
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (stats.totalCount > 0) {
+                        Spacer(modifier = Modifier.height(5.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            MiniStatusDotLabel(
+                                dotColor = TurquoisePrimary,
+                                label = "Bekleyen ${stats.pendingCount}"
+                            )
+                            MiniStatusDotLabel(
+                                dotColor = NormalGreenBorder,
+                                label = "Tam ${stats.tamCount}"
+                            )
+                            if (stats.eksikCount > 0) {
+                                MiniStatusDotLabel(
+                                    dotColor = ExpiredRedBorder,
+                                    label = "Eksik ${stats.eksikCount}"
+                                )
+                            }
+                            if (stats.fazlaCount > 0) {
+                                MiniStatusDotLabel(
+                                    dotColor = WarningBlueBorder,
+                                    label = "Fazla ${stats.fazlaCount}"
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Paylaş & Dışa Aktar İkon Butonları (48dp erişilebilir dokunma hedefi)
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(
                         onClick = onShareClick,
                         modifier = Modifier.testTag("adetsel_share_button")
@@ -153,17 +196,14 @@ fun AdetselSummaryHeader(
                             modifier = Modifier
                                 .size(34.dp)
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(
-                                    if (isDark) NormalGreenDark.copy(alpha = 0.28f)
-                                    else NormalGreenContainer
-                                ),
+                                .background(Color.White.copy(alpha = 0.12f)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Share,
                                 contentDescription = "Raporu Paylaş",
-                                tint = if (isDark) NormalGreenBorder else NormalGreenDark,
-                                modifier = Modifier.size(17.dp)
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp)
                             )
                         }
                     }
@@ -176,86 +216,26 @@ fun AdetselSummaryHeader(
                             modifier = Modifier
                                 .size(34.dp)
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(
-                                    if (isDark) TurquoiseContainer.copy(alpha = 0.55f)
-                                    else TurquoiseLight.copy(alpha = 0.65f)
-                                ),
+                                .background(TurquoisePrimary.copy(alpha = 0.22f)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Default.FileDownload,
                                 contentDescription = "Dışa Aktar",
-                                tint = if (isDark) TurquoiseLight else TurquoiseDark,
-                                modifier = Modifier.size(18.dp)
+                                tint = TurquoiseLight,
+                                modifier = Modifier.size(17.dp)
                             )
                         }
                     }
                 }
             }
 
-            // İlerleme Çubuğu (Kayıt varsa)
-            if (stats.totalCount > 0) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(7.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                ) {
-                    if (animatedProgress > 0f) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(fraction = animatedProgress.coerceIn(0.03f, 1f))
-                                .fillMaxHeight()
-                                .clip(RoundedCornerShape(50))
-                                .background(
-                                    Brush.horizontalGradient(
-                                        colors = listOf(TurquoiseDark, NormalGreen)
-                                    )
-                                )
-                        )
-                    }
-                }
+            HorizontalDivider(
+                thickness = 0.8.dp,
+                color = Color.White.copy(alpha = 0.1f)
+            )
 
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    SummaryStatPill(
-                        label = "Bekleyen: ${stats.pendingCount}",
-                        bg = if (isDark) TurquoiseContainer.copy(alpha = 0.45f) else TurquoiseLight.copy(alpha = 0.6f),
-                        border = TurquoisePrimary.copy(alpha = 0.35f),
-                        textColor = if (isDark) TurquoiseLight else TurquoiseDark
-                    )
-                    SummaryStatPill(
-                        label = "Tam: ${stats.tamCount}",
-                        bg = if (isDark) NormalGreenDark.copy(alpha = 0.28f) else NormalGreenContainer.copy(alpha = 0.7f),
-                        border = NormalGreenBorder.copy(alpha = 0.7f),
-                        textColor = if (isDark) NormalGreenBorder else NormalGreenDark,
-                        onClick = { onDiscrepancyFilterClick("TAM") }
-                    )
-                    if (stats.eksikCount > 0) {
-                        SummaryStatPill(
-                            label = "Eksik: ${stats.eksikCount}",
-                            bg = if (isDark) ExpiredRedDark.copy(alpha = 0.28f) else ExpiredRedContainer.copy(alpha = 0.8f),
-                            border = ExpiredRedBorder.copy(alpha = 0.8f),
-                            textColor = if (isDark) ExpiredRedBorder else ExpiredRedDark,
-                            onClick = { onDiscrepancyFilterClick("EKSIK") }
-                        )
-                    }
-                    if (stats.fazlaCount > 0) {
-                        SummaryStatPill(
-                            label = "Fazla: ${stats.fazlaCount}",
-                            bg = if (isDark) WarningBlueDark.copy(alpha = 0.28f) else WarningBlueContainer.copy(alpha = 0.8f),
-                            border = WarningBlueBorder.copy(alpha = 0.8f),
-                            textColor = if (isDark) WarningBlueBorder else WarningBlueDark,
-                            onClick = { onDiscrepancyFilterClick("FAZLA") }
-                        )
-                    }
-                }
-            }
-
-            // Ana Hızlı Aksiyon Satırı (Hızlı Sayım Kamera + Manuel Ürün Ekle)
+            // Alt Satır: Tek Dokunuşla Hızlı Sayım & Manuel Ekle
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -264,14 +244,14 @@ fun AdetselSummaryHeader(
                 Button(
                     onClick = onOpenQuickCount,
                     modifier = Modifier
-                        .weight(1.45f)
+                        .weight(1.25f)
                         .height(48.dp)
                         .testTag("adetsel_quick_count_cta"),
                     shape = RoundedCornerShape(12.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = TurquoiseDark,
-                        contentColor = Color.White
+                        containerColor = TurquoisePrimary,
+                        contentColor = Slate900
                     )
                 ) {
                     Icon(
@@ -283,75 +263,73 @@ fun AdetselSummaryHeader(
                     Text(
                         text = "Hızlı Sayım",
                         fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.ExtraBold,
                         maxLines = 1
                     )
                 }
 
-                OutlinedButton(
+                Surface(
                     onClick = onOpenManualAdd,
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color.White.copy(alpha = 0.08f),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
-                        .testTag("adetsel_manual_add_cta"),
-                    shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                    border = BorderStroke(1.dp, TurquoisePrimary.copy(alpha = 0.5f)),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = if (isDark) TurquoiseLight else TurquoiseDark
-                    )
+                        .testTag("adetsel_manual_add_cta")
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Add,
-                        contentDescription = null,
-                        modifier = Modifier.size(17.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = "Manuel Ekle",
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "Manuel Ekle",
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
-            }
             }
         }
     }
 }
 
 @Composable
-private fun SummaryStatPill(
-    label: String,
-    bg: Color,
-    border: Color,
-    textColor: Color,
-    onClick: (() -> Unit)? = null
+private fun MiniStatusDotLabel(
+    dotColor: Color,
+    label: String
 ) {
-    val baseMod = if (onClick != null) {
-        Modifier
-            .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(8.dp))
-            .clickable { onClick() }
-    } else {
-        Modifier
-    }
-
-    Surface(
-        shape = RoundedCornerShape(8.dp),
-        color = bg,
-        border = BorderStroke(1.dp, border),
-        modifier = baseMod
+    Row(
+        modifier = Modifier.padding(horizontal = 2.dp, vertical = 1.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
+        Box(
+            modifier = Modifier
+                .size(6.dp)
+                .clip(RoundedCornerShape(50))
+                .background(dotColor)
+        )
         Text(
             text = label,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold,
-            color = textColor,
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = Color.White.copy(alpha = 0.85f),
             maxLines = 1,
-            softWrap = false,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+            softWrap = false
         )
     }
 }

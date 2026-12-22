@@ -279,6 +279,7 @@ fun AnalyticsScreen(
     products: List<Product>,
     stockLogs: List<StockLog> = emptyList(),
     revenueAudits: List<InventoryAuditEntity> = emptyList(),
+    continuousAudits: List<InventoryAuditEntity> = emptyList(),
     onProductClick: (Product) -> Unit = {},
     onApplyYellowTag: (Product) -> Unit = {},
     onDeleteRevenueAudit: (InventoryAuditEntity) -> Unit = {},
@@ -483,6 +484,7 @@ fun AnalyticsScreen(
         if (selectedTabIndex == 0) {
             RevenueAnalyticsTabContent(
                 revenueAudits = revenueAudits,
+                continuousAudits = continuousAudits,
                 onDeleteRevenueAudit = onDeleteRevenueAudit,
                 modifier = Modifier.fillMaxSize()
             )

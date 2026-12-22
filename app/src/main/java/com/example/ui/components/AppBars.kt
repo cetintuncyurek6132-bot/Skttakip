@@ -317,36 +317,6 @@ fun SktTopAppBar(
                                 )
                             }
                         }
-                    } else if (activeRoute == "adetsel") {
-                        Surface(
-                            onClick = onExportAdetselClick,
-                            shape = RoundedCornerShape(8.dp),
-                            color = Color.White.copy(alpha = 0.2f),
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.45f)),
-                            modifier = Modifier
-                                .height(30.dp)
-                                .testTag("top_bar_export_adetsel_button")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.FileDownload,
-                                    contentDescription = "Dışa Aktar",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Text(
-                                    text = "Dışa Aktar",
-                                    color = Color.White,
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1
-                                )
-                            }
-                        }
                     }
                 }
             } else {

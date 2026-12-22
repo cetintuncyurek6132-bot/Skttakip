@@ -98,12 +98,23 @@ fun CategoryDailySalesBottomSheet(
     dailyRows: List<CategoryDailySaleRow>,
     onDismiss: () -> Unit
 ) {
-    var selectedRange by rememberSaveable(categoryKey) { mutableStateOf(DailySheetRange.ALL) }
+    var selectedRange by rememberSaveable(categoryKey) { mutableStateOf(DailySheetRange.LAST_30) }
+    var showAllDailyRows by rememberSaveable(categoryKey) { mutableStateOf(false) }
 
     val filteredRows = remember(dailyRows, selectedRange) {
         val limit = selectedRange.days
         if (limit == null) dailyRows else dailyRows.take(limit)
     }
+
+    val initialCollapsedCount = 7
+    val visibleRows = remember(filteredRows, showAllDailyRows) {
+        if (showAllDailyRows || filteredRows.size <= initialCollapsedCount) {
+            filteredRows
+        } else {
+            filteredRows.take(initialCollapsedCount)
+        }
+    }
+    val hiddenRowCount = (filteredRows.size - visibleRows.size).coerceAtLeast(0)
 
     val summary = remember(filteredRows) {
         if (filteredRows.isEmpty()) {
@@ -234,7 +245,10 @@ fun CategoryDailySalesBottomSheet(
                             DailySheetRange.entries.forEach { range ->
                                 val isSelected = selectedRange == range
                                 Surface(
-                                    onClick = { selectedRange = range },
+                                    onClick = {
+                                        selectedRange = range
+                                        showAllDailyRows = false
+                                    },
                                     shape = RoundedCornerShape(9.dp),
                                     color = if (isSelected) Color.White else Color.Transparent,
                                     shadowElevation = if (isSelected) 1.dp else 0.dp,
@@ -291,7 +305,7 @@ fun CategoryDailySalesBottomSheet(
                 }
             }
 
-            // Günlük Satış Satırları Listesi
+            // Günlük Satış Satırları Listesi (Kompakt tek kart + Daralt / Tümünü Göster)
             if (filteredRows.isEmpty()) {
                 Box(
                     modifier = Modifier
@@ -339,7 +353,7 @@ fun CategoryDailySalesBottomSheet(
                         .fillMaxWidth()
                         .testTag("category_daily_sales_list"),
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     item(key = "${categoryKey}_weekday_analysis") {
                         CategoryWeekdayAnalysisSection(
@@ -350,208 +364,192 @@ fun CategoryDailySalesBottomSheet(
                         )
                     }
 
-                    item(key = "${categoryKey}_daily_list_header") {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 6.dp, bottom = 2.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(7.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .width(3.dp)
-                                        .height(14.dp)
-                                        .clip(RoundedCornerShape(2.dp))
-                                        .background(accentColor)
-                                )
-                                Text(
-                                    text = "Günlük Satış Dökümü",
-                                    fontSize = 13.5.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = Slate900
-                                )
-                            }
-                            Text(
-                                text = "${filteredRows.size} gün",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Slate700.copy(alpha = 0.72f)
-                            )
-                        }
-                    }
-
-                    itemsIndexed(
-                        items = filteredRows,
-                        key = { _, row -> "${categoryKey}_${row.timestampMillis}" }
-                    ) { index, row ->
-                        val isLatestDay = index == 0
-                        val rounded = row.dailySales.roundToLong()
-                        val amountColor = when {
-                            rounded > 0L -> Color(0xFF15803D)
-                            rounded < 0L -> Color(0xFFDC2626)
-                            else -> Slate700
-                        }
-                        val barFraction = if (row.dailySales > 0.0) {
-                            (row.dailySales / maxPositiveAmount).toFloat().coerceIn(0.04f, 1f)
-                        } else {
-                            0f
-                        }
-
+                    item(key = "${categoryKey}_compact_daily_breakdown") {
                         Surface(
-                            shape = RoundedCornerShape(13.dp),
+                            shape = RoundedCornerShape(14.dp),
                             color = Color.White,
-                            border = BorderStroke(
-                                width = 1.dp,
-                                color = if (isLatestDay) accentColor.copy(alpha = 0.45f) else Slate200
-                            ),
-                            shadowElevation = if (isLatestDay) 1.5.dp else 0.5.dp,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("daily_sale_row_${row.timestampMillis}")
+                            border = BorderStroke(1.dp, Slate200),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(IntrinsicSize.Min),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                // Kompakt Başlık Satırı
+                                Row(
                                     modifier = Modifier
-                                        .width(3.5.dp)
-                                        .fillMaxHeight()
-                                        .background(if (isLatestDay) accentColor else accentColor.copy(alpha = 0.28f))
-                                )
-
-                                Column(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 11.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(7.dp)
                                     ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .width(3.dp)
+                                                .height(14.dp)
+                                                .clip(RoundedCornerShape(2.dp))
+                                                .background(accentColor)
+                                        )
+                                        Text(
+                                            text = "Günlük Satış Dökümü",
+                                            fontSize = 13.5.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = Slate900
+                                        )
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = Slate100
+                                    ) {
+                                        Text(
+                                            text = if (visibleRows.size < filteredRows.size) {
+                                                "Son ${visibleRows.size} / ${filteredRows.size} gün"
+                                            } else {
+                                                "${filteredRows.size} gün"
+                                            },
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Slate700,
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.5.dp)
+                                        )
+                                    }
+                                }
+
+                                HorizontalDivider(color = Slate200, thickness = 0.8.dp)
+
+                                visibleRows.forEachIndexed { index, row ->
+                                    val isLatestDay = index == 0
+                                    val rounded = row.dailySales.roundToLong()
+                                    val amountColor = when {
+                                        rounded > 0L -> Color(0xFF15803D)
+                                        rounded < 0L -> Color(0xFFDC2626)
+                                        else -> Slate700
+                                    }
+                                    val barFraction = if (row.dailySales > 0.0) {
+                                        (row.dailySales / maxPositiveAmount).toFloat().coerceIn(0.05f, 1f)
+                                    } else {
+                                        0f
+                                    }
+
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .background(if (isLatestDay) iconBgColor.copy(alpha = 0.25f) else Color.Transparent)
+                                            .padding(horizontal = 14.dp, vertical = 8.dp)
+                                            .testTag("daily_sale_row_${row.timestampMillis}"),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        // Sol: Kısa Tarih + Hafta Günü
                                         Column(
-                                            modifier = Modifier.weight(1f),
-                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                            modifier = Modifier.width(82.dp),
+                                            verticalArrangement = Arrangement.spacedBy(1.dp)
                                         ) {
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
                                             ) {
                                                 Text(
-                                                    text = row.formattedDate,
-                                                    fontSize = 13.5.sp,
+                                                    text = row.shortDate,
+                                                    fontSize = 12.5.sp,
                                                     fontWeight = FontWeight.ExtraBold,
                                                     color = Slate900,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                                if (isLatestDay) {
-                                                    Surface(
-                                                        shape = RoundedCornerShape(5.dp),
-                                                        color = iconBgColor
-                                                    ) {
-                                                        Text(
-                                                            text = "Son Gün",
-                                                            fontSize = 9.5.sp,
-                                                            fontWeight = FontWeight.ExtraBold,
-                                                            color = titleColor,
-                                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.5.dp)
-                                                        )
-                                                    }
-                                                }
-                                            }
-
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                            ) {
-                                                Text(
-                                                    text = row.dayOfWeek,
-                                                    fontSize = 11.sp,
-                                                    fontWeight = FontWeight.Medium,
-                                                    color = Slate700.copy(alpha = 0.72f),
                                                     maxLines = 1
                                                 )
-                                                if (row.intervalDays > 1L) {
-                                                    Surface(
-                                                        shape = RoundedCornerShape(4.dp),
-                                                        color = Slate100
-                                                    ) {
-                                                        Text(
-                                                            text = if (row.coveredPeriodLabel.isNotBlank()) {
-                                                                "${row.coveredPeriodLabel} (${row.intervalDays}g ort.)"
-                                                            } else {
-                                                                "${row.intervalDays}g ort."
-                                                            },
-                                                            fontSize = 9.5.sp,
-                                                            fontWeight = FontWeight.SemiBold,
-                                                            color = Slate700,
-                                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
-                                                            maxLines = 1
-                                                        )
-                                                    }
-                                                } else if (row.isCycleReset) {
-                                                    Surface(
-                                                        shape = RoundedCornerShape(4.dp),
-                                                        color = Slate100
-                                                    ) {
-                                                        Text(
-                                                            text = "Yeni Dönem",
-                                                            fontSize = 9.5.sp,
-                                                            fontWeight = FontWeight.SemiBold,
-                                                            color = Slate700,
-                                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                                                        )
-                                                    }
+                                                if (isLatestDay) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(6.dp)
+                                                            .clip(CircleShape)
+                                                            .background(accentColor)
+                                                    )
                                                 }
+                                            }
+                                            val subtitle = buildString {
+                                                append(row.dayOfWeek.take(3))
+                                                if (row.intervalDays > 1L) append(" • ${row.intervalDays}g ort.")
+                                                else if (row.isCycleReset) append(" • Yeni")
+                                            }
+                                            Text(
+                                                text = subtitle,
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                color = Slate700.copy(alpha = 0.7f),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+
+                                        // Orta: Kompakt Karşılaştırma Çubuğu
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(6.dp)
+                                                .clip(RoundedCornerShape(3.dp))
+                                                .background(Slate100)
+                                        ) {
+                                            if (barFraction > 0f) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth(barFraction)
+                                                        .height(6.dp)
+                                                        .clip(RoundedCornerShape(3.dp))
+                                                        .background(accentColor.copy(alpha = if (isLatestDay) 0.9f else 0.62f))
+                                                )
                                             }
                                         }
 
-                                        Spacer(modifier = Modifier.width(8.dp))
-
+                                        // Sağ: Satış Tutarı Rozeti
                                         Surface(
-                                            shape = RoundedCornerShape(8.dp),
+                                            shape = RoundedCornerShape(7.dp),
                                             color = when {
-                                                rounded > 0L -> Color(0xFF16A34A).copy(alpha = 0.1f)
-                                                rounded < 0L -> Color(0xFFDC2626).copy(alpha = 0.1f)
+                                                rounded > 0L -> Color(0xFF16A34A).copy(alpha = 0.10f)
+                                                rounded < 0L -> Color(0xFFDC2626).copy(alpha = 0.10f)
                                                 else -> Slate100
                                             }
                                         ) {
                                             AutoSizeMetricText(
                                                 text = formatSheetSignedTl(row.dailySales),
-                                                maxFontSize = 13.5.sp,
-                                                minFontSize = 10.sp,
+                                                maxFontSize = 12.sp,
+                                                minFontSize = 9.5.sp,
                                                 fontWeight = FontWeight.ExtraBold,
                                                 color = amountColor,
-                                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                                                modifier = Modifier
+                                                    .padding(horizontal = 8.dp, vertical = 4.dp)
                                             )
                                         }
                                     }
 
-                                    // İnce Karşılaştırma Çubuğu
-                                    Box(
+                                    if (index < visibleRows.lastIndex) {
+                                        HorizontalDivider(
+                                            color = Slate100,
+                                            thickness = 0.8.dp,
+                                            modifier = Modifier.padding(horizontal = 14.dp)
+                                        )
+                                    }
+                                }
+
+                                if (filteredRows.size > initialCollapsedCount) {
+                                    HorizontalDivider(color = Slate200, thickness = 0.8.dp)
+                                    Surface(
+                                        onClick = { showAllDailyRows = !showAllDailyRows },
+                                        color = Slate50,
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .height(4.dp)
-                                            .clip(RoundedCornerShape(2.dp))
-                                            .background(Slate100)
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("daily_sheet_toggle_show_all")
                                     ) {
-                                        if (barFraction > 0f) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth(barFraction)
-                                                    .height(4.dp)
-                                                    .clip(RoundedCornerShape(2.dp))
-                                                    .background(accentColor.copy(alpha = if (isLatestDay) 0.9f else 0.65f))
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text(
+                                                text = if (showAllDailyRows) {
+                                                    "Listeyi Daralt (Son $initialCollapsedCount Gün)"
+                                                } else {
+                                                    "Tümünü Göster (+$hiddenRowCount gün daha)"
+                                                },
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = titleColor
                                             )
                                         }
                                     }

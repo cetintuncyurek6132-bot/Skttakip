@@ -830,20 +830,38 @@ private fun formatRevenueAxisTl(amount: Double): String {
     }
 }
 
+private enum class RevenueInventoryScope {
+    PERIODIC,
+    CONTINUOUS
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RevenueAnalyticsTabContent(
     revenueAudits: List<InventoryAuditEntity>,
+    continuousAudits: List<InventoryAuditEntity> = emptyList(),
     onDeleteRevenueAudit: (InventoryAuditEntity) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    var selectedScope by rememberSaveable { mutableStateOf(RevenueInventoryScope.PERIODIC) }
     var showAllHistoryModal by rememberSaveable { mutableStateOf(false) }
     var selectedDailyCategoryKey by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingDeleteItem by remember { mutableStateOf<RevenueHistoryItem?>(null) }
 
+    var selectedContinuousPeriodKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedContinuousCategoryKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var showAllContinuousHistory by rememberSaveable { mutableStateOf(false) }
+    var showAllContinuousHistoryDaily by rememberSaveable { mutableStateOf(true) }
+
     val dataset = remember(revenueAudits) {
         buildRevenueChartDataset(revenueAudits = revenueAudits)
+    }
+    val continuousDataset = remember(continuousAudits, selectedContinuousPeriodKey) {
+        buildContinuousRevenueDataset(
+            allAudits = continuousAudits,
+            selectedPeriodKey = selectedContinuousPeriodKey
+        )
     }
 
     var chartMode by rememberSaveable { mutableStateOf(RevenueChartMode.TOTAL_REVENUE) }
@@ -902,6 +920,80 @@ fun RevenueAnalyticsTabContent(
         contentPadding = PaddingValues(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        // Üst Kapsam Seçici: Parçalı Envanter (3) | Sürekli Envanter (4)
+        item(key = "revenue_scope_switcher") {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("revenue_scope_switcher"),
+                shape = RoundedCornerShape(14.dp),
+                color = Slate100,
+                border = BorderStroke(1.dp, Slate200)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    val scopeOptions = listOf(
+                        Triple(RevenueInventoryScope.PERIODIC, "Parçalı Envanter", "3"),
+                        Triple(RevenueInventoryScope.CONTINUOUS, "Sürekli Envanter", "4")
+                    )
+                    scopeOptions.forEach { (scope, label, countText) ->
+                        val isSelected = selectedScope == scope
+                        val tag = if (scope == RevenueInventoryScope.PERIODIC) {
+                            "revenue_scope_periodic"
+                        } else {
+                            "revenue_scope_continuous"
+                        }
+                        Surface(
+                            onClick = { selectedScope = scope },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (isSelected) Color.White else Color.Transparent,
+                            shadowElevation = if (isSelected) 1.5.dp else 0.dp,
+                            border = if (isSelected) BorderStroke(1.dp, Slate200.copy(alpha = 0.7f)) else null,
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag(tag)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                    color = if (isSelected) Slate900 else Slate700.copy(alpha = 0.72f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = if (isSelected) TurquoiseLight.copy(alpha = 0.7f) else Slate200.copy(alpha = 0.7f)
+                                ) {
+                                    Text(
+                                        text = countText,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isSelected) TurquoiseDark else Slate700,
+                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (selectedScope == RevenueInventoryScope.PERIODIC) {
         // 0. KURUMSAL MAĞAZA TOPLAM ÖZETİ KARTI
         item {
             Surface(
@@ -1608,6 +1700,20 @@ fun RevenueAnalyticsTabContent(
                 }
             }
         }
+        } else {
+            item(key = "continuous_revenue_section") {
+                ContinuousRevenueSectionContent(
+                    dataset = continuousDataset,
+                    onSelectPeriodKey = { selectedContinuousPeriodKey = it },
+                    onCategoryClick = { meta -> selectedContinuousCategoryKey = meta.key },
+                    onOpenAllHistory = { isDaily ->
+                        showAllContinuousHistoryDaily = isDaily
+                        showAllContinuousHistory = true
+                    },
+                    onDeleteAuditRequest = { item -> pendingDeleteItem = item }
+                )
+            }
+        }
     }
 
     if (showAllHistoryModal) {
@@ -1616,6 +1722,15 @@ fun RevenueAnalyticsTabContent(
             showDailySales = chartMode == RevenueChartMode.DAILY_SALES,
             onDeleteRequest = { item -> pendingDeleteItem = item },
             onDismiss = { showAllHistoryModal = false }
+        )
+    }
+
+    if (showAllContinuousHistory) {
+        AllRevenueHistoryModal(
+            items = continuousDataset.historyItems,
+            showDailySales = showAllContinuousHistoryDaily,
+            onDeleteRequest = { item -> pendingDeleteItem = item },
+            onDismiss = { showAllContinuousHistory = false }
         )
     }
 
@@ -1650,6 +1765,22 @@ fun RevenueAnalyticsTabContent(
                 titleColor = Color(0xFF9A3412),
                 dailyRows = dataset.gidaDisiDailyRows,
                 onDismiss = { selectedDailyCategoryKey = null }
+            )
+        }
+    }
+
+    selectedContinuousCategoryKey?.let { catKey ->
+        val meta = CONTINUOUS_CATEGORY_METAS.find { it.key == catKey }
+        if (meta != null) {
+            CategoryDailySalesBottomSheet(
+                categoryKey = meta.key,
+                categoryTitle = meta.fullLabel,
+                categoryIcon = meta.icon,
+                accentColor = meta.accentColor,
+                iconBgColor = meta.iconBgColor,
+                titleColor = meta.titleColor,
+                dailyRows = continuousDataset.dailyRowsByCategory[meta.key].orEmpty(),
+                onDismiss = { selectedContinuousCategoryKey = null }
             )
         }
     }

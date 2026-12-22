@@ -361,10 +361,12 @@ fun AppNavHost(
         ) {
             val triggerGlobalLoading = LocalTriggerGlobalLoading.current
             val revenueAudits by inventoryViewModel.partialRevenueAudits.collectAsState()
+            val allInventoryAudits by inventoryViewModel.allInventoryAudits.collectAsState()
             AnalyticsScreen(
                 products = allProducts,
                 stockLogs = stockLogs,
                 revenueAudits = revenueAudits,
+                continuousAudits = allInventoryAudits,
                 onProductClick = { prod ->
                     triggerGlobalLoading()
                     inventoryViewModel.openProductDetailModal(prod)
