@@ -180,6 +180,7 @@ fun AppNavHost(
                             ProductsScreen(
                                 products = filteredProducts,
                                 allProducts = allProducts,
+                                stockLogs = stockLogs,
                                 totalRegisteredCount = sktProductCount,
                                 searchQuery = searchQuery,
                                 selectedFilter = selectedFilter,

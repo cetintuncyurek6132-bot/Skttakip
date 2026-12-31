@@ -1034,6 +1034,7 @@ class InventoryViewModel(
                     repository.insertOrUpdateProduct(updatedProduct)
                     updatedProduct
                 } else {
+                    val now = System.currentTimeMillis()
                     val productToSave = Product(
                         barkod = finalBarkod,
                         urunKodu = urunKodu.trim(),
@@ -1042,7 +1043,9 @@ class InventoryViewModel(
                         sktTarihi = finalSkt,
                         stokAdedi = finalStok,
                         fiyat = fiyat,
-                        isImportant = isImportant
+                        isImportant = isImportant,
+                        eklenmeTarihi = now,
+                        sonKontrolTarihi = if (finalSkt > 0L) now else 0L
                     )
                     val persistedId = repository.insertOrUpdateProduct(productToSave)
                     if (persistedId > 0L) productToSave.copy(id = persistedId.toInt()) else productToSave

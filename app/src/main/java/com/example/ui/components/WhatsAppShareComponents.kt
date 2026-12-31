@@ -61,11 +61,12 @@ import com.example.ui.theme.TurquoisePrimary
 internal data class ShareCategoryMeta(
     val category: ShareCategory,
     val title: String,
-    val subtitle: String,
     val count: Int,
     val icon: ImageVector,
     val accent: Color,
     val accentText: Color,
+    val selectedBgLight: Color,
+    val selectedBgDark: Color,
     val testTag: String
 )
 
@@ -80,10 +81,10 @@ internal fun ShareStepIndicator(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+            .padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp)
     ) {
         ShareStepPill(
             stepNumber = "1",
@@ -133,9 +134,9 @@ private fun ShareStepPill(
 
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(9.dp))
+            .clip(RoundedCornerShape(8.dp))
             .background(containerColor)
-            .padding(horizontal = 10.dp, vertical = 7.dp),
+            .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
     ) {
@@ -185,12 +186,12 @@ internal fun ShareCategoryGrid(
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         categories.chunked(2).forEach { rowItems ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 rowItems.forEach { meta ->
                     ShareCategoryCard(
@@ -216,93 +217,93 @@ private fun ShareCategoryCard(
 ) {
     val bgColor by animateColorAsState(
         targetValue = when {
-            isSelected -> meta.accent.copy(alpha = if (isDark) 0.22f else 0.11f)
-            isDark -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-            else -> MaterialTheme.colorScheme.surface
+            isSelected -> if (isDark) meta.selectedBgDark else meta.selectedBgLight
+            isDark -> Color(0xFF1E293B)
+            else -> Color.White
         },
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "cat_bg"
     )
     val borderColor by animateColorAsState(
-        targetValue = if (isSelected) meta.accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+        targetValue = if (isSelected) meta.accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f),
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "cat_border"
     )
 
+    val shape = RoundedCornerShape(12.dp)
     Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(14.dp),
+        shape = shape,
         color = bgColor,
         border = BorderStroke(width = if (isSelected) 1.5.dp else 1.dp, color = borderColor),
-        shadowElevation = if (isSelected) 1.dp else 0.dp,
+        shadowElevation = 0.dp,
+        tonalElevation = 0.dp,
         modifier = modifier
-            .defaultMinSize(minHeight = 68.dp)
+            .height(48.dp)
+            .clip(shape)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = ripple(bounded = true, color = meta.accent),
+                onClick = onClick
+            )
             .testTag(meta.testTag)
     ) {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 11.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+                .padding(horizontal = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Box(
+                modifier = Modifier
+                    .size(26.dp)
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(
+                        if (isSelected) {
+                            meta.accent
+                        } else if (isDark) {
+                            meta.selectedBgDark
+                        } else {
+                            meta.selectedBgLight
+                        }
+                    ),
+                contentAlignment = Alignment.Center
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(
-                            if (isSelected) meta.accent else meta.accent.copy(alpha = if (isDark) 0.24f else 0.13f)
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = meta.icon,
-                        contentDescription = null,
-                        tint = if (isSelected) Color.White else if (isDark) meta.accent else meta.accentText,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(
-                            if (isSelected) meta.accent else MaterialTheme.colorScheme.surfaceVariant
-                        )
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = meta.count.toString(),
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
+                Icon(
+                    imageVector = meta.icon,
+                    contentDescription = null,
+                    tint = if (isSelected) Color.White else if (isDark) meta.accent else meta.accentText,
+                    modifier = Modifier.size(15.dp)
+                )
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(
+                text = meta.title,
+                fontSize = 12.sp,
+                fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(
+                        if (isSelected) meta.accent else MaterialTheme.colorScheme.surfaceVariant
+                    )
+                    .padding(horizontal = 7.dp, vertical = 2.dp),
+                contentAlignment = Alignment.Center
+            ) {
                 Text(
-                    text = meta.title,
-                    fontSize = 13.sp,
+                    text = meta.count.toString(),
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = meta.subtitle,
-                    fontSize = 10.5.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = if (isSelected && !isDark) meta.accentText else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    softWrap = false
                 )
             }
         }
@@ -320,41 +321,45 @@ internal fun buildShareCategories(
         ShareCategoryMeta(
             category = ShareCategory.TODAY_FINAL,
             title = "Bugün Son",
-            subtitle = "Bugün & geçmiş",
             count = todayCount,
             icon = Icons.Outlined.WarningAmber,
             accent = ExpiredRed,
             accentText = ExpiredRedDark,
+            selectedBgLight = Color(0xFFFEF2F2),
+            selectedBgDark = Color(0xFF331B1D),
             testTag = "share_tab_today"
         ),
         ShareCategoryMeta(
             category = ShareCategory.WEEK_2_TO_7,
             title = "Son 1 Hafta",
-            subtitle = "1–7 gün kaldı",
             count = weekCount,
             icon = Icons.Outlined.Schedule,
             accent = CriticalOrange,
             accentText = CriticalOrangeDark,
+            selectedBgLight = Color(0xFFFFF7ED),
+            selectedBgDark = Color(0xFF332215),
             testTag = "share_tab_week_2_7"
         ),
         ShareCategoryMeta(
             category = ShareCategory.DAYS_8_TO_15,
             title = "8–15 Gün",
-            subtitle = "Yaklaşan SKT",
             count = days8To15Count,
             icon = Icons.Outlined.DateRange,
             accent = SoonYellowDark,
             accentText = SoonYellowDark,
+            selectedBgLight = Color(0xFFFEFCE8),
+            selectedBgDark = Color(0xFF2E2813),
             testTag = "share_tab_days_8_15"
         ),
         ShareCategoryMeta(
             category = ShareCategory.ALL_PRODUCTS,
             title = "Tüm Ürünler",
-            subtitle = "Kayıtlı tüm liste",
             count = allCount,
             icon = Icons.Outlined.Inventory2,
             accent = TurquoiseDark,
             accentText = TurquoiseDark,
+            selectedBgLight = Color(0xFFF0FDFA),
+            selectedBgDark = Color(0xFF132E2B),
             testTag = "share_tab_all"
         )
     )
@@ -415,9 +420,9 @@ internal fun ShareProductRow(
 
     val cardBg by animateColorAsState(
         targetValue = if (isSelected) {
-            TurquoisePrimary.copy(alpha = if (isDark) 0.16f else 0.08f)
+            if (isDark) Color(0xFF132E2B) else Color(0xFFF0FDFA)
         } else {
-            MaterialTheme.colorScheme.surface
+            if (isDark) Color(0xFF1E293B) else Color.White
         },
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "prod_bg"

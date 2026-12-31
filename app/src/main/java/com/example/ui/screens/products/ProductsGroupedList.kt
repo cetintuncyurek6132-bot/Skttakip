@@ -57,10 +57,14 @@ fun ProductsGroupedList(
     onProductClick: (Product) -> Unit,
     onDeleteProduct: (Product) -> Unit,
     onQuickAddSkt: (Product) -> Unit = {},
+    stockLogs: List<com.example.data.StockLog> = emptyList(),
     todayMidnight: Long = com.example.util.getTodayMidnight(),
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState()
 ) {
+    val sktEntryDateIndex = remember(stockLogs) {
+        com.example.util.SktEntryDateResolver.buildIndex(stockLogs)
+    }
     val groupedProducts = remember(products) {
         val trLocale = java.util.Locale.forLanguageTag("tr-TR")
         products.groupBy {
@@ -113,6 +117,7 @@ fun ProductsGroupedList(
                 ProductListItemCard(
                     product = product,
                     todayMidnight = todayMidnight,
+                    sktEntryDateIndex = sktEntryDateIndex,
                     onClick = { onProductClick(product) },
                     onQuickAddSkt = { onQuickAddSkt(product) },
                     onDelete = { onDeleteProduct(product) }
@@ -121,6 +126,7 @@ fun ProductsGroupedList(
                 GroupedProductListItemCard(
                     productList = group,
                     todayMidnight = todayMidnight,
+                    sktEntryDateIndex = sktEntryDateIndex,
                     onClick = { product -> onProductClick(product) },
                     onQuickAddSkt = { product -> onQuickAddSkt(product) },
                     onDeleteProduct = { product -> onDeleteProduct(product) }

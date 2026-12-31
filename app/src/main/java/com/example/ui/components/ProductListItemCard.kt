@@ -265,7 +265,8 @@ fun ProductListItemCard(
     onClick: () -> Unit,
     onQuickAddSkt: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null,
-    todayMidnight: Long = com.example.util.getTodayMidnight()
+    todayMidnight: Long = com.example.util.getTodayMidnight(),
+    sktEntryDateIndex: com.example.util.SktEntryDateIndex = com.example.util.SktEntryDateIndex.EMPTY
 ) {
     val hasSkt = product.sktTarihi > 0L && product.stokAdedi > 0
     val daysLeft = remember(product.sktTarihi, product.stokAdedi, todayMidnight) {
@@ -369,7 +370,9 @@ fun ProductListItemCard(
                         )
                     }
                     if (hasSkt) {
-                        val addedTs = if (product.eklenmeTarihi > 0L) product.eklenmeTarihi else product.sonKontrolTarihi
+                        val addedTs = remember(product.id, product.barkod, product.urunAdi, product.sktTarihi, product.sonKontrolTarihi, sktEntryDateIndex) {
+                            com.example.util.SktEntryDateResolver.resolveEntryTimestamp(product, sktEntryDateIndex)
+                        }
                         if (addedTs > 0L) {
                             Text(
                                 text = "Eklendi: ${com.example.util.SafeDateFormatter.shortDate(addedTs)}",
@@ -431,7 +434,8 @@ fun GroupedProductListItemCard(
     onClick: (Product) -> Unit,
     onQuickAddSkt: ((Product) -> Unit)? = null,
     onDeleteProduct: ((Product) -> Unit)? = null,
-    todayMidnight: Long = com.example.util.getTodayMidnight()
+    todayMidnight: Long = com.example.util.getTodayMidnight(),
+    sktEntryDateIndex: com.example.util.SktEntryDateIndex = com.example.util.SktEntryDateIndex.EMPTY
 ) {
     if (productList.isEmpty()) return
     val activeProducts = remember(productList) {
@@ -532,9 +536,11 @@ fun GroupedProductListItemCard(
                         )
 
                         val groupCode = if (mainProduct.urunKodu.isNotBlank()) mainProduct.urunKodu else mainProduct.barkod
-                        val latestAddedTs = remember(validBatches, activeProducts) {
+                        val latestAddedTs = remember(validBatches, activeProducts, sktEntryDateIndex) {
                             val source = if (validBatches.isNotEmpty()) validBatches else activeProducts
-                            source.maxOfOrNull { if (it.eklenmeTarihi > 0L) it.eklenmeTarihi else it.sonKontrolTarihi } ?: 0L
+                            source.maxOfOrNull {
+                                com.example.util.SktEntryDateResolver.resolveEntryTimestamp(it, sktEntryDateIndex)
+                            } ?: 0L
                         }
                         if (groupCode.isNotBlank() || (hasSkt && latestAddedTs > 0L)) {
                             val subText = buildString {

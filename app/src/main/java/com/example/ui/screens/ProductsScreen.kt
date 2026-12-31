@@ -73,6 +73,7 @@ import java.util.Locale
 fun ProductsScreen(
     products: List<Product>,
     allProducts: List<Product> = products,
+    stockLogs: List<com.example.data.StockLog> = emptyList(),
     totalRegisteredCount: Int = remember(allProducts) { allProducts.count { !it.isDeleted && it.sktTarihi > 0L && it.stokAdedi > 0 } },
     searchQuery: String,
     selectedFilter: ProductFilter,
@@ -340,6 +341,7 @@ fun ProductsScreen(
                 ProductsGroupedList(
                     products = products,
                     selectedFilter = selectedFilter,
+                    stockLogs = stockLogs,
                     onProductClick = onProductClick,
                     onDeleteProduct = onDeleteProduct,
                     onQuickAddSkt = onQuickAddSkt,

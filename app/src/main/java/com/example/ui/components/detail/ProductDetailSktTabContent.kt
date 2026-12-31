@@ -88,6 +88,9 @@ fun ProductDetailSktTabContent(
     onDeleteSkt: (Product) -> Unit,
     onBatchClick: (Product) -> Unit = {}
 ) {
+    val sktEntryDateIndex = remember(stockLogs) {
+        com.example.util.SktEntryDateResolver.buildIndex(stockLogs)
+    }
     val allValidSktProducts = remember(matchingProducts) {
         matchingProducts.filter { !it.isDeleted && it.sktTarihi > 0L && it.stokAdedi > 0 }.sortedBy { it.sktTarihi }
     }
@@ -498,8 +501,11 @@ fun ProductDetailSktTabContent(
                                             fontWeight = FontWeight.SemiBold,
                                             color = TurquoiseDark
                                         )
-                                        val entryDateLabel = if (item.eklenmeTarihi > 0L) {
-                                            SafeDateFormatter.shortDate(item.eklenmeTarihi)
+                                        val resolvedEntryTs = remember(item.id, item.barkod, item.urunAdi, item.sktTarihi, item.sonKontrolTarihi, sktEntryDateIndex) {
+                                            com.example.util.SktEntryDateResolver.resolveEntryTimestamp(item, sktEntryDateIndex)
+                                        }
+                                        val entryDateLabel = if (resolvedEntryTs > 0L) {
+                                            SafeDateFormatter.shortDate(resolvedEntryTs)
                                         } else null
                                         val updatedDateLabel = if (item.sonKontrolTarihi > 0L) {
                                             SafeDateFormatter.shortDate(item.sonKontrolTarihi)

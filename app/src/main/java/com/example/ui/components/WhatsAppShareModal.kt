@@ -135,9 +135,9 @@ fun WhatsAppShareModal(
         }.sortedBy(sortByUrgency)
     }
 
-    // 4. Tüm Ürünler (SKT'li ürünler üstte en yakından uzağa, tarihsizler altta)
+    // 4. Tüm Ürünler (sadece SKT girilmiş ve aktif stoklu ürünler, en yakından uzağa)
     val allActiveProducts = remember(allProducts) {
-        allProducts.filter { !it.isDeleted }.sortedBy(sortByUrgency)
+        allProducts.filter { !it.isDeleted && it.sktTarihi > 0L && it.stokAdedi > 0 }.sortedBy(sortByUrgency)
     }
 
     // Kullanıcı boş ekrana düşmesin diye ilk dolu kategoriyle başla
@@ -266,7 +266,7 @@ fun WhatsAppShareModal(
                                     "1 sayfa görsel hazır • Toplam $selectedTotalStock adet"
                                 }
                             } else {
-                                "Kategori seçin ve paylaşılacak ürünleri işaretleyin"
+                                "Kategori seçip ürünleri işaretleyin"
                             },
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.Medium,
@@ -530,7 +530,7 @@ fun WhatsAppShareModal(
                                             selectedCategory == ShareCategory.TODAY_FINAL -> "Bugün son günü olan veya süresi geçmiş aktif ürün bulunmuyor."
                                             selectedCategory == ShareCategory.WEEK_2_TO_7 -> "1–7 gün içinde süresi dolacak aktif ürün bulunmuyor."
                                             selectedCategory == ShareCategory.DAYS_8_TO_15 -> "8–15 gün arasında süresi dolacak ürün bulunmuyor."
-                                            else -> "Henüz kayıtlı ürün bulunmuyor."
+                                            else -> "SKT tarihi girilmiş ve stoğu olan ürün bulunmuyor."
                                         },
                                         fontSize = 12.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -558,8 +558,8 @@ fun WhatsAppShareModal(
                             LazyColumn(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .heightIn(min = 120.dp, max = 330.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    .heightIn(min = 100.dp, max = 290.dp),
+                                verticalArrangement = Arrangement.spacedBy(7.dp),
                                 contentPadding = PaddingValues(vertical = 2.dp)
                             ) {
                                 items(filteredProducts, key = { it.id }) { product ->
