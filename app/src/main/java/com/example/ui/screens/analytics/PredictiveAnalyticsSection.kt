@@ -313,10 +313,15 @@ fun PredictiveAnalyticsSection(
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
+                                            val hasSkt = item.product.sktTarihi > 0L && item.remainingDays < 9999L
                                             Text(
-                                                text = "Parti SKT: ${item.product.getFormattedSkt()} • ${if (item.remainingDays <= 0) "Süresi Doldu" else "${item.remainingDays} gün kaldı"}",
+                                                text = if (hasSkt) {
+                                                    "Parti SKT: ${item.product.getFormattedSkt()} • ${if (item.remainingDays <= 0) "Süresi Doldu" else "${item.remainingDays} gün kaldı"}"
+                                                } else {
+                                                    "SKT Girilmedi"
+                                                },
                                                 fontSize = 10.sp,
-                                                color = if (item.isExpired || item.remainingDays <= 2) ExpiredRed else Slate500
+                                                color = if (hasSkt && (item.isExpired || item.remainingDays <= 2)) ExpiredRed else Slate500
                                             )
                                         }
                                     }

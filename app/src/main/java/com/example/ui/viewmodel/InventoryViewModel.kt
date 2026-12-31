@@ -1020,13 +1020,16 @@ class InventoryViewModel(
                 }
                 val sameDayMatch = existingList.find { isSameCalendarDay(it.sktTarihi, finalSkt) }
                 if (sameDayMatch != null) {
+                    val now = System.currentTimeMillis()
                     val updatedProduct = sameDayMatch.copy(
                         stokAdedi = sameDayMatch.stokAdedi + finalStok,
                         urunKodu = urunKodu.trim().ifBlank { sameDayMatch.urunKodu },
                         urunAdi = urunAdi.uppercase(trLocale).trim().ifBlank { sameDayMatch.urunAdi },
                         kategori = cleanCategory,
                         fiyat = fiyat ?: sameDayMatch.fiyat,
-                        isImportant = isImportant || sameDayMatch.isImportant
+                        isImportant = isImportant || sameDayMatch.isImportant,
+                        eklenmeTarihi = if (sameDayMatch.eklenmeTarihi > 0L) sameDayMatch.eklenmeTarihi else now,
+                        sonKontrolTarihi = now
                     )
                     repository.insertOrUpdateProduct(updatedProduct)
                     updatedProduct
@@ -1123,12 +1126,15 @@ class InventoryViewModel(
                 allProducts.value.filter { isSameProductIdentity(it, existingProduct) }
             }
 
+            val now = System.currentTimeMillis()
             val sameDayMatch = existingList.find { isSameCalendarDay(it.sktTarihi, newSktTarihi) }
             val placeholder = existingList.find { it.sktTarihi <= 0L }
 
             val savedProduct = if (sameDayMatch != null) {
                 val updatedProduct = sameDayMatch.copy(
-                    stokAdedi = sameDayMatch.stokAdedi + newStokAdedi
+                    stokAdedi = sameDayMatch.stokAdedi + newStokAdedi,
+                    eklenmeTarihi = if (sameDayMatch.eklenmeTarihi > 0L) sameDayMatch.eklenmeTarihi else now,
+                    sonKontrolTarihi = now
                 )
                 repository.insertOrUpdateProduct(updatedProduct)
                 if (placeholder != null && placeholder.id != sameDayMatch.id) {
@@ -1138,7 +1144,9 @@ class InventoryViewModel(
             } else if (placeholder != null) {
                 val updatedPlaceholder = placeholder.copy(
                     sktTarihi = newSktTarihi,
-                    stokAdedi = newStokAdedi
+                    stokAdedi = newStokAdedi,
+                    eklenmeTarihi = now,
+                    sonKontrolTarihi = now
                 )
                 repository.insertOrUpdateProduct(updatedPlaceholder)
                 updatedPlaceholder
@@ -1146,7 +1154,9 @@ class InventoryViewModel(
                 val newProd = existingProduct.copy(
                     id = 0,
                     sktTarihi = newSktTarihi,
-                    stokAdedi = newStokAdedi
+                    stokAdedi = newStokAdedi,
+                    eklenmeTarihi = now,
+                    sonKontrolTarihi = now
                 )
                 val insertedId = repository.insertOrUpdateProduct(newProd)
                 if (insertedId > 0L) newProd.copy(id = insertedId.toInt()) else newProd
@@ -1163,7 +1173,7 @@ class InventoryViewModel(
                         quantity = newStokAdedi,
                         sktDate = newSktTarihi,
                         daysRemaining = daysRemaining,
-                        timestamp = System.currentTimeMillis()
+                        timestamp = now
                     )
                 )
             }

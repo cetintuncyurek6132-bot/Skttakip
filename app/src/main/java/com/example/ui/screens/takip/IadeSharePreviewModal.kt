@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -43,7 +44,6 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -241,36 +241,35 @@ fun IadeSharePreviewModal(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(310.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color(0xFFF8FAFC))
-                            .border(1.dp, Slate200, RoundedCornerShape(12.dp)),
+                            .heightIn(min = 220.dp, max = 400.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color(0xFFEEF2F6))
+                            .border(1.dp, Slate200, RoundedCornerShape(14.dp)),
                         contentAlignment = Alignment.Center
                     ) {
                         if (selectedTab == 0) {
                             // Görsel Formatı Önizleme
+                            val previewBitmap = generatedBitmap
                             if (isGeneratingImage) {
                                 Column(
+                                    modifier = Modifier.padding(vertical = 48.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     CircularProgressIndicator(color = TurquoisePrimary, modifier = Modifier.size(28.dp))
-                                    Text("Görsel tablo hazırlanıyor...", fontSize = 12.5.sp, color = Slate500)
+                                    Text("Görsel rapor hazırlanıyor...", fontSize = 12.5.sp, color = Slate500)
                                 }
-                            } else if (generatedBitmap != null) {
+                            } else if (previewBitmap != null && !previewBitmap.isRecycled) {
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .verticalScroll(rememberScrollState())
-                                        .padding(8.dp),
+                                        .verticalScroll(rememberScrollState()),
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
                                     Image(
-                                        bitmap = generatedBitmap!!.asImageBitmap(),
+                                        bitmap = previewBitmap.asImageBitmap(),
                                         contentDescription = "İade Listesi Görseli",
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(8.dp)),
+                                        modifier = Modifier.fillMaxWidth(),
                                         contentScale = ContentScale.FillWidth
                                     )
                                 }
@@ -366,12 +365,5 @@ fun IadeSharePreviewModal(
                         )
                     }
                 }
-    }
-
-    DisposableEffect(Unit) {
-        onDispose {
-            generatedBitmap?.recycle()
-            generatedBitmap = null
-        }
     }
 }

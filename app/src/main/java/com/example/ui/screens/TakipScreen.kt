@@ -638,8 +638,8 @@ fun TakipScreen(
     }
 
     // DETAY GÖRÜNTÜLEME BOTTOM SHEET
-    if (selectedTakipDetail != null) {
-        val currentDetail = records.find { it.id == selectedTakipDetail?.id } ?: selectedTakipDetail!!
+    selectedTakipDetail?.let { detailSnapshot ->
+        val currentDetail = records.find { it.id == detailSnapshot.id } ?: detailSnapshot
         TakipDetailSheet(
             record = currentDetail,
             onDismiss = { selectedTakipDetail = null },
@@ -661,18 +661,18 @@ fun TakipScreen(
     }
 
     // SİLME ONAY DİYALOĞU
-    if (recordToDelete != null) {
+    recordToDelete?.let { targetToDelete ->
         AlertDialog(
             onDismissRequest = { recordToDelete = null },
             title = { Text("Takip Kaydını Sil", fontWeight = FontWeight.Bold) },
             text = {
-                Text("'${recordToDelete?.urunAdi}' için oluşturulan takip kaydı silinecektir. Bu işlem geri alınamaz.")
+                Text("'${targetToDelete.urunAdi}' için oluşturulan takip kaydı silinecektir. Bu işlem geri alınamaz.")
             },
             confirmButton = {
                 Button(
                     onClick = {
-                        DepoIadeManager.deleteImageFile(recordToDelete!!.irsaliyeGorselPath)
-                        val updated = records.filter { it.id != recordToDelete!!.id }
+                        DepoIadeManager.deleteImageFile(targetToDelete.irsaliyeGorselPath)
+                        val updated = records.filter { it.id != targetToDelete.id }
                         saveAndRefresh(updated)
                         recordToDelete = null
                         Toast.makeText(context, "Kayıt silindi.", Toast.LENGTH_SHORT).show()
@@ -722,17 +722,11 @@ fun TakipScreen(
                 val bitmap by produceState<Bitmap?>(initialValue = null, previewImagePath) {
                     value = withContext(Dispatchers.IO) {
                         val path = previewImagePath ?: return@withContext null
-                        val file = File(path)
-                        if (!file.exists()) return@withContext null
-                        try {
-                            val opts = BitmapFactory.Options().apply { inSampleSize = 2 }
-                            BitmapFactory.decodeFile(file.absolutePath, opts)
-                        } catch (_: Exception) {
-                            null
-                        }
+                        com.example.util.image.ImageDrawingUtils.decodeSampledBitmap(path, 1600)
                     }
                 }
-                if (bitmap != null) {
+                val loadedBitmap = bitmap
+                if (loadedBitmap != null) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -751,7 +745,7 @@ fun TakipScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Image(
-                            bitmap = bitmap!!.asImageBitmap(),
+                            bitmap = loadedBitmap.asImageBitmap(),
                             contentDescription = "İrsaliye Belgesi",
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -815,8 +809,7 @@ fun TakipScreen(
         }
     }
 
-    if (sharePreviewRecords != null) {
-        val currentShareRecords = sharePreviewRecords!!
+    sharePreviewRecords?.let { currentShareRecords ->
         IadeSharePreviewModal(
             records = currentShareRecords,
             stats = remember(currentShareRecords) { DepoIadeManager.calculateStats(currentShareRecords) },

@@ -259,16 +259,14 @@ private fun formatCoveredSalesPeriod(
     endDate: LocalDate,
     zoneId: ZoneId,
     shortDateFormat: SimpleDateFormat,
-    locale: Locale
+    monthShortFormat: SimpleDateFormat
 ): String {
     val startMillis = startDate.atStartOfDay(zoneId).toInstant().toEpochMilli()
     val endMillis = endDate.atStartOfDay(zoneId).toInstant().toEpochMilli()
     return when {
         startDate == endDate -> shortDateFormat.format(Date(startMillis))
         startDate.year == endDate.year && startDate.month == endDate.month -> {
-            val monthShort = SimpleDateFormat("MMM", locale).apply {
-                timeZone = java.util.TimeZone.getTimeZone(zoneId)
-            }.format(Date(endMillis))
+            val monthShort = monthShortFormat.format(Date(endMillis))
             val startDay = String.format(Locale.US, "%02d", startDate.dayOfMonth)
             val endDay = String.format(Locale.US, "%02d", endDate.dayOfMonth)
             "$startDay–$endDay $monthShort"
@@ -429,8 +427,12 @@ internal fun computeCategoryKpi(
         useAuditDateDirectly = useAuditDateDirectly,
         zoneId = zoneId
     )
+    val dateFormatTz = java.util.TimeZone.getTimeZone(zoneId)
     val shortDateFormat = SimpleDateFormat("dd MMM", locale).apply {
-        timeZone = java.util.TimeZone.getTimeZone(zoneId)
+        timeZone = dateFormatTz
+    }
+    val monthShortFormat = SimpleDateFormat("MMM", locale).apply {
+        timeZone = dateFormatTz
     }
     val periodLabel = if (computation.coveredStartDate != null && computation.coveredEndDate != null) {
         formatCoveredSalesPeriod(
@@ -438,7 +440,7 @@ internal fun computeCategoryKpi(
             endDate = computation.coveredEndDate,
             zoneId = zoneId,
             shortDateFormat = shortDateFormat,
-            locale = locale
+            monthShortFormat = monthShortFormat
         )
     } else {
         ""
@@ -460,6 +462,7 @@ internal fun buildRevenueChartDataset(
 ): RevenueChartDataset {
     val dateFormatTz = java.util.TimeZone.getTimeZone(zoneId)
     val shortDateFormat = SimpleDateFormat("dd MMM", locale).apply { timeZone = dateFormatTz }
+    val monthShortFormat = SimpleDateFormat("MMM", locale).apply { timeZone = dateFormatTz }
     val fullDateFormat = SimpleDateFormat("dd MMM yyyy", locale).apply { timeZone = dateFormatTz }
     val dayOfWeekFormat = SimpleDateFormat("EEEE", locale).apply { timeZone = dateFormatTz }
 
@@ -566,7 +569,7 @@ internal fun buildRevenueChartDataset(
                         endDate = coveredEnd,
                         zoneId = zoneId,
                         shortDateFormat = shortDateFormat,
-                        locale = locale
+                        monthShortFormat = monthShortFormat
                     )
                 } else {
                     ""
@@ -701,7 +704,7 @@ internal fun buildRevenueChartDataset(
                         endDate = comp.coveredEndDate,
                         zoneId = zoneId,
                         shortDateFormat = shortDateFormat,
-                        locale = locale
+                        monthShortFormat = monthShortFormat
                     )
                     if (comp.daysBetween > 1L) "$base (${comp.daysBetween}g)" else base
                 } else {
@@ -1182,8 +1185,7 @@ fun RevenueAnalyticsTabContent(
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
                                 color = Color(0xFFF0FDFA),
-                                border = BorderStroke(1.dp, TurquoisePrimary.copy(alpha = 0.3f)),
-                                modifier = Modifier.testTag("revenue_summary_badge")
+                                border = BorderStroke(1.dp, TurquoisePrimary.copy(alpha = 0.3f))
                             ) {
                                 Text(
                                     text = if (chartMode == RevenueChartMode.DAILY_SALES) {
@@ -1194,7 +1196,9 @@ fun RevenueAnalyticsTabContent(
                                     fontSize = 11.5.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = TurquoiseDark,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    modifier = Modifier
+                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                        .testTag("revenue_summary_badge"),
                                     maxLines = 1,
                                     softWrap = false,
                                     overflow = TextOverflow.Ellipsis

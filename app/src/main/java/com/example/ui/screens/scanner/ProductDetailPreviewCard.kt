@@ -402,6 +402,17 @@ fun ProductDetailPreviewCard(
                                     fontWeight = FontWeight.ExtraBold,
                                     color = if (canDeduct) TurquoiseDark else ExpiredRed
                                 )
+                                val batchAddedTs = if (targetBatch.eklenmeTarihi > 0L) targetBatch.eklenmeTarihi else targetBatch.sonKontrolTarihi
+                                if (batchAddedTs > 0L && targetBatch.sktTarihi > 0L) {
+                                    Text(
+                                        text = "Eklendi: ${dateFormat.format(Date(batchAddedTs))}",
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
 
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

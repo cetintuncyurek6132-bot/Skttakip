@@ -182,6 +182,7 @@ internal fun buildContinuousRevenueDataset(
 ): ContinuousRevenueDataset {
     val dateFormatTz = java.util.TimeZone.getTimeZone(zoneId)
     val shortDateFormat = SimpleDateFormat("dd MMM", locale).apply { timeZone = dateFormatTz }
+    val monthShortFormat = SimpleDateFormat("MMM", locale).apply { timeZone = dateFormatTz }
     val fullDateFormat = SimpleDateFormat("dd MMM yyyy", locale).apply { timeZone = dateFormatTz }
     val dayOfWeekFormat = SimpleDateFormat("EEEE", locale).apply { timeZone = dateFormatTz }
 
@@ -238,7 +239,7 @@ internal fun buildContinuousRevenueDataset(
         return if (startDate == endDate) {
             shortDateFormat.format(Date(startMs))
         } else if (startDate.year == endDate.year && startDate.month == endDate.month) {
-            val monthShort = SimpleDateFormat("MMM", locale).apply { timeZone = dateFormatTz }.format(Date(endMs))
+            val monthShort = monthShortFormat.format(Date(endMs))
             "${String.format(Locale.US, "%02d", startDate.dayOfMonth)}–${String.format(Locale.US, "%02d", endDate.dayOfMonth)} $monthShort"
         } else {
             "${shortDateFormat.format(Date(startMs))}–${shortDateFormat.format(Date(endMs))}"

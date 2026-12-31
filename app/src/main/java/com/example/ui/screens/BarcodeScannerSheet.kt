@@ -539,9 +539,10 @@ fun BarcodeScannerSheet(
                 label = "frameHeight"
             )
 
+            val currentRisk = lastScannedRisk
             val viewfinderColor = when {
                 isBarcodeTooFar -> SoonYellow
-                lastScannedRisk != null -> lastScannedRisk!!.color
+                currentRisk != null -> currentRisk.color
                 isProcessingScan -> TurquoisePrimary
                 else -> TurquoisePrimary
             }

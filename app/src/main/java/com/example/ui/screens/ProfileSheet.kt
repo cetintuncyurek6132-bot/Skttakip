@@ -588,8 +588,7 @@ fun ProfileSheet(
                             }
                         }
 
-                        if (profileUpdateInfoDialog != null) {
-                            val currentProfileInfo = profileUpdateInfoDialog!!
+                        profileUpdateInfoDialog?.let { currentProfileInfo ->
                             val cleanProfileVer = com.example.util.AppUpdateChecker.sanitizeVersionName(
                                 currentProfileInfo.latestVersionName
                             )

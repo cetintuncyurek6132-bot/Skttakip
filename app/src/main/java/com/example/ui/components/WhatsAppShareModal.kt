@@ -1,19 +1,20 @@
 package com.example.ui.components
 
 import android.graphics.Bitmap
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -25,717 +26,737 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Deselect
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.outlined.Checklist
+import androidx.compose.material.icons.outlined.Deselect
+import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.example.R
 import com.example.data.Product
-import com.example.ui.theme.Slate500
-import com.example.ui.theme.Slate700
-import com.example.ui.theme.Slate900
+import com.example.data.matchesSearchQuery
+import com.example.ui.theme.AppFontFamily
+import com.example.ui.theme.NormalGreenDark
 import com.example.ui.theme.TurquoiseDark
 import com.example.ui.theme.TurquoisePrimary
 import com.example.util.ProductImageGenerator
+import com.example.util.rememberTodayMidnight
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 enum class ShareCategory {
-    TODAY_EXACT,
-    EXPIRED_AND_1_TO_6,
-    DAYS_7_TO_15,
-    IMPORTANT
+    TODAY_FINAL,
+    WEEK_2_TO_7,
+    DAYS_8_TO_15,
+    ALL_PRODUCTS
 }
 
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WhatsAppShareModal(
     allProducts: List<Product>,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    val todayMidnight by com.example.util.rememberTodayMidnight()
+    val todayMidnight by rememberTodayMidnight()
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val coroutineScope = rememberCoroutineScope()
 
-    var selectedCategory by remember { mutableStateOf(ShareCategory.TODAY_EXACT) }
+    val sortByUrgency: (Product) -> Long = remember {
+        { prod -> if (prod.sktTarihi > 0L) prod.sktTarihi else Long.MAX_VALUE }
+    }
+
+    // 1. Bugün Son (bugün dolan + süresi geçmiş aktif stoklu ürünler)
+    val todayFinalProducts = remember(allProducts, todayMidnight) {
+        allProducts.filter { prod ->
+            !prod.isDeleted && prod.sktTarihi > 0L && prod.stokAdedi > 0 && prod.getRemainingDays(todayMidnight) <= 0L
+        }.sortedBy(sortByUrgency)
+    }
+
+    // 2. Son 1 Hafta (1–7 gün kaldı — yarınki ürünlerin kaybolmaması için 1..7)
+    val weekProducts = remember(allProducts, todayMidnight) {
+        allProducts.filter { prod ->
+            !prod.isDeleted && prod.sktTarihi > 0L && prod.stokAdedi > 0 && prod.getRemainingDays(todayMidnight) in 1L..7L
+        }.sortedBy(sortByUrgency)
+    }
+
+    // 3. 8–15 Gün
+    val days8To15Products = remember(allProducts, todayMidnight) {
+        allProducts.filter { prod ->
+            !prod.isDeleted && prod.sktTarihi > 0L && prod.stokAdedi > 0 && prod.getRemainingDays(todayMidnight) in 8L..15L
+        }.sortedBy(sortByUrgency)
+    }
+
+    // 4. Tüm Ürünler (SKT'li ürünler üstte en yakından uzağa, tarihsizler altta)
+    val allActiveProducts = remember(allProducts) {
+        allProducts.filter { !it.isDeleted }.sortedBy(sortByUrgency)
+    }
+
+    // Kullanıcı boş ekrana düşmesin diye ilk dolu kategoriyle başla
+    var selectedCategory by remember {
+        mutableStateOf(
+            when {
+                todayFinalProducts.isNotEmpty() -> ShareCategory.TODAY_FINAL
+                weekProducts.isNotEmpty() -> ShareCategory.WEEK_2_TO_7
+                days8To15Products.isNotEmpty() -> ShareCategory.DAYS_8_TO_15
+                else -> ShareCategory.ALL_PRODUCTS
+            }
+        )
+    }
+
+    var searchQuery by remember { mutableStateOf("") }
     var isPreviewMode by remember { mutableStateOf(false) }
     var isGeneratingBitmaps by remember { mutableStateOf(false) }
     var generatedBitmaps by remember { mutableStateOf<List<Bitmap>>(emptyList()) }
-    val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
-
-    // 4 Kategori Filtre Listeleri:
-    // a) "Bugün Son Olan": getRemainingDays() == 0
-    val todayExactProducts = remember(allProducts, todayMidnight) {
-        allProducts.filter { prod ->
-            !prod.isDeleted && prod.sktTarihi > 0L && prod.stokAdedi > 0 && prod.getRemainingDays(todayMidnight) == 0L
-        }.sortedBy { it.sktTarihi }
-    }
-
-    // b) "Süresi Geçen / Son 6 Gün": getRemainingDays() < 0 VEYA in 1..6 (Bugün hariç)
-    val expiredAnd1To6Products = remember(allProducts, todayMidnight) {
-        allProducts.filter { prod ->
-            if (prod.isDeleted || prod.sktTarihi <= 0L || prod.stokAdedi <= 0) return@filter false
-            val days = prod.getRemainingDays(todayMidnight)
-            days < 0L || days in 1L..6L
-        }.sortedBy { it.sktTarihi }
-    }
-
-    // c) "7 - 15 Gün": getRemainingDays() in 7..15
-    val days7To15Products = remember(allProducts, todayMidnight) {
-        allProducts.filter { prod ->
-            !prod.isDeleted && prod.sktTarihi > 0L && prod.stokAdedi > 0 && prod.getRemainingDays(todayMidnight) in 7L..15L
-        }.sortedBy { it.sktTarihi }
-    }
-
-    // d) "Önemli": isImportant == true
-    val importantProducts = remember(allProducts, todayMidnight) {
-        allProducts.filter { prod ->
-            !prod.isDeleted && prod.isImportant
-        }.sortedBy { it.sktTarihi }
-    }
-
-    val currentCategoryProducts = when (selectedCategory) {
-        ShareCategory.TODAY_EXACT -> todayExactProducts
-        ShareCategory.EXPIRED_AND_1_TO_6 -> expiredAnd1To6Products
-        ShareCategory.DAYS_7_TO_15 -> days7To15Products
-        ShareCategory.IMPORTANT -> importantProducts
-    }
-
     var selectedProductIds by remember { mutableStateOf<Set<Int>>(emptySet()) }
 
-    // Auto-select all products when category changes or initial load
-    LaunchedEffect(selectedCategory) {
-        val products = when (selectedCategory) {
-            ShareCategory.TODAY_EXACT -> todayExactProducts
-            ShareCategory.EXPIRED_AND_1_TO_6 -> expiredAnd1To6Products
-            ShareCategory.DAYS_7_TO_15 -> days7To15Products
-            ShareCategory.IMPORTANT -> importantProducts
-        }
-        selectedProductIds = products.map { it.id }.toSet()
+    val currentCategoryProducts = when (selectedCategory) {
+        ShareCategory.TODAY_FINAL -> todayFinalProducts
+        ShareCategory.WEEK_2_TO_7 -> weekProducts
+        ShareCategory.DAYS_8_TO_15 -> days8To15Products
+        ShareCategory.ALL_PRODUCTS -> allActiveProducts
     }
 
+    val filteredProducts = remember(currentCategoryProducts, searchQuery) {
+        val q = searchQuery.trim()
+        if (q.isEmpty()) {
+            currentCategoryProducts
+        } else {
+            currentCategoryProducts.filter { it.matchesSearchQuery(q) }
+        }
+    }
+
+    LaunchedEffect(selectedCategory, allProducts) {
+        val validIds = currentCategoryProducts.map { it.id }.toSet()
+        selectedProductIds = if (selectedProductIds.isEmpty()) {
+            validIds
+        } else {
+            selectedProductIds.intersect(validIds).ifEmpty { validIds }
+        }
+    }
+
+    val switchCategory: (ShareCategory) -> Unit = { target ->
+        if (target != selectedCategory) {
+            selectedCategory = target
+            searchQuery = ""
+            val targetList = when (target) {
+                ShareCategory.TODAY_FINAL -> todayFinalProducts
+                ShareCategory.WEEK_2_TO_7 -> weekProducts
+                ShareCategory.DAYS_8_TO_15 -> days8To15Products
+                ShareCategory.ALL_PRODUCTS -> allActiveProducts
+            }
+            selectedProductIds = targetList.map { it.id }.toSet()
+        }
+    }
+
+    val categories = buildShareCategories(
+        todayCount = todayFinalProducts.size,
+        weekCount = weekProducts.size,
+        days8To15Count = days8To15Products.size,
+        allCount = allActiveProducts.size
+    )
+
+    val selectedCount = remember(currentCategoryProducts, selectedProductIds) {
+        currentCategoryProducts.count { selectedProductIds.contains(it.id) }
+    }
+    val selectedTotalStock = remember(currentCategoryProducts, selectedProductIds) {
+        currentCategoryProducts.filter { selectedProductIds.contains(it.id) }.sumOf { maxOf(0, it.stokAdedi) }
+    }
+    val estimatedPages = if (selectedCount <= 0) 0 else ((selectedCount - 1) / 20) + 1
+
     AppBottomSheetWrapper(
-        onDismissRequest = onDismiss
+        onDismissRequest = onDismiss,
+        containerColor = if (isDark) MaterialTheme.colorScheme.background else Color(0xFFF8FAFC)
     ) { dismissSheet ->
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
-                .padding(top = 4.dp, bottom = 16.dp)
+                .padding(bottom = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // =============================================================
-            // 1. MODAL HEADER
-            // =============================================================
+            // HEADER
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Görsel Önizleme",
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = if (isPreviewMode) {
-                            if (generatedBitmaps.size > 1) "Toplam ${generatedBitmaps.size} sayfa görsel üretildi" else "1 sayfa görsel hazırlandı"
-                        } else {
-                            "WhatsApp'ta paylaşılacak ürünleri seçin"
-                        },
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = Slate700
-                    )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFF25D366).copy(alpha = if (isDark) 0.22f else 0.14f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Share,
+                            contentDescription = null,
+                            tint = if (isDark) Color(0xFF4ADE80) else NormalGreenDark,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "WhatsApp Paylaşım",
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = if (isPreviewMode) {
+                                if (generatedBitmaps.size > 1) {
+                                    "${generatedBitmaps.size} sayfa görsel • Toplam $selectedTotalStock adet"
+                                } else {
+                                    "1 sayfa görsel hazır • Toplam $selectedTotalStock adet"
+                                }
+                            } else {
+                                "Kategori seçin ve paylaşılacak ürünleri işaretleyin"
+                            },
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
 
                 IconButton(
                     onClick = dismissSheet,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("close_share_modal_button")
+                    modifier = Modifier.testTag("close_share_modal_button")
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = "Kapat",
-                        tint = Slate700
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(22.dp)
                     )
                 }
             }
 
-            HorizontalDivider(
-                modifier = Modifier.padding(vertical = 10.dp),
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-            )
+            // 2-STEP PROGRESS INDICATOR
+            ShareStepIndicator(isPreviewMode = isPreviewMode)
 
-            // =============================================================
-            // 2. MAIN BODY (SELECTION OR PREVIEW)
-            // =============================================================
-            if (!isPreviewMode) {
-                // CATEGORY TABS [ Bugün Son Olan ] [ Süresi Geçen / Son 6 Gün ] [ 7 - 15 Gün ] [ Önemli ]
-                Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = Color(0xFFF1F5F9),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(46.dp)
-                ) {
-                    androidx.compose.foundation.lazy.LazyRow(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(46.dp),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 5.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+            AnimatedContent(
+                targetState = isPreviewMode,
+                transitionSpec = {
+                    fadeIn(tween(180)) togetherWith fadeOut(tween(140))
+                },
+                label = "share_step_transition"
+            ) { previewActive ->
+                if (!previewActive) {
+                    // =====================================================
+                    // ADIM 1: KATEGORİ & ÜRÜN SEÇİMİ
+                    // =====================================================
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        item {
-                            // Tab 1: Bugün Son Olan
-                            Box(
-                                modifier = Modifier
-                                    .height(36.dp)
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .background(
-                                        if (selectedCategory == ShareCategory.TODAY_EXACT) TurquoisePrimary else Color.Transparent
-                                    )
-                                    .clickable { selectedCategory = ShareCategory.TODAY_EXACT }
-                                    .padding(horizontal = 12.dp)
-                                    .testTag("share_tab_today_exact"),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Warning,
-                                        contentDescription = null,
-                                        tint = if (selectedCategory == ShareCategory.TODAY_EXACT) Color.White else Slate700,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Text(
-                                        text = "Bugün Son Olan (${todayExactProducts.size})",
-                                        fontSize = 11.5.sp,
-                                        fontWeight = if (selectedCategory == ShareCategory.TODAY_EXACT) FontWeight.ExtraBold else FontWeight.SemiBold,
-                                        color = if (selectedCategory == ShareCategory.TODAY_EXACT) Color.White else Slate700,
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                }
-                            }
-                        }
+                        // 2x2 Category Grid (sıfır kaydırma, sıfır gizli kategori)
+                        ShareCategoryGrid(
+                            categories = categories,
+                            selectedCategory = selectedCategory,
+                            onSelectCategory = switchCategory,
+                            isDark = isDark
+                        )
 
-                        item {
-                            // Tab 2: Süresi Geçen / Son 6 Gün
-                            Box(
-                                modifier = Modifier
-                                    .height(36.dp)
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .background(
-                                        if (selectedCategory == ShareCategory.EXPIRED_AND_1_TO_6) TurquoisePrimary else Color.Transparent
-                                    )
-                                    .clickable { selectedCategory = ShareCategory.EXPIRED_AND_1_TO_6 }
-                                    .padding(horizontal = 12.dp)
-                                    .testTag("share_tab_expired_and_1_to_6"),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Warning,
-                                        contentDescription = null,
-                                        tint = if (selectedCategory == ShareCategory.EXPIRED_AND_1_TO_6) Color.White else Slate700,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Text(
-                                        text = "Süresi Geçen / Son 6 Gün (${expiredAnd1To6Products.size})",
-                                        fontSize = 11.5.sp,
-                                        fontWeight = if (selectedCategory == ShareCategory.EXPIRED_AND_1_TO_6) FontWeight.ExtraBold else FontWeight.SemiBold,
-                                        color = if (selectedCategory == ShareCategory.EXPIRED_AND_1_TO_6) Color.White else Slate700,
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                }
-                            }
-                        }
-
-                        item {
-                            // Tab 3: 7 - 15 Gün
-                            Box(
-                                modifier = Modifier
-                                    .height(36.dp)
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .background(
-                                        if (selectedCategory == ShareCategory.DAYS_7_TO_15) TurquoisePrimary else Color.Transparent
-                                    )
-                                    .clickable { selectedCategory = ShareCategory.DAYS_7_TO_15 }
-                                    .padding(horizontal = 12.dp)
-                                    .testTag("share_tab_days_7_to_15"),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Schedule,
-                                        contentDescription = null,
-                                        tint = if (selectedCategory == ShareCategory.DAYS_7_TO_15) Color.White else Slate700,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Text(
-                                        text = "7 - 15 Gün (${days7To15Products.size})",
-                                        fontSize = 11.5.sp,
-                                        fontWeight = if (selectedCategory == ShareCategory.DAYS_7_TO_15) FontWeight.ExtraBold else FontWeight.SemiBold,
-                                        color = if (selectedCategory == ShareCategory.DAYS_7_TO_15) Color.White else Slate700,
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                }
-                            }
-                        }
-
-                        item {
-                            // Tab 4: Önemli
-                            Box(
-                                modifier = Modifier
-                                    .height(36.dp)
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .background(
-                                        if (selectedCategory == ShareCategory.IMPORTANT) TurquoisePrimary else Color.Transparent
-                                    )
-                                    .clickable { selectedCategory = ShareCategory.IMPORTANT }
-                                    .padding(horizontal = 12.dp)
-                                    .testTag("share_tab_important"),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Star,
-                                        contentDescription = null,
-                                        tint = if (selectedCategory == ShareCategory.IMPORTANT) Color.White else Slate700,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Text(
-                                        text = "Önemli (${importantProducts.size})",
-                                        fontSize = 11.5.sp,
-                                        fontWeight = if (selectedCategory == ShareCategory.IMPORTANT) FontWeight.ExtraBold else FontWeight.SemiBold,
-                                        color = if (selectedCategory == ShareCategory.IMPORTANT) Color.White else Slate700,
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // ACTION BAR: Info + "Tümünü Seç" / "Seçimi Temizle"
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = if (currentCategoryProducts.isNotEmpty()) {
-                            "${currentCategoryProducts.size} ürün listeleniyor • Seçili: ${selectedProductIds.size}"
-                        } else {
-                            "0 ürün listeleniyor"
-                        },
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Slate700
-                    )
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedButton(
-                            onClick = {
-                                selectedProductIds = currentCategoryProducts.map { it.id }.toSet()
-                            },
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, TurquoisePrimary),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            modifier = Modifier.height(34.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Checklist,
-                                contentDescription = null,
-                                tint = TurquoiseDark,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "Tümünü Seç",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = TurquoiseDark
-                            )
-                        }
-
-                        OutlinedButton(
-                            onClick = {
-                                selectedProductIds = emptySet()
-                            },
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            modifier = Modifier.height(34.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Deselect,
-                                contentDescription = null,
-                                tint = Slate700,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "Temizle",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Slate700
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                // PRODUCT LIST
-                if (currentCategoryProducts.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f, fill = false)
-                            .fillMaxWidth()
-                            .padding(horizontal = 4.dp)
-                            .background(Color(0xFFF8FAFC), RoundedCornerShape(16.dp))
-                            .padding(24.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(
-                                imageVector = Icons.Default.Info,
-                                contentDescription = null,
-                                tint = TurquoiseDark,
-                                modifier = Modifier.size(40.dp)
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = "Listelenecek ürün bulunamadı",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = when (selectedCategory) {
-                                    ShareCategory.TODAY_EXACT -> "Bugün son günü olan ürün kaydı bulunmuyor."
-                                    ShareCategory.EXPIRED_AND_1_TO_6 -> "Süresi geçen veya son 6 gün kalmış ürün kaydı bulunmuyor."
-                                    ShareCategory.DAYS_7_TO_15 -> "7 - 15 gün arasında süresi dolacak ürün kaydı bulunmuyor."
-                                    ShareCategory.IMPORTANT -> "Önemli olarak işaretlenmiş ürün bulunmuyor."
-                                },
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = Slate700,
-                                textAlign = TextAlign.Center
-                            )
-                        }
-                    }
-                } else {
-                    LazyColumn(
-                        modifier = Modifier
-                            .weight(1f, fill = false)
-                            .fillMaxWidth()
-                            .padding(horizontal = 4.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        items(currentCategoryProducts, key = { it.id }) { product ->
-                            val isSelected = selectedProductIds.contains(product.id)
-                            val days = product.getRemainingDays(todayMidnight)
-                            val daysText = when {
-                                days < 0L -> "Süresi Geçti"
-                                days == 0L -> "Bugün Doluyor"
-                                days == 1L -> "1 Gün Kaldı"
-                                else -> "$days Gün Kaldı"
-                            }
-
+                        // Compact Search Bar (özellikle Tüm Ürünler'de anında bulmak için)
+                        if (currentCategoryProducts.size > 3 || searchQuery.isNotEmpty()) {
                             Surface(
-                                onClick = {
-                                    selectedProductIds = if (isSelected) {
-                                        selectedProductIds - product.id
-                                    } else {
-                                        selectedProductIds + product.id
-                                    }
-                                },
-                                shape = RoundedCornerShape(16.dp),
-                                color = if (isSelected) TurquoisePrimary.copy(alpha = 0.08f) else Color(0xFFF8FAFC),
-                                border = BorderStroke(
-                                    width = if (isSelected) 1.5.dp else 1.dp,
-                                    color = if (isSelected) TurquoisePrimary else Color(0xFFE2E8F0)
-                                ),
-                                modifier = Modifier.fillMaxWidth()
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
                             ) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        .padding(start = 12.dp, end = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Checkbox(
-                                        checked = isSelected,
-                                        onCheckedChange = { checked ->
-                                            selectedProductIds = if (checked) {
-                                                selectedProductIds + product.id
-                                            } else {
-                                                selectedProductIds - product.id
-                                            }
-                                        },
-                                        colors = CheckboxDefaults.colors(
-                                            checkedColor = TurquoisePrimary,
-                                            uncheckedColor = MaterialTheme.colorScheme.outline
-                                        ),
-                                        modifier = Modifier.size(24.dp)
+                                    Icon(
+                                        imageVector = Icons.Default.Search,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp)
                                     )
-
-                                    Spacer(modifier = Modifier.width(10.dp))
-
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = product.urunAdi,
-                                            fontSize = 13.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Spacer(modifier = Modifier.height(3.dp))
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            // SKT Date
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Box(modifier = Modifier.weight(1f)) {
+                                        if (searchQuery.isEmpty()) {
                                             Text(
-                                                text = "SKT: ${product.getFormattedSkt()} ($daysText)",
-                                                fontSize = 11.5.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = when {
-                                                    days in 0L..1L -> Color(0xFFDC2626)
-                                                    days in 2L..7L -> Color(0xFFD97706)
-                                                    else -> TurquoiseDark
-                                                }
+                                                text = "Ürün adı, kod veya barkod ara...",
+                                                fontSize = 13.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
                                             )
-
-                                            // Stok Adedi
-                                            Surface(
-                                                shape = RoundedCornerShape(6.dp),
-                                                color = Color(0xFFE2E8F0)
-                                            ) {
-                                                Text(
-                                                    text = "${product.stokAdedi} Adet",
-                                                    fontSize = 11.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = Slate900,
-                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                                )
-                                            }
+                                        }
+                                        BasicTextField(
+                                            value = searchQuery,
+                                            onValueChange = { searchQuery = it },
+                                            singleLine = true,
+                                            cursorBrush = SolidColor(TurquoisePrimary),
+                                            textStyle = TextStyle(
+                                                fontFamily = AppFontFamily,
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            ),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("share_search_input")
+                                        )
+                                    }
+                                    if (searchQuery.isNotEmpty()) {
+                                        IconButton(onClick = { searchQuery = "" }) {
+                                            Icon(
+                                                imageVector = Icons.Default.Close,
+                                                contentDescription = "Aramayı Temizle",
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp)
+                                            )
                                         }
                                     }
                                 }
                             }
                         }
-                    }
-                }
 
-                Spacer(modifier = Modifier.height(14.dp))
-
-                // BOTTOM ACTION: "Önizle"
-                Button(
-                    onClick = {
-                        val chosenProducts = currentCategoryProducts.filter { selectedProductIds.contains(it.id) }
-                        if (chosenProducts.isNotEmpty() && !isGeneratingBitmaps) {
-                            isGeneratingBitmaps = true
-                            coroutineScope.launch {
-                                val bitmaps = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                                    ProductImageGenerator.createCleanWhatsAppShareBitmaps(
-                                        productList = chosenProducts,
-                                        todayMidnight = todayMidnight
-                                    )
-                                }
-                                generatedBitmaps.forEach { if (!it.isRecycled) it.recycle() }
-                                generatedBitmaps = bitmaps
-                                isGeneratingBitmaps = false
-                                isPreviewMode = true
-                            }
-                        }
-                    },
-                    enabled = selectedProductIds.isNotEmpty() && !isGeneratingBitmaps,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp, vertical = 4.dp)
-                        .height(50.dp)
-                        .testTag("preview_share_images_button"),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = TurquoisePrimary,
-                        disabledContainerColor = TurquoisePrimary.copy(alpha = 0.4f)
-                    ),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    if (isGeneratingBitmaps) {
-                        androidx.compose.material3.CircularProgressIndicator(
-                            color = Color.White,
-                            strokeWidth = 2.dp,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Hazırlanıyor...",
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 14.5.sp,
-                            color = Color.White
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Default.Visibility,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Önizle (${selectedProductIds.size} Ürün)",
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 14.5.sp,
-                            color = Color.White
-                        )
-                    }
-                }
-            } else {
-                // =============================================================
-                // 3. PREVIEW & WHATSAPP SHARE STATE
-                // =============================================================
-                if (generatedBitmaps.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 32.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "Görsel oluşturulamadı.",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                } else {
-                    val pagerState = rememberPagerState(pageCount = { generatedBitmaps.size })
-
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .wrapContentHeight()
-                            .padding(horizontal = 4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        // Multiple Page Indicator (e.g. "Sayfa 1 / 2")
-                        if (generatedBitmaps.size > 1) {
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = TurquoisePrimary.copy(alpha = 0.15f),
-                                modifier = Modifier.padding(bottom = 8.dp)
+                        // Compact Selection Status & Quick Buttons (48dp touch targets, kesilme yok)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.weight(1f)
                             ) {
                                 Text(
-                                    text = "Sayfa ${pagerState.currentPage + 1} / ${generatedBitmaps.size}",
-                                    fontSize = 12.sp,
+                                    text = "$selectedCount / ${currentCategoryProducts.size} seçili",
+                                    fontSize = 12.5.sp,
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = TurquoiseDark,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (selectedCount > 0) {
+                                    Text(
+                                        text = "• $selectedTotalStock ad.",
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Surface(
+                                    onClick = {
+                                        val visibleIds = filteredProducts.map { it.id }.toSet()
+                                        selectedProductIds = selectedProductIds + visibleIds
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = TurquoisePrimary.copy(alpha = if (isDark) 0.18f else 0.11f),
+                                    border = BorderStroke(1.dp, TurquoisePrimary.copy(alpha = 0.5f)),
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("share_select_all_button")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Checklist,
+                                            contentDescription = null,
+                                            tint = if (isDark) Color(0xFF5EEAD4) else TurquoiseDark,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Text(
+                                            text = "Tümü",
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (isDark) Color(0xFF5EEAD4) else TurquoiseDark,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                }
+
+                                Surface(
+                                    onClick = {
+                                        selectedProductIds = if (searchQuery.isNotBlank()) {
+                                            selectedProductIds - filteredProducts.map { it.id }.toSet()
+                                        } else {
+                                            emptySet()
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("share_clear_selection_button")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Deselect,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Text(
+                                            text = "Temizle",
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // PRODUCT LIST
+                        if (filteredProducts.isEmpty()) {
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 20.dp, vertical = 28.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .clip(CircleShape)
+                                            .background(TurquoisePrimary.copy(alpha = 0.12f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Inventory2,
+                                            contentDescription = null,
+                                            tint = TurquoiseDark,
+                                            modifier = Modifier.size(24.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = if (searchQuery.isNotBlank()) {
+                                            "Aramaya uygun ürün bulunamadı"
+                                        } else {
+                                            "Bu kategoride ürün yok"
+                                        },
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 14.sp,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        textAlign = TextAlign.Center
+                                    )
+                                    Text(
+                                        text = when {
+                                            searchQuery.isNotBlank() -> "Farklı bir ürün adı, kodu veya barkod deneyin."
+                                            selectedCategory == ShareCategory.TODAY_FINAL -> "Bugün son günü olan veya süresi geçmiş aktif ürün bulunmuyor."
+                                            selectedCategory == ShareCategory.WEEK_2_TO_7 -> "1–7 gün içinde süresi dolacak aktif ürün bulunmuyor."
+                                            selectedCategory == ShareCategory.DAYS_8_TO_15 -> "8–15 gün arasında süresi dolacak ürün bulunmuyor."
+                                            else -> "Henüz kayıtlı ürün bulunmuyor."
+                                        },
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        textAlign = TextAlign.Center
+                                    )
+                                    if (searchQuery.isBlank() && selectedCategory != ShareCategory.ALL_PRODUCTS && allActiveProducts.isNotEmpty()) {
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        OutlinedButton(
+                                            onClick = { switchCategory(ShareCategory.ALL_PRODUCTS) },
+                                            shape = RoundedCornerShape(10.dp),
+                                            border = BorderStroke(1.dp, TurquoisePrimary),
+                                            modifier = Modifier.height(48.dp)
+                                        ) {
+                                            Text(
+                                                text = "Tüm Ürünleri Gör (${allActiveProducts.size})",
+                                                fontSize = 12.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (isDark) Color(0xFF5EEAD4) else TurquoiseDark
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            LazyColumn(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 120.dp, max = 330.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                contentPadding = PaddingValues(vertical = 2.dp)
+                            ) {
+                                items(filteredProducts, key = { it.id }) { product ->
+                                    val isSelected = selectedProductIds.contains(product.id)
+                                    ShareProductRow(
+                                        product = product,
+                                        todayMidnight = todayMidnight,
+                                        isSelected = isSelected,
+                                        isDark = isDark,
+                                        onToggle = {
+                                            selectedProductIds = if (isSelected) {
+                                                selectedProductIds - product.id
+                                            } else {
+                                                selectedProductIds + product.id
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        // PRIMARY CTA
+                        Button(
+                            onClick = {
+                                val chosenProducts = currentCategoryProducts
+                                    .filter { selectedProductIds.contains(it.id) }
+                                    .sortedBy(sortByUrgency)
+                                if (chosenProducts.isNotEmpty() && !isGeneratingBitmaps) {
+                                    isGeneratingBitmaps = true
+                                    coroutineScope.launch {
+                                        val bitmaps = withContext(Dispatchers.Default) {
+                                            ProductImageGenerator.createCleanWhatsAppShareBitmaps(
+                                                productList = chosenProducts,
+                                                todayMidnight = todayMidnight
+                                            )
+                                        }
+                                        generatedBitmaps = bitmaps
+                                        isGeneratingBitmaps = false
+                                        isPreviewMode = true
+                                    }
+                                }
+                            },
+                            enabled = selectedCount > 0 && !isGeneratingBitmaps,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(52.dp)
+                                .testTag("preview_share_images_button"),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = TurquoisePrimary,
+                                disabledContainerColor = TurquoisePrimary.copy(alpha = 0.35f)
+                            ),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            if (isGeneratingBitmaps) {
+                                CircularProgressIndicator(
+                                    color = Color.White,
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Görsel Hazırlanıyor...",
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 14.5.sp,
+                                    color = Color.White
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.Visibility,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                val ctaLabel = if (estimatedPages > 1) {
+                                    "Önizle ($selectedCount Ürün • $estimatedPages Sayfa)"
+                                } else {
+                                    "Önizle ($selectedCount Ürün)"
+                                }
+                                Text(
+                                    text = ctaLabel,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 14.sp,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
+                    }
+                } else {
+                    // =====================================================
+                    // ADIM 2: GÖRSEL ÖNİZLEME & WHATSAPP PAYLAŞIMI
+                    // =====================================================
+                    val pagerState = rememberPagerState(pageCount = { maxOf(1, generatedBitmaps.size) })
 
-                        // Card with image container (wraps exact image height without empty void)
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .wrapContentHeight(),
-                            shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color.White),
-                            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-                        ) {
-                            if (generatedBitmaps.size > 1) {
-                                HorizontalPager(
-                                    state = pagerState,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .wrapContentHeight()
-                                ) { page ->
-                                    val bmp = generatedBitmaps[page]
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        if (generatedBitmaps.isEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 36.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "Görsel oluşturulamadı.",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        } else {
+                            // Summary & Page Indicator Row
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                                ) {
+                                    Text(
+                                        text = "$selectedCount ürün • $selectedTotalStock adet",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                    )
+                                }
+
+                                if (generatedBitmaps.size > 1) {
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = TurquoisePrimary.copy(alpha = 0.14f)
+                                    ) {
+                                        Text(
+                                            text = "Sayfa ${pagerState.currentPage + 1} / ${generatedBitmaps.size}",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = if (isDark) Color(0xFF5EEAD4) else TurquoiseDark,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                        )
+                                    }
+                                }
+                            }
+
+                            // Crisp Image Preview Card
+                            Card(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .wrapContentHeight(),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(containerColor = Color.White),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                            ) {
+                                if (generatedBitmaps.size > 1) {
+                                    HorizontalPager(
+                                        state = pagerState,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .wrapContentHeight()
+                                    ) { page ->
+                                        val bmp = generatedBitmaps[page]
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(max = 460.dp)
+                                                .verticalScroll(rememberScrollState()),
+                                            contentAlignment = Alignment.TopCenter
+                                        ) {
+                                            Image(
+                                                bitmap = bmp.asImageBitmap(),
+                                                contentDescription = "Paylaşım Görseli Sayfa ${page + 1}",
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .wrapContentHeight(),
+                                                contentScale = ContentScale.FillWidth
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    val bmp = generatedBitmaps.first()
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .heightIn(max = 550.dp)
+                                            .heightIn(max = 460.dp)
                                             .verticalScroll(rememberScrollState()),
                                         contentAlignment = Alignment.TopCenter
                                     ) {
                                         Image(
                                             bitmap = bmp.asImageBitmap(),
-                                            contentDescription = "Paylaşım Görseli Sayfa ${page + 1}",
+                                            contentDescription = "Paylaşım Görseli",
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .wrapContentHeight(),
@@ -743,100 +764,128 @@ fun WhatsAppShareModal(
                                         )
                                     }
                                 }
-                            } else {
-                                val bmp = generatedBitmaps.first()
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .heightIn(max = 550.dp)
-                                        .verticalScroll(rememberScrollState()),
-                                    contentAlignment = Alignment.TopCenter
+                            }
+
+                            if (generatedBitmaps.size > 1) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Image(
-                                        bitmap = bmp.asImageBitmap(),
-                                        contentDescription = "Paylaşım Görseli",
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .wrapContentHeight(),
-                                        contentScale = ContentScale.FillWidth
-                                    )
+                                    repeat(generatedBitmaps.size.coerceAtMost(8)) { index ->
+                                        val active = pagerState.currentPage == index
+                                        Box(
+                                            modifier = Modifier
+                                                .height(6.dp)
+                                                .width(if (active) 20.dp else 6.dp)
+                                                .clip(CircleShape)
+                                                .background(
+                                                    if (active) TurquoisePrimary else MaterialTheme.colorScheme.outlineVariant
+                                                )
+                                        )
+                                    }
                                 }
                             }
                         }
-                    }
-                }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                        // ACTIONS: [ Geri ] [ Kaydet ] [ WhatsApp'ta Paylaş ]
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    generatedBitmaps = emptyList()
+                                    isPreviewMode = false
+                                },
+                                modifier = Modifier
+                                    .weight(0.95f)
+                                    .height(52.dp)
+                                    .testTag("share_back_button"),
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline),
+                                contentPadding = PaddingValues(horizontal = 8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    text = "Geri",
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    fontSize = 13.5.sp,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
 
-                // ACTIONS: [ Geri Dön ] [ Paylaş ]
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OutlinedButton(
-                        onClick = {
-                            generatedBitmaps.forEach { it.recycle() }
-                            generatedBitmaps = emptyList()
-                            isPreviewMode = false
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(50.dp)
-                            .testTag("share_back_button"),
-                        shape = RoundedCornerShape(16.dp),
-                        border = BorderStroke(1.2.dp, TurquoisePrimary),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = null,
-                            tint = TurquoiseDark,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Geri Dön",
-                            fontWeight = FontWeight.Bold,
-                            color = TurquoiseDark,
-                            fontSize = 13.5.sp,
-                            maxLines = 1
-                        )
-                    }
+                            Surface(
+                                onClick = {
+                                    val targetBmp = generatedBitmaps.getOrNull(pagerState.currentPage)
+                                    if (targetBmp != null) {
+                                        ProductImageGenerator.saveBitmapToGallery(
+                                            context = context,
+                                            bitmap = targetBmp,
+                                            fileNamePrefix = "skt_whatsapp"
+                                        )
+                                    }
+                                },
+                                enabled = generatedBitmaps.isNotEmpty(),
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.2.dp, TurquoisePrimary.copy(alpha = 0.6f)),
+                                modifier = Modifier
+                                    .size(52.dp)
+                                    .testTag("share_save_gallery_button")
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.Download,
+                                        contentDescription = "Galeriye Kaydet",
+                                        tint = if (isDark) Color(0xFF5EEAD4) else TurquoiseDark,
+                                        modifier = Modifier.size(21.dp)
+                                    )
+                                }
+                            }
 
-                    Button(
-                        onClick = {
-                            ProductImageGenerator.shareBitmapsToWhatsApp(
-                                context = context,
-                                bitmaps = generatedBitmaps
-                            )
-                            onDismiss()
-                        },
-                        enabled = generatedBitmaps.isNotEmpty(),
-                        modifier = Modifier
-                            .weight(1.2f)
-                            .height(50.dp)
-                            .testTag("share_to_whatsapp_button"),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF25D366)),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_whatsapp),
-                            contentDescription = "WhatsApp",
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Paylaş",
-                            fontWeight = FontWeight.ExtraBold,
-                            color = Color.White,
-                            fontSize = 14.5.sp,
-                            maxLines = 1
-                        )
+                            Button(
+                                onClick = {
+                                    ProductImageGenerator.shareBitmapsToWhatsApp(
+                                        context = context,
+                                        bitmaps = generatedBitmaps
+                                    )
+                                    onDismiss()
+                                },
+                                enabled = generatedBitmaps.isNotEmpty(),
+                                modifier = Modifier
+                                    .weight(1.65f)
+                                    .height(52.dp)
+                                    .testTag("share_to_whatsapp_button"),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF25D366)),
+                                contentPadding = PaddingValues(horizontal = 12.dp)
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_whatsapp),
+                                    contentDescription = "WhatsApp",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Paylaş",
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color.White,
+                                    fontSize = 14.5.sp,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -845,7 +894,6 @@ fun WhatsAppShareModal(
 
     DisposableEffect(Unit) {
         onDispose {
-            generatedBitmaps.forEach { it.recycle() }
             generatedBitmaps = emptyList()
         }
     }

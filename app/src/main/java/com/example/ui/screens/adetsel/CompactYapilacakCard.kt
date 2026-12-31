@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,6 +25,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -58,6 +61,7 @@ import com.example.ui.theme.TurquoisePrimary
  * COMPACT YAPILACAK CARD
  * Temiz, kesintisiz (clipping olmayan), 48dp dokunma hedefli ve karanlık mod uyumlu sayım kartı.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CompactYapilacakCard(
     kayit: AdetselKayit,
@@ -82,9 +86,6 @@ fun CompactYapilacakCard(
     val metaColor = MaterialTheme.colorScheme.onSurfaceVariant
     val subtleBg = if (isDark) MaterialTheme.colorScheme.surfaceVariant else Slate100
     val categoryBg = if (isDark) TurquoiseContainer.copy(alpha = 0.5f) else TurquoiseLight.copy(alpha = 0.55f)
-    val shortTime = remember(formattedTimestamp) {
-        if (formattedTimestamp.length >= 16) formattedTimestamp.substring(11, 16) else formattedTimestamp
-    }
 
     Card(
         modifier = Modifier
@@ -128,15 +129,16 @@ fun CompactYapilacakCard(
 
                     Spacer(modifier = Modifier.height(6.dp))
 
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         if (resolvedCategory.isNotBlank()) {
                             Surface(
                                 shape = RoundedCornerShape(6.dp),
-                                color = categoryBg
+                                color = categoryBg,
+                                modifier = Modifier.align(Alignment.CenterVertically)
                             ) {
                                 Text(
                                     text = resolvedCategory,
@@ -150,21 +152,38 @@ fun CompactYapilacakCard(
                             }
                         }
 
-                        val codeAndTime = buildString {
-                            append(kayit.getDisplayCode())
-                            if (shortTime != "-" && shortTime.isNotBlank()) {
-                                append(" • ")
-                                append(shortTime)
-                            }
-                        }
                         Text(
-                            text = codeAndTime,
+                            text = kayit.getDisplayCode(),
                             fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium,
+                            fontWeight = FontWeight.SemiBold,
                             color = metaColor,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            softWrap = false,
+                            modifier = Modifier.align(Alignment.CenterVertically)
                         )
+
+                        if (formattedTimestamp != "-" && formattedTimestamp.isNotBlank()) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                modifier = Modifier.align(Alignment.CenterVertically)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Schedule,
+                                    contentDescription = null,
+                                    tint = metaColor.copy(alpha = 0.85f),
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Text(
+                                    text = formattedTimestamp,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = metaColor,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
                     }
 
                     if (kayit.notlar.isNotBlank()) {

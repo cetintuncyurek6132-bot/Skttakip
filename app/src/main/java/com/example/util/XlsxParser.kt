@@ -136,7 +136,7 @@ object XlsxParser {
                             } else if (tagName.equals("t", ignoreCase = true)) {
                                 isInlineStr = false
                             } else if (tagName.equals("c", ignoreCase = true)) {
-                                val colIdx = if (currentCellRef != null) colLetterToIndex(currentCellRef!!) else rowCells.size
+                                val colIdx = currentCellRef?.let { colLetterToIndex(it) } ?: rowCells.size
                                 val cellRaw = currentVal.toString().trim()
                                 val formattedVal = when (currentCellType) {
                                     "s" -> {

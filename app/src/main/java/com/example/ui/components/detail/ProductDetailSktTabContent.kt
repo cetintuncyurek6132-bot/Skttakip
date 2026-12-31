@@ -498,6 +498,32 @@ fun ProductDetailSktTabContent(
                                             fontWeight = FontWeight.SemiBold,
                                             color = TurquoiseDark
                                         )
+                                        val entryDateLabel = if (item.eklenmeTarihi > 0L) {
+                                            SafeDateFormatter.shortDate(item.eklenmeTarihi)
+                                        } else null
+                                        val updatedDateLabel = if (item.sonKontrolTarihi > 0L) {
+                                            SafeDateFormatter.shortDate(item.sonKontrolTarihi)
+                                        } else null
+                                        val metaDateText = when {
+                                            entryDateLabel != null && updatedDateLabel != null && updatedDateLabel != entryDateLabel ->
+                                                "Eklendi: $entryDateLabel • Güncellendi: $updatedDateLabel"
+                                            entryDateLabel != null ->
+                                                "Eklendi: $entryDateLabel"
+                                            updatedDateLabel != null ->
+                                                "Güncellendi: $updatedDateLabel"
+                                            else -> null
+                                        }
+                                        if (metaDateText != null) {
+                                            Text(
+                                                text = metaDateText,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.testTag("skt_batch_entry_date_${item.id}")
+                                            )
+                                        }
                                     }
                                 }
 

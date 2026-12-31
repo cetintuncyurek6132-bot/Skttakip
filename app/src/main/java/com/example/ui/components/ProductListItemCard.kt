@@ -368,6 +368,19 @@ fun ProductListItemCard(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
+                    if (hasSkt) {
+                        val addedTs = if (product.eklenmeTarihi > 0L) product.eklenmeTarihi else product.sonKontrolTarihi
+                        if (addedTs > 0L) {
+                            Text(
+                                text = "Eklendi: ${com.example.util.SafeDateFormatter.shortDate(addedTs)}",
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Slate700.copy(alpha = 0.78f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
 
                 // Sağ: Fiyat ve Adet Rozeti
@@ -519,10 +532,21 @@ fun GroupedProductListItemCard(
                         )
 
                         val groupCode = if (mainProduct.urunKodu.isNotBlank()) mainProduct.urunKodu else mainProduct.barkod
-                        if (groupCode.isNotBlank()) {
+                        val latestAddedTs = remember(validBatches, activeProducts) {
+                            val source = if (validBatches.isNotEmpty()) validBatches else activeProducts
+                            source.maxOfOrNull { if (it.eklenmeTarihi > 0L) it.eklenmeTarihi else it.sonKontrolTarihi } ?: 0L
+                        }
+                        if (groupCode.isNotBlank() || (hasSkt && latestAddedTs > 0L)) {
+                            val subText = buildString {
+                                if (groupCode.isNotBlank()) append("Kod: $groupCode")
+                                if (hasSkt && latestAddedTs > 0L) {
+                                    if (isNotEmpty()) append(" • ")
+                                    append("Eklendi: ${com.example.util.SafeDateFormatter.shortDate(latestAddedTs)}")
+                                }
+                            }
                             Text(
-                                text = "Kod: $groupCode",
-                                fontSize = 11.5.sp,
+                                text = subText,
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = Slate700,
                                 maxLines = 1,

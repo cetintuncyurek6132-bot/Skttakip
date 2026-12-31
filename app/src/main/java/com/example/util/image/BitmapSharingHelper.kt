@@ -36,7 +36,14 @@ object BitmapSharingHelper {
             try {
                 val cachePath = File(appContext.cacheDir, "images")
                 cachePath.mkdirs()
-                val imageFile = File(cachePath, "${fileNamePrefix}_${System.currentTimeMillis()}.png")
+                val now = System.currentTimeMillis()
+                val maxAgeMs = 24L * 60L * 60L * 1000L
+                cachePath.listFiles()?.forEach { oldFile ->
+                    if (oldFile.isFile && (now - oldFile.lastModified()) > maxAgeMs) {
+                        oldFile.delete()
+                    }
+                }
+                val imageFile = File(cachePath, "${fileNamePrefix}_${now}.png")
                 FileOutputStream(imageFile).use { stream ->
                     safeCopy.compress(Bitmap.CompressFormat.PNG, 100, stream)
                 }

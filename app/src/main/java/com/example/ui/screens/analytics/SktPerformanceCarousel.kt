@@ -260,7 +260,10 @@ fun SktPerformanceCarousel(
                                 modifier = Modifier.size(15.dp)
                             )
                             Text(
-                                text = "Parti SKT: ${item.formattedSkt}",
+                                text = when {
+                                    item.formattedSkt.isBlank() || item.formattedSkt.equals("SKT Girilmedi", ignoreCase = true) -> "SKT Girilmedi"
+                                    else -> "Parti SKT: ${item.formattedSkt}"
+                                },
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color(0xFF991B1B)

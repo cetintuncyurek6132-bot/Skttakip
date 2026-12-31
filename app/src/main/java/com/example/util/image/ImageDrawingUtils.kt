@@ -1,11 +1,45 @@
 package com.example.util.image
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
+import java.io.File
 
 object ImageDrawingUtils {
+    /**
+     * Decodes a local image file safely scaled down so its largest side is near [maxDimensionPx].
+     * Prevents OutOfMemoryError on high-megapixel camera photos.
+     */
+    fun decodeSampledBitmap(path: String, maxDimensionPx: Int): Bitmap? {
+        val file = File(path)
+        if (!file.exists()) return null
+        return try {
+            val bounds = BitmapFactory.Options().apply {
+                inJustDecodeBounds = true
+            }
+            BitmapFactory.decodeFile(file.absolutePath, bounds)
+            val srcW = bounds.outWidth
+            val srcH = bounds.outHeight
+            if (srcW <= 0 || srcH <= 0) return null
+
+            var sampleSize = 1
+            val maxSrc = maxOf(srcW, srcH)
+            while ((maxSrc / sampleSize) > maxDimensionPx) {
+                sampleSize *= 2
+            }
+
+            val decodeOpts = BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+            }
+            BitmapFactory.decodeFile(file.absolutePath, decodeOpts)
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
     fun truncateText(paint: Paint, text: String, maxWidth: Float): String {
         if (maxWidth <= 0f) return ""
         if (paint.measureText(text) <= maxWidth) return text

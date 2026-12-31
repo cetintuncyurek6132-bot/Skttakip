@@ -42,7 +42,6 @@ import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -323,6 +322,7 @@ fun AdetselSharePreviewModal(
                 contentAlignment = Alignment.Center
             ) {
                 if (selectedTab == 0) {
+                    val previewBitmap = generatedBitmap
                     if (isGeneratingImage) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -335,7 +335,7 @@ fun AdetselSharePreviewModal(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                    } else if (generatedBitmap != null) {
+                    } else if (previewBitmap != null && !previewBitmap.isRecycled) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -344,7 +344,7 @@ fun AdetselSharePreviewModal(
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Image(
-                                bitmap = generatedBitmap!!.asImageBitmap(),
+                                bitmap = previewBitmap.asImageBitmap(),
                                 contentDescription = "Sayım Listesi Görseli",
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -444,13 +444,6 @@ fun AdetselSharePreviewModal(
                     softWrap = false
                 )
             }
-        }
-    }
-
-    DisposableEffect(Unit) {
-        onDispose {
-            generatedBitmap?.recycle()
-            generatedBitmap = null
         }
     }
 }

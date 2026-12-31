@@ -326,7 +326,7 @@ fun UrgentProductsCarousel(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Text(
-                                        text = "SKT: ${product.getFormattedSkt()}",
+                                        text = if (product.sktTarihi > 0L) "SKT: ${product.getFormattedSkt()}" else product.getFormattedSkt(),
                                         fontSize = 11.5.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = badgeInfo.textColor,

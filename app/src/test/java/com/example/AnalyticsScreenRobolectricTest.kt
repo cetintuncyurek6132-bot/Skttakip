@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import com.example.data.InventoryAuditEntity
 import com.example.data.Product
@@ -68,18 +69,21 @@ class AnalyticsScreenRobolectricTest {
         }
         composeTestRule.waitForIdle()
 
+        composeTestRule.onNodeWithTag("analytics_revenue_tab_list").performScrollToIndex(3)
+        composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("chart_mode_daily_sales").performClick()
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithText("Kategori Bazlı Günlük Satış").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("revenue_summary_badge").assertTextContains("+₺40.000")
+        composeTestRule.onNodeWithTag("revenue_summary_badge").assertTextContains("+₺40.000", substring = true)
         assertTrue(composeTestRule.onAllNodesWithText("+₺0").fetchSemanticsNodes().isEmpty())
 
-        composeTestRule.onNodeWithTag("analytics_revenue_tab_list").performScrollToIndex(2)
+        composeTestRule.onNodeWithTag("analytics_revenue_tab_list").performScrollToIndex(4)
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("view_all_revenue_history_button").performClick()
+        composeTestRule.onNodeWithTag("view_all_revenue_history_button")
+            .performScrollTo()
+            .performClick()
         composeTestRule.waitForIdle()
-
         composeTestRule.onNodeWithTag("history_filter_GIDA").performClick()
         composeTestRule.waitForIdle()
 

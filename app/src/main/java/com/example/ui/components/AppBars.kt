@@ -239,7 +239,7 @@ fun SktTopAppBar(
 
             // Manuel Arama Yeri veya Sayfa Başlığı + Üst Aksiyon Butonları
             if (activeRoute == "takip" || activeRoute == "adetsel") {
-                val pageTitle = if (activeRoute == "takip") "İade & Depo Takibi" else "Adetsel Sayım"
+                val pageTitle = if (activeRoute == "takip") "İade Takibi" else "Adetsel Sayım"
                 Row(
                     modifier = Modifier
                         .weight(1f)

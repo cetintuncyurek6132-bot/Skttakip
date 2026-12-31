@@ -249,7 +249,7 @@ fun GlobalModalHost(
             allProducts.filter {
                 it.barkod.equals(detailProduct.barkod.trim(), ignoreCase = true) ||
                 (detailProduct.urunKodu.isNotBlank() && it.urunKodu.equals(detailProduct.urunKodu.trim(), ignoreCase = true))
-            }.sortedBy { it.sktTarihi }
+            }.sortedBy { if (it.sktTarihi > 0L) it.sktTarihi else Long.MAX_VALUE }
         }
 
         val currentDetailProduct = allMatchingProducts.firstOrNull { it.id == detailProduct.id }

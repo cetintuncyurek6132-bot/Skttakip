@@ -252,7 +252,7 @@ fun List<Product>.findMatchingProducts(rawQuery: String): List<Product> {
                 pCodeDigits.startsWith(base7)
             }
             if (scaleMatches.isNotEmpty()) {
-                return scaleMatches.sortedBy { it.sktTarihi }
+                return scaleMatches.sortedBy { if (it.sktTarihi > 0L) it.sktTarihi else Long.MAX_VALUE }
             }
         }
     }
@@ -270,7 +270,7 @@ fun List<Product>.findMatchingProducts(rawQuery: String): List<Product> {
             (queryProductCodeDigits.isNotEmpty() && pBarcode.filter { it.isDigit() } == queryProductCodeDigits)
         }
         if (codeMatches.isNotEmpty()) {
-            return codeMatches.sortedBy { it.sktTarihi }
+            return codeMatches.sortedBy { if (it.sktTarihi > 0L) it.sktTarihi else Long.MAX_VALUE }
         }
     }
 
@@ -293,7 +293,7 @@ fun List<Product>.findMatchingProducts(rawQuery: String): List<Product> {
         (pBarcodeDigits.length == 13 && pBarcodeDigits.startsWith("0") && queryDigits == pBarcodeDigits.drop(1))
     }
     if (exactBarcodeMatches.isNotEmpty()) {
-        return exactBarcodeMatches.sortedBy { it.sktTarihi }
+        return exactBarcodeMatches.sortedBy { if (it.sktTarihi > 0L) it.sktTarihi else Long.MAX_VALUE }
     }
 
     // 3. EXACT PRODUCT CODE MATCH (Fallback)
@@ -312,7 +312,7 @@ fun List<Product>.findMatchingProducts(rawQuery: String): List<Product> {
         (queryBarcode.isNotBlank() && pBarcode.equals(queryBarcode, ignoreCase = true))
     }
     if (exactCodeMatches.isNotEmpty()) {
-        return exactCodeMatches.sortedBy { it.sktTarihi }
+        return exactCodeMatches.sortedBy { if (it.sktTarihi > 0L) it.sktTarihi else Long.MAX_VALUE }
     }
 
     // If this is a structured Shelf QR code and no exact barcode/code match was found,
@@ -327,7 +327,7 @@ fun List<Product>.findMatchingProducts(rawQuery: String): List<Product> {
         (queryBarcode.isNotBlank() && queryBarcode != raw && p.matchesSearchQuery(queryBarcode)) ||
         (!queryProductCode.isNullOrBlank() && queryProductCode != raw && p.matchesSearchQuery(queryProductCode))
     }
-    return searchMatches.sortedBy { it.sktTarihi }
+    return searchMatches.sortedBy { if (it.sktTarihi > 0L) it.sktTarihi else Long.MAX_VALUE }
 }
 
 fun parsePriceFromQr(rawInput: String): Double? {

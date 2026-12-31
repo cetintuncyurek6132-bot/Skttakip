@@ -885,11 +885,7 @@ fun PeriodicCategoryCardsRow(
                 )
             }
 
-            val effectivePeriodicTarget = if ((latestAudit?.targetRatio ?: 0.0) > 0.0) {
-                latestAudit!!.targetRatio
-            } else {
-                1.0
-            }
+            val effectivePeriodicTarget = latestAudit?.targetRatio?.takeIf { it > 0.0 } ?: 1.0
             val formattedPeriodicTarget = remember(effectivePeriodicTarget, ratioFormatter) {
                 DecimalFormat("0.00", ratioFormatter.decimalFormatSymbols).format(effectivePeriodicTarget)
             }
@@ -1213,11 +1209,7 @@ fun ContinuousCategoryCardsRow(
                 }
             }
 
-            val effectiveTarget = if ((latestAudit?.targetRatio ?: 0.0) > 0.0) {
-                latestAudit!!.targetRatio
-            } else {
-                1.0
-            }
+            val effectiveTarget = latestAudit?.targetRatio?.takeIf { it > 0.0 } ?: 1.0
             val isOverTarget = latestAudit != null && (
                 (latestAudit.revenue > 0.0 && (currentRatioVal ?: 0.0) > effectiveTarget) ||
                     (latestAudit.revenue <= 0.0 && latestAudit.fireCost > 0.0)
@@ -1867,7 +1859,11 @@ fun WeeklyTrendSummaryCard(
     } else null
 
     val hasComparison = thisWeekRatio != null && lastWeekRatio != null
-    val ratioDiff = if (hasComparison) thisWeekRatio!! - lastWeekRatio!! else 0.0
+    val ratioDiff = if (thisWeekRatio != null && lastWeekRatio != null) {
+        thisWeekRatio - lastWeekRatio
+    } else {
+        0.0
+    }
     val isImproved = hasComparison && ratioDiff < -0.0001
     val isWorsened = hasComparison && ratioDiff > 0.0001
 

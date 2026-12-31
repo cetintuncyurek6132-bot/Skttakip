@@ -781,16 +781,11 @@ fun AddEditTakipModal(
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, color = Slate700)
                             )
 
-                            if (gorselPath != null && File(gorselPath!!).exists()) {
-                                val bitmap by produceState<Bitmap?>(initialValue = null, gorselPath) {
+                            val currentImagePath = gorselPath
+                            if (currentImagePath != null && File(currentImagePath).exists()) {
+                                val bitmap by produceState<Bitmap?>(initialValue = null, currentImagePath) {
                                     value = withContext(Dispatchers.IO) {
-                                        val path = gorselPath ?: return@withContext null
-                                        try {
-                                            val options = BitmapFactory.Options().apply { inSampleSize = 4 }
-                                            BitmapFactory.decodeFile(path, options)
-                                        } catch (_: Exception) {
-                                            null
-                                        }
+                                        com.example.util.image.ImageDrawingUtils.decodeSampledBitmap(currentImagePath, 256)
                                     }
                                 }
                                 Row(
@@ -800,9 +795,10 @@ fun AddEditTakipModal(
                                         .padding(10.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    if (bitmap != null) {
+                                    val thumbBitmap = bitmap
+                                    if (thumbBitmap != null) {
                                         Image(
-                                            bitmap = bitmap!!.asImageBitmap(),
+                                            bitmap = thumbBitmap.asImageBitmap(),
                                             contentDescription = "Görsel",
                                             modifier = Modifier
                                                 .size(60.dp)

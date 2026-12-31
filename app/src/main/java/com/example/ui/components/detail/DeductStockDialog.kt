@@ -215,7 +215,7 @@ fun DeductStockDialog(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "SKT: $dateStr",
+                                text = if (batch.sktTarihi > 0L) "SKT: $dateStr" else dateStr,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant

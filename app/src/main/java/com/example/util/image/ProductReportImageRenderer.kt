@@ -179,7 +179,7 @@ object ProductReportImageRenderer {
             paint.color = Color.parseColor(info.colorHex)
             paint.textSize = 15.5f
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            val statusText = "⏱ ${info.statusText}"
+            val statusText = ImageDrawingUtils.truncateText(paint, info.statusText, subCardW - 16f)
             val stW = paint.measureText(statusText)
             canvas.drawText(statusText, c1Left + ((subCardW - stW) / 2f).coerceAtLeast(8f), subCardTop + 31f, paint)
 
@@ -197,7 +197,8 @@ object ProductReportImageRenderer {
             paint.color = Color.parseColor("#1E293B")
             paint.textSize = 15.5f
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            val sktText = "📅 SKT: ${p.getFormattedSkt()}"
+            val rawSktText = if (p.sktTarihi > 0L) "SKT: ${p.getFormattedSkt()}" else "SKT Girilmedi"
+            val sktText = ImageDrawingUtils.truncateText(paint, rawSktText, subCardW - 16f)
             val sktW = paint.measureText(sktText)
             canvas.drawText(sktText, c2Left + ((subCardW - sktW) / 2f).coerceAtLeast(8f), subCardTop + 31f, paint)
 
@@ -215,7 +216,7 @@ object ProductReportImageRenderer {
             paint.color = Color.parseColor("#92400E")
             paint.textSize = 15.5f
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            val stokText = "📦 STOK: ${p.stokAdedi} ADET"
+            val stokText = ImageDrawingUtils.truncateText(paint, "STOK: ${p.stokAdedi} ADET", subCardW - 16f)
             val stokW = paint.measureText(stokText)
             canvas.drawText(stokText, c3Left + ((subCardW - stokW) / 2f).coerceAtLeast(8f), subCardTop + 31f, paint)
 
@@ -302,6 +303,7 @@ object ProductReportImageRenderer {
                 val rowRight = width.toFloat() - horizontalPadding
 
                 val daysLeft = product.getRemainingDays(todayMidnight)
+                val hasSkt = product.sktTarihi > 0L && daysLeft < 9999L
 
                 // 1. SOL: Kompakt Gün Rozeti (Kapsül 104x104px)
                 val badgeSize = 104f
@@ -311,6 +313,7 @@ object ProductReportImageRenderer {
                 val badgeBottom = badgeTop + badgeSize
 
                 val badgeColorHex = when {
+                    !hasSkt -> "#64748B"              // SKT Girilmedi - Nötr Gri
                     daysLeft < 0L -> "#DC2626"       // Süresi Geçmiş - Koyu Kırmızı
                     daysLeft in 0L..2L -> "#EF4444"   // 0-2 Gün - Kırmızı
                     daysLeft in 3L..4L -> "#F59E0B"   // 3-4 Gün - Turuncu
@@ -328,7 +331,14 @@ object ProductReportImageRenderer {
                 paint.textAlign = Paint.Align.CENTER
                 val badgeCenterX = badgeLeft + (badgeSize / 2f)
 
-                if (daysLeft == 0L) {
+                if (!hasSkt) {
+                    paint.textSize = 24f
+                    paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                    canvas.drawText("SKT", badgeCenterX, badgeTop + 46f, paint)
+                    paint.textSize = 22f
+                    paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                    canvas.drawText("YOK", badgeCenterX, badgeTop + 76f, paint)
+                } else if (daysLeft == 0L) {
                     paint.textSize = 24f
                     paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
                     canvas.drawText("BUGÜN", badgeCenterX, badgeTop + 46f, paint)
@@ -396,7 +406,7 @@ object ProductReportImageRenderer {
                 paint.color = Color.parseColor("#64748B")
                 val sktFormatted = product.getFormattedSkt()
                 val codePrefix = if (product.urunKodu.isNotBlank()) "Kod: ${product.urunKodu}  •  " else ""
-                val subInfoText = "${codePrefix}SKT: $sktFormatted"
+                val subInfoText = if (hasSkt) "${codePrefix}SKT: $sktFormatted" else "${codePrefix}SKT Girilmedi"
                 val truncatedSubInfo = ImageDrawingUtils.truncateText(paint, subInfoText, maxNameWidth)
                 canvas.drawText(truncatedSubInfo, contentLeft, rowTop + 106f, paint)
 

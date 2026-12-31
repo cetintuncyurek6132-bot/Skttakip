@@ -79,6 +79,17 @@ object ProductImageGenerator {
                     borderHex = "#FEF08A"
                 )
             }
+            days >= 9999L -> {
+                ExpiryReportInfo(
+                    statusText = "SKT GİRİLMEDİ",
+                    subDetailText = "TARİH YOK",
+                    badgeTopText = "YOK",
+                    badgeBottomText = "SKT",
+                    colorHex = "#64748B", // Nötr Gri
+                    bgHex = "#F8FAFC",
+                    borderHex = "#CBD5E1"
+                )
+            }
             else -> {
                 ExpiryReportInfo(
                     statusText = "$days GÜN VAR",

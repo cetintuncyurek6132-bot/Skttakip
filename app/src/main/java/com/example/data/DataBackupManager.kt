@@ -6,9 +6,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import com.example.util.SafeDateFormatter
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 data class BackupMetadata(
@@ -45,9 +49,14 @@ object DataBackupManager {
     const val CURRENT_DATA_SCHEMA_VERSION = 4
     private const val BACKUPS_DIR = "app_data_backups"
 
-    private val fileDateFormat = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.forLanguageTag("tr-TR"))
-    private val exportDateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.forLanguageTag("tr-TR"))
-    private val displayDateFormat = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.forLanguageTag("tr-TR"))
+    private val trLocale = Locale.forLanguageTag("tr-TR")
+    private val isoExportFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss", Locale.ROOT)
+    private val parseDateFormatters: List<DateTimeFormatter> = listOf(
+        DateTimeFormatter.ofPattern("dd/MM/yyyy", trLocale),
+        DateTimeFormatter.ofPattern("dd.MM.yyyy", trLocale),
+        DateTimeFormatter.ofPattern("yyyy-MM-dd", trLocale),
+        DateTimeFormatter.ofPattern("dd-MM-yyyy", trLocale)
+    )
 
     fun getBackupDirectory(context: Context): File {
         val dir = File(context.filesDir, BACKUPS_DIR)
@@ -62,7 +71,7 @@ object DataBackupManager {
     }
 
     fun generateDefaultExportFileName(): String {
-        val dateStr = exportDateFormat.format(Date())
+        val dateStr = SafeDateFormatter.nowFilenameDate()
         return "SKT_TAKIP_YEDEK_$dateStr.json"
     }
 
@@ -91,7 +100,10 @@ object DataBackupManager {
         // 1. Metadata
         root.put("version", CURRENT_DATA_SCHEMA_VERSION)
         root.put("appName", "SKT & Mağaza Takip")
-        root.put("exportDate", SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.getDefault()).format(Date(now)))
+        val exportDateStr = Instant.ofEpochMilli(now)
+            .atZone(ZoneId.systemDefault())
+            .format(isoExportFormatter)
+        root.put("exportDate", exportDateStr)
         root.put("exportTimestamp", now)
         root.put("backupDate", now)
 
@@ -228,7 +240,7 @@ object DataBackupManager {
                 inventoryAuditDao = inventoryAuditDao
             )
             val dir = getBackupDirectory(context)
-            val timestampStr = fileDateFormat.format(Date())
+            val timestampStr = SafeDateFormatter.nowFilenameDateTime()
             val fileName = "backup_${tag}_$timestampStr.json"
             val file = File(dir, fileName)
             file.writeText(jsonContent, Charsets.UTF_8)
@@ -292,7 +304,7 @@ object DataBackupManager {
                     fileName = file.name,
                     filePath = file.absolutePath,
                     timestamp = timestamp,
-                    formattedDate = displayDateFormat.format(Date(timestamp)),
+                    formattedDate = SafeDateFormatter.shortDateTime(timestamp),
                     productCount = productsArr?.length() ?: 0,
                     sktCount = sktCount,
                     depoRecordCount = depoArr?.length() ?: 0,
@@ -864,17 +876,26 @@ object DataBackupManager {
 
     private fun parseDateStringToMillis(dateStr: String): Long {
         if (dateStr.isBlank()) return 0L
-        val formats = listOf("dd/MM/yyyy", "dd.MM.yyyy", "yyyy-MM-dd", "dd-MM-yyyy")
-        for (f in formats) {
+        val trimmed = dateStr.trim()
+        val zone = ZoneId.systemDefault()
+        for (formatter in parseDateFormatters) {
             try {
-                val sdf = SimpleDateFormat(f, Locale.getDefault())
-                val d = sdf.parse(dateStr)
-                if (d != null) return d.time
-            } catch (e: Exception) {
+                return LocalDate.parse(trimmed, formatter)
+                    .atStartOfDay(zone)
+                    .toInstant()
+                    .toEpochMilli()
+            } catch (_: Exception) {
                 // Try next format
             }
         }
-        return 0L
+        return try {
+            LocalDateTime.parse(trimmed, isoExportFormatter)
+                .atZone(zone)
+                .toInstant()
+                .toEpochMilli()
+        } catch (_: Exception) {
+            0L
+        }
     }
 
     fun formatBytes(bytes: Long): String {

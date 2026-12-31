@@ -472,18 +472,12 @@ fun TakipDetailSheet(
                 val bitmap by produceState<Bitmap?>(initialValue = null, record.irsaliyeGorselPath) {
                     value = withContext(Dispatchers.IO) {
                         val path = record.irsaliyeGorselPath
-                        val file = File(path)
-                        if (!file.exists()) return@withContext null
-                        try {
-                            val options = BitmapFactory.Options().apply { inSampleSize = 2 }
-                            BitmapFactory.decodeFile(file.absolutePath, options)
-                        } catch (_: Exception) {
-                            null
-                        }
+                        com.example.util.image.ImageDrawingUtils.decodeSampledBitmap(path, 1080)
                     }
                 }
 
-                if (bitmap != null) {
+                val loadedBitmap = bitmap
+                if (loadedBitmap != null) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
                             text = "İrsaliye / Belge Görseli",
@@ -508,7 +502,7 @@ fun TakipDetailSheet(
                             contentAlignment = Alignment.Center
                         ) {
                             Image(
-                                bitmap = bitmap!!.asImageBitmap(),
+                                bitmap = loadedBitmap.asImageBitmap(),
                                 contentDescription = "İrsaliye Belgesi",
                                 modifier = Modifier.fillMaxWidth(),
                                 contentScale = ContentScale.Fit
